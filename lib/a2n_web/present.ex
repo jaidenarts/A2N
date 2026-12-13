@@ -20,6 +20,8 @@ defmodule A2NWeb.Present do
   def user_color(_), do: "var(--ink-3)"
   def user_name(user), do: A2N.Notify.display_name(user)
 
+  # Indirizzo fisso (cache del browser per sempre); cambia solo se cambia la copertina
+  def cover_url(%{id: id, cover_key: key}) when is_binary(key) and key != "", do: "/cover/#{id}?v=#{:erlang.phash2(key)}"
   def cover_url(%{cover_key: key}) when is_binary(key) and key != "", do: Storage.url(key)
   def cover_url(_), do: nil
 

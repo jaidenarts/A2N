@@ -1,0 +1,27 @@
+defmodule A2NWeb.CoverController do
+  @moduledoc """
+  `/cover/:id`: la copertina di un brano, con un indirizzo che non cambia mai.
+
+  Prima le copertine erano link firmati del bucket, rifirmati a ogni aggiornamento della pagina:
+  indirizzo sempre nuovo, quindi il browser le riscaricava ogni volta (lento, soprattutto sul
+  telefono). Ora passano da qui una volta e poi restano nella cache del browser: il `?v=` cambia
+  solo se cambia la copertina. Controlla che l'utente possa vedere il brano.
+  """
+  use A2NWeb, :controller
+
+  def show(conn, %{"id" => id}) do
+    user = conn.assigns.current_user
+
+    with {:ok, id} <- Ecto.UUID.cast(id),
+         {:ok, %{cover_key: key}} when is_binary(key) and key != "" <- Ash.get(A2N.Library.Track, id, actor: user),
+         {:ok, bin} <- A2N.Storage.get_binary(key) do
+      conn
+      |> put_resp_content_type(if(String.ends_with?(key, ".png"), do: "image/png", else: "image/jpeg"), nil)
+      |> put_resp_header("cache-control", "private, max-age=31536000, immutable")
+      |> put_resp_header("x-content-type-options", "nosniff")
+      |> send_resp(200, bin)
+    else
+      _ -> send_resp(conn, 404, "")
+    end
+  end
+end
