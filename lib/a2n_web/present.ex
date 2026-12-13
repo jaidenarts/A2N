@@ -59,6 +59,18 @@ defmodule A2NWeb.Present do
     list
   end
 
+  @doc "Entrato in libreria (o caricato) nelle ultime 48 ore."
+  def new?(t), do: DateTime.diff(DateTime.utc_now(), Map.get(t, :shared_at) || t.inserted_at, :second) < 48 * 3600
+
+  @doc "Posizioni di ogni brano nei tre ordinamenti (BPM, tonalità, titolo): il browser ordina da solo."
+  def ranks(tracks) do
+    pos = fn sorted -> sorted |> Enum.with_index() |> Map.new(fn {t, i} -> {t.id, i} end) end
+    b = pos.(A2NWeb.LibraryLive.sort(tracks, "bpm"))
+    k = pos.(A2NWeb.LibraryLive.sort(tracks, "key"))
+    t = pos.(A2NWeb.LibraryLive.sort(tracks, "title"))
+    Map.new(tracks, &{&1.id, {b[&1.id], k[&1.id], t[&1.id]}})
+  end
+
   @doc "I dati del brano per il lettore e i menu (data-track)."
   def track_json(track, ctx), do: track |> track_map(ctx) |> Jason.encode!()
 

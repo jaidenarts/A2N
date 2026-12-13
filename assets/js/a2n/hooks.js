@@ -19,6 +19,15 @@ export const Page = {
     this.handleEvent("toast", ({msg}) => toast(msg))
     this.handleEvent("track-updated", t => Player.refresh(t))
     this.el.addEventListener("click", e => this.onClick(e))
+    // Ricerca nel browser: filtra mentre scrivi, senza aspettare il server
+    this.el.addEventListener("input", e => { if (e.target.id === "q") setList({q: e.target.value}) })
+    this.el.addEventListener("submit", e => {
+      if (!e.target.closest("#searchBox")) return
+      e.preventDefault(); $("#q")?.blur()
+      // Fuori da una lista (Proposte, Carica…) la ricerca porta in libreria
+      const v = e.target.q.value.trim()
+      if (!$("#list[data-filterable]") && v) { pendingQ = v; this.js().navigate("/") }
+    })
     this.bindDrops()
     // Prima volta dopo l'accesso: su iPhone l'invito a installare l'app, poi quello per le notifiche
     if (!onboardChecked) { onboardChecked = true; setTimeout(() => this.onboard(), 1400) }
@@ -31,6 +40,14 @@ export const Page = {
 
   after() {
     applyViewMode()
+    // Ogni pagina con lista riparte dai filtri puliti (l'ordinamento scelto resta su questo dispositivo)
+    if (this.el.dataset.view !== listView) {
+      listView = this.el.dataset.view
+      let sort = "recent"; try { sort = localStorage.getItem("a2n-sort") || "recent" } catch (_) {}
+      listState = {...LIST_DEF, sort, q: pendingQ}
+      if (pendingQ) { const q = $("#q"); if (q) q.value = pendingQ; $("#searchBox")?.classList.add("open"); pendingQ = "" }
+    }
+    applyListState()
     if (pushSupported() && Notification.permission === "granted") markPushLinks()
     // Su telefono il mini lettore si nasconde in Proposte e Carica (lascia spazio ai pulsanti)
     document.body.classList.toggle("v-proposte", this.el.dataset.view === "proposte")
@@ -42,7 +59,12 @@ export const Page = {
   },
 
   crates() { return jsonAttr(this.el, "data-crates", []) },
-  queue() { return $$("#list [data-track]", this.el).map(r => { try { return JSON.parse(r.dataset.track) } catch (_) { return null } }).filter(Boolean) },
+  // Coda nell'ordine che vedi: solo i brani visibili coi filtri attivi, nell'ordinamento scelto
+  queue() {
+    const rows = $$("#list [data-track]", this.el).filter(r => r.offsetParent !== null)
+    rows.sort((a, b) => (+getComputedStyle(a).order || 0) - (+getComputedStyle(b).order || 0))
+    return rows.map(r => { try { return JSON.parse(r.dataset.track) } catch (_) { return null } }).filter(Boolean)
+  },
 
   onClick(e) {
     const b = e.target.closest("button,[data-play],a[data-dl]")
@@ -52,6 +74,11 @@ export const Page = {
       return
     }
     const d = b.dataset
+    if ("ftype" in d) return setList({type: d.ftype})
+    if (d.sortby) return setList({sort: d.sortby})
+    if (d.focus) return setList({focus: listState.focus === d.focus ? "" : d.focus})
+    if ("resetfilters" in d) return setList({type: "", focus: "", q: ""})
+    if ("clearq" in d) { const q = $("#q"); if (q) q.value = ""; return setList({q: ""}) }
     if (d.play) { e.preventDefault(); Player.play(trackOf(b) || jsonAttr(b, "data-track-json"), this.queue()) }
     else if (d.menu) this.trackMenu(b, trackOf(b), jsonAttr(b, "data-menu", []))
     else if ("typeMenu" in d) this.typeMenu(b, trackOf(b))
@@ -503,6 +530,50 @@ document.addEventListener("click", e => {
 })
 
 // Vista Lista / Card delle liste di brani: la scelta resta su questo dispositivo
+// ---- Filtri, ricerca e ordinamento nel browser ----
+// Il server manda tutti i brani una volta; qui un foglio di stile li nasconde e li riordina.
+// Niente viaggio al server a ogni tocco, e sopravvive agli aggiornamenti di LiveView.
+const LIST_DEF = {type: "", sort: "recent", focus: "", q: ""}
+let listState = {...LIST_DEF}, listView = null, pendingQ = ""
+const cssq = v => String(v).replace(/\\/g, "\\\\").replace(/"/g, '\\"')
+
+function setList(patch) {
+  listState = {...listState, ...patch}
+  if (patch.sort) { try { localStorage.setItem("a2n-sort", patch.sort) } catch (_) {} }
+  applyListState()
+  const page = window.A2N_PAGE
+  requestAnimationFrame(() => { if (page) drawAll(page.el); Player.syncButtons() })
+}
+
+function applyListState() {
+  const st = listState, L = ".list[data-filterable]"
+  let css = ""
+  if (st.type) css += `${L} .row:not([data-type="${cssq(st.type)}"]){display:none}`
+  if (st.focus) css += `${L} .row:not([data-${st.focus}]){display:none}`
+  const words = st.q.trim().toLowerCase().split(/\s+/).filter(Boolean)
+  if (words.length) css += `${L} .row:not(${words.map(w => `[data-s*="${cssq(w)}"]`).join("")}){display:none}.rail-sec{display:none}`
+  const ord = {bpm: "--ob", key: "--ok", title: "--ot"}[st.sort]
+  if (ord) css += `${L} .row{order:var(${ord})}`
+  let el = document.getElementById("a2n-list-style")
+  if (!el) { el = document.createElement("style"); el.id = "a2n-list-style"; document.head.append(el) }
+  if (el.textContent !== css) el.textContent = css
+
+  $$("[data-ftype]").forEach(b => { const on = b.dataset.ftype === st.type; b.classList.toggle("on", on); b.setAttribute("aria-selected", String(on)) })
+  $$("[data-sortby]").forEach(b => { const on = b.dataset.sortby === st.sort; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)) })
+  $$("[data-focus]").forEach(b => {
+    const on = b.dataset.focus === st.focus
+    b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); b.title = on ? "Mostra tutti" : "Mostra solo questi"
+  })
+  const q = $("#q"); if (q && document.activeElement !== q && q.value !== st.q) q.value = st.q
+
+  // "Nessun risultato" solo se ci sono brani ma i filtri li nascondono tutti
+  const list = $(L), ce = $("#cempty")
+  if (list && ce) {
+    const rows = list.querySelectorAll(".row")
+    ce.hidden = !rows.length || [...rows].some(r => r.offsetParent !== null)
+  }
+}
+
 // ---- Installazione e notifiche ----
 let onboardChecked = false
 const isIOS = () => /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)

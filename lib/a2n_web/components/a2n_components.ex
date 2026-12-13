@@ -83,10 +83,10 @@ defmodule A2NWeb.A2NComponents do
     ~H"""
     <div class="top" id="topbar" phx-hook="Search">
       <.link class="brand m-only" navigate={~p"/"} aria-label="A2N, vai alla libreria"><.mark /></.link>
-      <form :if={@search} class="search" id="searchBox" phx-change="search" phx-submit="search" role="search">
+      <form :if={@search} class="search" id="searchBox" role="search" phx-update="ignore">
         <span class="sr">Cerca</span><.ic name="search" />
-        <input id="q" name="q" type="search" placeholder="Cerca titolo, artista, genere" value={@q} autocomplete="off" data-1p-ignore data-lpignore="true" enterkeyhint="search" phx-debounce="150" />
-        <button type="button" class="clear" data-clearq phx-click="search" phx-value-q="" aria-label="Chiudi ricerca"><.ic name="x" /></button>
+        <input id="q" name="q" type="search" placeholder="Cerca titolo, artista, genere, tonalità" value={@q} autocomplete="off" data-1p-ignore data-lpignore="true" enterkeyhint="search" />
+        <button type="button" class="clear" data-clearq aria-label="Chiudi ricerca"><.ic name="x" /></button>
       </form>
       <span class="sp"></span>
       <button :if={@search} type="button" class="ib m-only" data-opensearch aria-label="Cerca"><.ic name="search" /></button>
@@ -103,20 +103,31 @@ defmodule A2NWeb.A2NComponents do
   def chips(assigns) do
     ~H"""
     <div class="chips" role="tablist" aria-label="Filtra per tipo">
-      <button role="tab" aria-selected={to_string(is_nil(@type))} class={["chip", is_nil(@type) && "on"]} phx-click="filter" phx-value-type="">
+      <button type="button" role="tab" aria-selected="true" class="chip on" data-ftype="">
         Tutti <span class="n">{length(@tracks)}</span>
       </button>
       <button
         :for={{id, _label, plural, color} <- types()}
+        type="button"
         role="tab"
-        aria-selected={to_string(@type == id)}
-        class={["chip", @type == id && "on"]}
-        phx-click="filter"
-        phx-value-type={id}
+        aria-selected="false"
+        class="chip"
+        data-ftype={id}
         style={"--tc:#{color}"}
       >
         <i></i>{plural} <span class="n">{Enum.count(@tracks, &(&1.type == id))}</span>
       </button>
+    </div>
+    """
+  end
+
+  @doc "Messaggio quando filtri o ricerca (fatti nel browser) non lasciano nessun brano."
+  def empty_filtered(assigns) do
+    ~H"""
+    <div class="empty cempty" id="cempty" hidden>
+      <h3>Nessun risultato</h3>
+      <p>Prova con un’altra parola o un altro filtro.</p>
+      <button type="button" class="ghost" data-resetfilters>Mostra tutti</button>
     </div>
     """
   end
@@ -130,7 +141,7 @@ defmodule A2NWeb.A2NComponents do
     ~H"""
     <div class="ltools">
       <div class="seg" role="group" aria-label="Ordina">
-        <button :for={{v, l} <- @opts} class={@sort == v && "on"} aria-pressed={to_string(@sort == v)} phx-click="sort" phx-value-by={v}>{l}</button>
+        <button :for={{v, l} <- @opts} type="button" class={v == "recent" && "on"} aria-pressed={to_string(v == "recent")} data-sortby={v}>{l}</button>
       </div>
       <div class="seg vw" role="group" aria-label="Vista">
         <button data-viewmode="list" aria-label="Vista lista" title="Lista"><.ic name="list" /></button>
@@ -170,6 +181,7 @@ defmodule A2NWeb.A2NComponents do
   attr :track, :map, required: true
   attr :ctx, :map, required: true
   attr :crate, :map, default: nil
+  attr :rank, :any, default: nil, doc: "{bpm, tonalità, titolo}: posizioni per ordinare nel browser"
 
   def track_row(assigns) do
     t = assigns.track
@@ -180,11 +192,30 @@ defmodule A2NWeb.A2NComponents do
         left: Lifecycle.left_label(t.expires_at),
         frac: Lifecycle.left_fraction(t.expires_at, t.downloads_count),
         in_crate: MapSet.member?(assigns.ctx.in_crates, t.id),
-        menu: Present.menu_json(t, assigns.ctx, assigns.crate)
+        menu: Present.menu_json(t, assigns.ctx, assigns.crate),
+        search: [t.title, t.artist, t.genre, t.key] |> Enum.reject(&is_nil/1) |> Enum.join(" ") |> String.downcase(),
+        style:
+          case assigns.rank do
+            {b, k, ti} -> "--p1:#{hd(Present.palette(t))};--ob:#{b};--ok:#{k};--ot:#{ti}"
+            _ -> "--p1:#{hd(Present.palette(t))}"
+          end
       )
 
     ~H"""
-    <div class="row" id={"t-#{@track.id}"} data-id={@track.id} data-key={@track.key} data-bpm={@track.bpm} style={"--p1:#{hd(Present.palette(@track))}"} data-track={Present.track_json(@track, @ctx)}>
+    <div
+      class="row"
+      id={"t-#{@track.id}"}
+      data-id={@track.id}
+      data-key={@track.key}
+      data-bpm={@track.bpm}
+      data-type={@track.type}
+      data-s={@search}
+      data-new={Present.new?(@track) && "1"}
+      data-hot={@hot && "1"}
+      data-set={@track.in_set && "1"}
+      style={@style}
+      data-track={Present.track_json(@track, @ctx)}
+    >
       <button class="art" data-play={@track.id} aria-label={"Ascolta #{@track.title}"}>
         <.cover track={@track} />
         <span class="pp"><span><.ic name="play" /></span></span>

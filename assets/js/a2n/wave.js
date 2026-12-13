@@ -13,8 +13,14 @@ export function drawWave(cv, peaks, prog) {
   }
 }
 
+// Ridisegna solo le onde cambiate (dati, larghezza, o tela azzerata da un aggiornamento della pagina):
+// a ogni tocco LiveView aggiorna la pagina, e ridisegnarle tutte rallentava il telefono.
 export function drawAll(root = document) {
+  const dpr = devicePixelRatio || 1
   root.querySelectorAll("canvas[data-wave]").forEach(cv => {
-    try { drawWave(cv, JSON.parse(cv.dataset.peaks || "[]"), 0) } catch (_) {}
+    const w = cv.clientWidth; if (!w) return
+    const p = cv.dataset.peaks || "[]", sig = `${w}|${dpr}|${cv.width}|${p}`
+    if (cv._sig === sig) return
+    try { drawWave(cv, JSON.parse(p), cv._prog || 0); cv._sig = `${w}|${dpr}|${cv.width}|${p}` } catch (_) {}
   })
 }

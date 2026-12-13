@@ -117,11 +117,18 @@ export function syncButtons() {
 // Telefono: disco, titolo, onda e comandi in colonna. Desktop: card (bento) con tutto quello che serve
 // a un DJ sul brano in ascolto: BPM a tempo, ruota Camelot, brani che si mixano, stato, coda.
 export function openNP() {
-  if (!cur || $("#np")) return
+  const prev = $("#np"); if (!cur || (prev && !prev.classList.contains("out"))) return
+  prev?.remove(); $("#np-scrim")?.remove()
   const el = document.createElement("div"); el.className = "np"; el.id = "np"
   el.setAttribute("role", "dialog"); el.setAttribute("aria-modal", "true"); el.setAttribute("aria-label", "In riproduzione")
-  document.body.append(el); fillNP(); bindNPDrag(el)
-  setTimeout(() => $("[data-closenp]", el)?.focus({preventScroll: true}), 60)
+  // Velo scuro dietro: toccandolo (sul telefono resta una striscia in alto) il lettore si chiude
+  const scrim = document.createElement("div"); scrim.className = "np-scrim"; scrim.id = "np-scrim"
+  scrim.addEventListener("click", () => closeNP())
+  document.body.append(scrim, el); fillNP(); bindNPDrag(el)
+  // La card sale piano, la pagina dietro arretra (come un foglio di iOS)
+  document.body.classList.add("np-open")
+  el.addEventListener("animationend", e => { if (e.target === el && e.animationName === "np-rise") el.classList.add("risen") })
+  setTimeout(() => $("[data-closenp]", el)?.focus({preventScroll: true}), 700)
 }
 
 let npMode = null
@@ -160,7 +167,8 @@ const nextCard = t => `<section class="bc b-next"><h3>In coda</h3><div class="ne
 function fillPhone(el, t) {
   const ty = T[t.type] || T.original
   el.innerHTML = `${aura}
-    <div class="hero">
+    <div class="npscroll"><div class="hero">
+      <div class="grabber grab-zone" aria-hidden="true"><i></i></div>
       <div class="bar1 grab-zone"><button class="ib" data-closenp aria-label="Chiudi">${use("down")}</button><span>${ty.plural}${t.by ? " · da " + esc(t.by) : ""}</span><button class="ib" data-menu-track aria-label="Altre azioni">${use("more")}</button></div>
       <div class="bigdisc grab-zone">${discEl(t)}</div>
       <h2>${esc(t.title)}</h2><div class="a num">${esc(t.artist || "")}${t.bpm ? " · " + t.bpm + " BPM" : ""}${t.key ? " · " + esc(t.key) : ""}</div>
@@ -169,7 +177,7 @@ function fillPhone(el, t) {
       <div class="chips2">${insetChip(t)}<button class="chip" data-np-crate>${use("crate")}Crate</button><button class="chip" data-np-edit>${use("edit")}Info</button><a class="chip" href="/download/${t.id}" aria-label="Scarica">${use("dl")}</a></div>
       <div class="more-hint" aria-hidden="true">${use("down")}</div>
     </div>
-    <div class="npmore">${statsCard(t)}${mixCard(t, false)}${wheelCard(t)}${lifeCard(t)}${nextCard(t)}</div>`
+    <div class="npmore">${statsCard(t)}${mixCard(t, false)}${wheelCard(t)}${lifeCard(t)}${nextCard(t)}</div></div>`
   if (!mixCache.has(t.id)) loadMix(t)
 }
 
@@ -275,57 +283,93 @@ export function playFromNP(kind, id) {
 }
 
 export function closeNP(instant) {
-  const el = $("#np"); if (!el) return
-  if (instant || RM()) return el.remove()
-  el.style.transition = ""; el.style.transform = ""; el.classList.add("out"); setTimeout(() => el.remove(), 320)
+  const el = $("#np"); if (!el || el.classList.contains("out")) return
+  document.body.classList.remove("np-open")
+  const scrim = $("#np-scrim")
+  if (instant || RM()) { el.remove(); scrim?.remove(); return }
+  // Scende dal punto in cui si trova (anche a metà di un trascinamento)
+  const cs = getComputedStyle(el).transform
+  const from = el.style.transform || (cs && cs !== "none" ? cs : "translateY(0)")
+  el.style.animation = "none"; el.style.transform = from; el.getBoundingClientRect()
+  el.classList.add("out")
+  el.style.transition = "transform .48s cubic-bezier(.4,0,.2,1), border-radius .48s ease"
+  el.style.transform = "translateY(102%)"
+  scrim?.classList.add("out")
+  setTimeout(() => { el.remove(); scrim?.remove() }, 500)
 }
 
 function bindNPDrag(el) {
   let y0 = 0, dy = 0, t0 = 0, on = false
-  el.addEventListener("pointerdown", e => { if (e.target.closest("button,canvas,a") || el.classList.contains("bento-on") || !e.target.closest(".grab-zone") || el.scrollTop > 4) return; on = true; y0 = e.clientY; t0 = performance.now(); el.setPointerCapture(e.pointerId); el.style.transition = "none"; el.style.animation = "none" })
-  el.addEventListener("pointermove", e => { if (!on) return; const raw = e.clientY - y0; dy = raw > 0 ? raw : raw / 6; el.style.transform = `translateY(${dy}px)` })
+  el.addEventListener("pointerdown", e => { if (e.target.closest("button,canvas,a") || el.classList.contains("bento-on") || !e.target.closest(".grab-zone") || ($(".npscroll", el)?.scrollTop || 0) > 4) return; on = true; y0 = e.clientY; t0 = performance.now(); el.setPointerCapture(e.pointerId); el.style.transition = "none"; el.style.animation = "none" })
+  const scrim = () => $("#np-scrim")
+  el.addEventListener("pointermove", e => {
+    if (!on) return
+    const raw = e.clientY - y0; dy = raw > 0 ? raw : raw / 6
+    el.style.transform = `translateY(${dy}px)`
+    // Il velo si schiarisce mentre trascini giù
+    const s = scrim(); if (s) { s.style.transition = "none"; s.style.opacity = Math.max(0, 1 - dy / innerHeight * 1.4) }
+  })
   const end = () => {
     if (!on) return; on = false
     const v = dy / Math.max(1, performance.now() - t0)
-    if (dy > 140 || (v > 0.11 && dy > 30)) { el.style.transition = "transform .3s var(--ease-drawer)"; el.style.transform = "translateY(100%)"; setTimeout(() => el.remove(), 300) }
-    else { el.style.transition = "transform .4s var(--ease-drawer)"; el.style.transform = "" }
+    if (dy > 140 || (v > 0.11 && dy > 30)) closeNP()
+    else {
+      el.style.transition = "transform .5s var(--ease-drawer)"; el.style.transform = ""
+      const s = scrim(); if (s) { s.style.transition = "opacity .4s ease"; s.style.opacity = "" }
+    }
     dy = 0
   }
   el.addEventListener("pointerup", end); el.addEventListener("pointercancel", end)
 }
 
 // ---- Animazione: disco, punti a tempo con i BPM, avanzamento ----
-let rot = 0, vel = 0, burst = 0, last = performance.now()
+// Leggera per il telefono: da fermo non fa niente; le onde si ridisegnano 12 volte al secondo
+// (si spostano di un pixel ogni tanto, non serve di più) e i minuti 4 volte al secondo.
+// Così il processore resta libero per i tocchi.
+let rot = 0, vel = 0, burst = 0, last = performance.now(), lastWave = 0, lastText = 0, resting = false
 function loop(n) {
+  requestAnimationFrame(loop)
   const dt = Math.min(64, n - last); last = n
   const playing = !audio.paused && !!cur, reduce = RM()
+  if (!playing && vel < 0.003 && burst <= 0) { if (!resting) { rest(); resting = true } return }
+  resting = false
   vel = playing && !reduce ? vel + (0.4375 - vel) * 0.2 : vel * 0.96
   rot += vel * dt / 16.7
   if (burst > 0) burst = Math.max(0, burst - dt / 620)
   const b = burst > 0 && !reduce ? -360 * Math.pow(burst, 3) : 0
-  $$(".disc .spin").forEach(el => { el.style.transform = `rotate(${rot + b}deg)` })
+  for (const el of document.querySelectorAll(".disc .spin")) el.style.transform = `rotate(${rot + b}deg)`
+  if (!playing) return
 
   // I punti pulsano a tempo: niente analisi dell'audio, così funziona anche con i file nel bucket
-  const beat = cur && cur.bpm ? 60 / cur.bpm : 0.5, t = audio.currentTime || 0
+  const beat = cur.bpm ? 60 / cur.bpm : 0.5, t = audio.currentTime || 0
   const phase = 1 - ((t % beat) / beat)
-  const npEl = document.getElementById("np")
-  if (npEl) npEl.style.setProperty("--beat", playing && !reduce ? Math.pow(phase, 4).toFixed(3) : 0)
-  $$(".viz").forEach(svg => svg.querySelectorAll("circle").forEach(ci => {
+  // Solo sul puntino: una variabile sul lettore intero ricalcolerebbe gli stili di tutta la pagina a ogni fotogramma
+  for (const el of document.querySelectorAll("#np .beat")) el.style.setProperty("--beat", reduce ? 0 : Math.pow(phase, 4).toFixed(3))
+  if (!reduce) for (const svg of document.querySelectorAll(".viz")) for (const ci of svg.children) {
     const c = +ci.dataset.c, r = +ci.dataset.r
     const wave = 0.5 + 0.5 * Math.sin(t * 3.2 - c * 0.7 + r * 0.5)
     const e = Math.pow(phase, 3) * (1 - c / 9)
-    ci.style.transform = `scale(${playing && !reduce ? 0.3 + e * 0.7 * (0.55 + wave * 0.45) : 0.32})`
-    ci.style.opacity = playing ? 0.4 + e * 0.6 : 0.35
-  }))
+    ci.style.transform = `scale(${(0.3 + e * 0.7 * (0.55 + wave * 0.45)).toFixed(3)})`
+    ci.style.opacity = (0.4 + e * 0.6).toFixed(3)
+  }
 
-  if (cur && playing) {
+  if (n - lastWave > 80) {
+    lastWave = n
     const pr = audio.duration ? audio.currentTime / audio.duration : 0
     drawWave($("#pwave"), cur.peaks, pr); drawWave($("#npwave"), cur.peaks, pr)
-    const rc = document.querySelector(`canvas[data-wave="${cur.id}"]`); if (rc) drawWave(rc, cur.peaks, pr)
-    $$("[data-cur]").forEach(el => { el.textContent = fmt(audio.currentTime) })
-    $$(".mprog i").forEach(el => { el.style.width = pr * 100 + "%" })
+    const rc = document.querySelector(`canvas[data-wave="${cur.id}"]`); if (rc && rc.clientWidth) drawWave(rc, cur.peaks, pr)
+    for (const el of document.querySelectorAll(".mprog i")) el.style.width = pr * 100 + "%"
   }
-  requestAnimationFrame(loop)
+  if (n - lastText > 250) {
+    lastText = n
+    const txt = fmt(audio.currentTime)
+    for (const el of document.querySelectorAll("[data-cur]")) if (el.textContent !== txt) el.textContent = txt
+  }
+}
+// In pausa: punti a riposo, una volta sola
+function rest() {
+  for (const el of document.querySelectorAll("#np .beat")) el.style.setProperty("--beat", 0)
+  for (const svg of document.querySelectorAll(".viz")) for (const ci of svg.children) { ci.style.transform = "scale(.32)"; ci.style.opacity = .35 }
 }
 requestAnimationFrame(loop)
 
