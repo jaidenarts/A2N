@@ -1,0 +1,163 @@
+defmodule A2NWeb.CrateLive do
+  @moduledoc """
+  Una crate (brand book, tavola 13): "Scarica tutta" in primo piano, "Copia tracklist" a portata,
+  "Aggiungi brani" dalla libreria o dalla tua lista, file caricati direttamente dentro,
+  scaletta riordinabile con la maniglia.
+  """
+  use A2NWeb, :live_view
+  import A2NWeb.A2NComponents
+  alias A2N.Library
+  alias A2N.Library.Queries
+  alias A2NWeb.{Present, TrackActions, Uploads}
+
+  @impl true
+  def mount(%{"id" => id}, _session, socket) do
+    socket =
+      socket
+      |> assign(crate_id: id, created: %{})
+      |> Uploads.allow(progress: &handle_progress/3)
+      |> reload()
+
+    case socket.assigns.crate do
+      nil -> {:ok, socket |> put_flash(:error, "Questa crate non c'è più") |> push_navigate(to: ~p"/crate")}
+      crate -> {:ok, assign(socket, :page_title, crate.name)}
+    end
+  end
+
+  def reload(socket) do
+    case Queries.crate(socket.assigns.crate_id, socket.assigns.current_user) do
+      {:ok, crate} -> assign(socket, crate: crate, tracks: Queries.crate_tracks(crate))
+      _ -> assign(socket, crate: nil, tracks: [])
+    end
+  end
+
+  @impl true
+  def render(%{crate: nil} = assigns) do
+    ~H"""
+    <Layouts.app flash={@flash} current_user={@current_user} nav={@nav} ctx={@ctx} active="crate">
+      <div class="page"><.empty title="Crate non trovata">Forse è stata eliminata.</.empty></div>
+    </Layouts.app>
+    """
+  end
+
+  def render(assigns) do
+    secs = assigns.tracks |> Enum.map(&(&1.duration_s || 0)) |> Enum.sum()
+
+    assigns =
+      assigns
+      |> assign(:me, Present.owner(%{owner_id: assigns.current_user.id}, assigns.ctx))
+      |> assign(:length, length_label(secs))
+      |> assign(:other, A2NWeb.LibraryLive.other_name(assigns.ctx, assigns.current_user))
+      |> assign(:uploading, Enum.reject(assigns.uploads.audio.entries, & &1.done?))
+
+    ~H"""
+    <Layouts.app flash={@flash} current_user={@current_user} nav={@nav} ctx={@ctx} active={"crate-#{@crate.id}"}>
+      <div
+        class="page"
+        data-dropzone="page"
+        data-droptitle={"Rilascia per aggiungere a “#{@crate.name}”"}
+        data-dropnote={if @crate.scope == :personal, do: "Vanno anche nella tua lista", else: "Vanno anche in libreria, condivisi con #{@other}"}
+      >
+        <.top_bar user={@me} search={false} />
+        <h1 class="h-display">{@crate.name}</h1>
+        <p class="lede num">
+          {length(@tracks)} {if length(@tracks) == 1, do: "brano", else: "brani"} · {if @length, do: "#{@length} · "}{if @crate.scope == :personal, do: "solo tua", else: "condivisa con #{@other}"}
+        </p>
+        <div class="crate-acts">
+          <button class="cta" data-zip disabled={@tracks == []}><.ic name="dl" />Scarica tutta</button>
+          <button class="ghost" data-addto={@crate.id} data-cratename={@crate.name} data-cratescope={@crate.scope}><.ic name="plus" />Aggiungi brani</button>
+          <button class="ghost" data-upcrate><.ic name="up" />Carica file</button>
+          <button class="ghost" data-copy data-cratename={@crate.name} disabled={@tracks == []}><.ic name="copy" />Copia tracklist</button>
+          <button class="ib" data-cratemore={@crate.id} data-cratename={@crate.name} aria-haspopup="menu" aria-label="Altre azioni sulla crate"><.ic name="more" /></button>
+        </div>
+        <input type="file" id="pick" accept="audio/*,.mp3,.wav,.aif,.aiff,.flac,.m4a" multiple class="upload-input" />
+        <form id="crate-upload" phx-change="validate" class="upload-input">
+          <.live_file_input upload={@uploads.audio} class="upload-input" />
+        </form>
+        <div class="list sortable" id="list" data-crate={@crate.id} style="margin-top:28px" aria-describedby="sorthelp">
+          <.track_row :for={t <- @tracks} track={t} ctx={@ctx} crate={@crate} />
+          <div :for={e <- @uploading} class="row pending">
+            <span class="art"><span class="cover fb"></span></span>
+            <div>
+              <div class="tt">{e.client_name}</div>
+              <div class="prog"><i style={"width:#{e.progress}%"}></i></div>
+            </div>
+          </div>
+          <div :if={@tracks == [] and @uploading == []} class="empty cempty">
+            <h3>Crate vuota</h3>
+            <p>Prendi i brani dalla libreria o dalla tua lista, oppure trascina qui i file dal computer.</p>
+            <div class="row-b">
+              <button class="cta" data-addto={@crate.id} data-cratename={@crate.name} data-cratescope={@crate.scope}><.ic name="plus" />Aggiungi brani</button>
+              <button class="ghost" data-upcrate><.ic name="up" />Carica file</button>
+            </div>
+          </div>
+        </div>
+        <p class="sr" id="sorthelp">Trascina la maniglia a destra di un brano per cambiare l’ordine. Con la tastiera: frecce su e giù sulla maniglia.</p>
+        <span class="sr" aria-live="polite" id="sortlive"></span>
+        <label :if={@tracks != []} class="cdrop" for="pick" tabindex="0">
+          <.ic name="up" />
+          <span class="d-only"><b>Trascina qui i file</b>&nbsp;o clicca per caricarli direttamente in questa crate</span>
+          <span class="m-only"><b>Carica file direttamente qui</b></span>
+        </label>
+      </div>
+    </Layouts.app>
+    """
+  end
+
+  @doc "Durata della scaletta: \"meno di un minuto\", \"1 minuto\", \"42 minuti\", \"1 h 25 min\"."
+  def length_label(0), do: nil
+  def length_label(secs) when secs < 60, do: "meno di un minuto"
+
+  def length_label(secs) do
+    case round(secs / 60) do
+      1 -> "1 minuto"
+      m when m < 60 -> "#{m} minuti"
+      m -> "#{div(m, 60)} h #{rem(m, 60)} min"
+    end
+  end
+
+  # Ogni file appena caricato diventa un brano e finisce nella crate
+  def handle_progress(:audio, entry, socket) do
+    if entry.done? do
+      crate = socket.assigns.crate
+      dest = if crate.scope == :personal, do: :personal, else: :shared
+
+      result =
+        consume_uploaded_entry(socket, entry, fn upload_meta ->
+          {:ok, Uploads.create_track(socket, upload_meta, entry, dest)}
+        end)
+
+      socket =
+        case result do
+          {:ok, track} ->
+            Library.add_to_crate(crate.id, track.id, actor: socket.assigns.current_user)
+
+            socket
+            |> Phoenix.Component.update(:created, &Map.put(&1, Uploads.key(entry), track.id))
+            |> TrackActions.toast("“#{track.title}” caricato in “#{crate.name}”")
+
+          _ ->
+            TrackActions.toast(socket, "Non sono riuscito a caricare #{entry.client_name}")
+        end
+
+      {:noreply, reload(socket)}
+    else
+      {:noreply, socket}
+    end
+  end
+
+  @impl true
+  def handle_event("meta", params, socket), do: {:noreply, Uploads.put_meta(socket, params)}
+  def handle_event("meta_shape", %{"key" => key} = params, socket) do
+    socket = Uploads.put_shape(socket, params)
+
+    # Se il brano è già nato (upload più veloce dell'analisi), gli si aggiungono onda, durata, BPM e tonalità
+    case Map.get(socket.assigns.created, key) do
+      nil -> {:noreply, socket}
+      id -> {:noreply, socket |> Uploads.apply_shape(id, Map.get(socket.assigns.metas, key, %{})) |> reload()}
+    end
+  end
+
+  def handle_event("validate", _params, socket), do: {:noreply, socket}
+  def handle_event(event, params, socket), do: TrackActions.handle(event, params, socket)
+end

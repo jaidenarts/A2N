@@ -1,0 +1,469 @@
+// Hook di pagina: collega l'interfaccia (portata dal prototipo) alla LiveView.
+// Le azioni partono dal browser con pushEvent; il server salva e ridisegna.
+import {$, $$, esc, use, isPhone, RM, toast, modal, openMenu, closeMenu, TYPES, T, coverHtml, sheetHead, trackOf} from "./ui"
+import * as Player from "./player"
+import {drawAll} from "./wave"
+import {readTags, audioShape, guessType} from "./tags"
+
+const later = f => () => setTimeout(f, isPhone() ? 320 : 10)
+const jsonAttr = (el, name, fallback) => { try { return JSON.parse(el.getAttribute(name) || "") } catch (_) { return fallback } }
+
+export const Page = {
+  mounted() {
+    window.A2N_PAGE = this
+    Player.setUrlFetcher(id => new Promise((resolve, reject) => {
+      const page = window.A2N_PAGE
+      if (!page) return reject()
+      page.pushEvent("play_url", {id}, r => (r && r.url ? resolve(r.url) : reject()))
+    }))
+    this.handleEvent("toast", ({msg}) => toast(msg))
+    this.handleEvent("track-updated", t => Player.refresh(t))
+    this.el.addEventListener("click", e => this.onClick(e))
+    this.bindDrops()
+    // Ingresso della pagina (stagger del prototipo), solo al primo disegno
+    if (!RM()) { this.el.classList.add("enter"); setTimeout(() => this.el.classList.remove("enter"), 900) }
+    this.after()
+  },
+  updated() { this.after() },
+  destroyed() { if (window.A2N_PAGE === this) window.A2N_PAGE = null; closeMenu(true) },
+
+  after() {
+    applyViewMode()
+    // Su telefono il mini lettore si nasconde in Proposte e Carica (lascia spazio ai pulsanti)
+    document.body.classList.toggle("v-proposte", this.el.dataset.view === "proposte")
+    document.body.classList.toggle("v-carica", this.el.dataset.view === "carica")
+    requestAnimationFrame(() => drawAll(this.el))
+    Player.syncButtons()
+    this.bindDeck()
+    this.bindSort()
+  },
+
+  crates() { return jsonAttr(this.el, "data-crates", []) },
+  queue() { return $$("#list [data-track]", this.el).map(r => { try { return JSON.parse(r.dataset.track) } catch (_) { return null } }).filter(Boolean) },
+
+  onClick(e) {
+    const b = e.target.closest("button,[data-play],a[data-dl]")
+    if (!b) {
+      const r = e.target.closest(".row[data-track]")
+      if (r && isPhone() && !e.target.closest("canvas")) Player.play(trackOf(r), this.queue())
+      return
+    }
+    const d = b.dataset
+    if (d.play) { e.preventDefault(); Player.play(trackOf(b) || jsonAttr(b, "data-track-json"), this.queue()) }
+    else if (d.menu) this.trackMenu(b, trackOf(b), jsonAttr(b, "data-menu", []))
+    else if ("typeMenu" in d) this.typeMenu(b, trackOf(b))
+    else if (d.inset) this.pushEvent("toggle_set", {id: d.inset})
+    else if ("newcrate" in d) this.newCrate(null)
+    else if (d.addto) this.picker(d.addto, d.cratename, d.cratescope)
+    else if ("upcrate" in d) $("#pick", this.el)?.click()
+    else if (d.cratemore) this.crateMenu(b, d.cratemore, d.cratename)
+    else if ("copy" in d) this.copyTracklist(d.cratename)
+    else if ("zip" in d) this.downloadAll()
+    else if ("enablepush" in d) this.enablePush(d.vapid)
+    else if ("profile" in d) this.profileModal(d.name)
+  },
+
+  // ---- Menu del brano (⋯) ----
+  trackMenu(anchor, t, items) {
+    if (!t) return
+    const run = it => {
+      if (it.href) return () => { window.location.href = it.href }
+      if (it.sub === "type") return later(() => this.typeMenu(anchor, t))
+      if (it.sub === "crate") return later(() => this.crateSub(anchor, t))
+      if (it.confirm === "trash") return later(() => this.confirmTrash(t))
+      if (it.prompt === "propose") return later(() => this.proposeModal(t, it.label))
+      if (it.form === "meta") return later(() => this.metaModal(t))
+      if (it.event) return () => this.pushEvent(it.event, it.value || {id: t.id})
+      return () => {}
+    }
+    openMenu(anchor, items.map(it => it === "-" ? "-" : {...it, run: run(it)}), isPhone() ? sheetHead(t) : "")
+  },
+
+  typeMenu(anchor, t) {
+    if (!t) return
+    openMenu(anchor, [{label: "Sposta in"}, ...TYPES.map(ty => ({label: ty.plural, tc: ty.c, on: t.type === ty.id,
+      run: () => { if (t.type !== ty.id) this.pushEvent("set_type", {id: t.id, type: ty.id}) }}))], isPhone() ? sheetHead(t) : "")
+  },
+
+  crateSub(anchor, t) {
+    const crates = this.crates()
+    openMenu(anchor, [{label: "Aggiungi a"},
+      ...crates.map(c => ({label: c.name + (c.personal ? " · solo tua" : ""), icon: "crate", on: c.ids.includes(t.id),
+        run: () => this.pushEvent("toggle_crate", {crate_id: c.id, id: t.id})})),
+      "-", {label: "Nuova crate", icon: "plus", run: () => setTimeout(() => this.newCrate(t), 200)}], isPhone() ? sheetHead(t) : "")
+  },
+
+  confirmTrash(t) {
+    modal(`<h3>Eliminare “${esc(t.title)}”?</h3><p>${t.scope === "shared" ? "Sparisce anche per l’altro DJ. " : ""}Resta nel cestino per 7 giorni.</p><div class="row-b"><button class="ghost" data-x>Annulla</button><button class="cta" data-ok style="background:#ff8f8f">Elimina</button></div>`, (m, close) => {
+      $("[data-x]", m).onclick = close; setTimeout(() => $("[data-x]", m).focus(), 60)
+      $("[data-ok]", m).onclick = () => { close(); this.pushEvent("trash", {id: t.id}) }
+    })
+  },
+
+  proposeModal(t, label) {
+    modal(`<h3>${esc(label)}</h3><p>“${esc(t.title)}” gli arriva con una notifica: lo ascolta e decide.</p><form>
+      <label class="pnote"><span>Nota (facoltativa)</span><textarea id="pnote" maxlength="240" placeholder="Es. Per la chiusura di sabato"></textarea></label>
+      <div class="row-b"><button type="button" class="ghost" data-x>Annulla</button><button class="cta">Proponi</button></div></form>`, (m, close) => {
+      setTimeout(() => $("#pnote", m).focus(), 60); $("[data-x]", m).onclick = close
+      $("form", m).onsubmit = e => { e.preventDefault(); close(); this.pushEvent("propose", {id: t.id, note: $("#pnote", m).value}) }
+    })
+  },
+
+  metaModal(t) {
+    const f = (name, label, value, extra = "") => `<label class="mf"><span>${label}</span><input name="${name}" value="${esc(value ?? "")}" ${extra} autocomplete="off" data-1p-ignore data-lpignore="true"></label>`
+    modal(`<h3>Modifica info</h3><form class="metaf">
+      ${f("title", "Titolo", t.title, 'required maxlength="200"')}${f("artist", "Artista", t.artist, 'maxlength="200"')}
+      <div class="mf2">${f("bpm", "BPM", t.bpm, 'inputmode="numeric" maxlength="3"')}${f("key", "Tonalità", t.key, 'maxlength="8" placeholder="8A"')}</div>
+      ${f("genre", "Genere", t.genre, 'maxlength="80"')}
+      <div class="row-b"><button type="button" class="ghost" data-x>Annulla</button><button class="cta">Salva</button></div></form>`, (m, close) => {
+      setTimeout(() => $("input", m).focus(), 60); $("[data-x]", m).onclick = close
+      $("form", m).onsubmit = e => {
+        e.preventDefault(); const d = Object.fromEntries(new FormData(e.target)); close()
+        this.pushEvent("edit_meta", {id: t.id, ...d})
+      }
+    })
+  },
+
+  // Profilo: nome visto dall'altro DJ, cambio password, uscita (su telefono è l'unico punto per uscire)
+  profileModal(name) {
+    const csrf = document.querySelector("meta[name='csrf-token']")?.content || ""
+    modal(`<h3>Il tuo profilo</h3><p>Il nome lo vede anche l’altro DJ.</p><form class="metaf">
+      <label class="mf"><span>Nome</span><input name="name" value="${esc(name || "")}" maxlength="30" required autocomplete="nickname"></label>
+      <details class="pwd"><summary>Cambia password</summary>
+        <label class="mf"><span>Password attuale</span><input name="current" type="password" autocomplete="current-password"></label>
+        <label class="mf"><span>Nuova password, almeno 10 caratteri</span><input name="new" type="password" minlength="10" autocomplete="new-password"></label>
+      </details>
+      <div class="row-b"><a class="ghost out" href="/sign-out" data-method="delete" data-to="/sign-out" data-csrf="${esc(csrf)}">Esci</a><span class="sp"></span><button type="button" class="ghost" data-x>Annulla</button><button class="cta">Salva</button></div></form>`, (m, close) => {
+      setTimeout(() => $("input", m).focus(), 60); $("[data-x]", m).onclick = close
+      $("form", m).onsubmit = e => {
+        e.preventDefault(); const d = Object.fromEntries(new FormData(e.target)); close()
+        this.pushEvent("save_profile", d)
+      }
+    })
+  },
+
+  newCrate(t) {
+    modal(`<h3>Nuova crate</h3><p>Una cartella per una serata. Dopo la riempi dalla libreria, dalla tua lista o caricando i file.</p><form><input id="cname" placeholder="Es. Sabato al Molo" maxlength="40" autocomplete="off" data-1p-ignore data-lpignore="true" aria-label="Nome della crate">
+      <div class="seg" role="radiogroup" aria-label="Chi la vede"><button type="button" role="radio" aria-checked="true" data-sc="shared">Condivisa</button><button type="button" role="radio" aria-checked="false" data-sc="personal">Solo mia</button></div>
+      <div class="row-b"><button type="button" class="ghost" data-x>Annulla</button><button class="cta">Crea crate</button></div></form>`, (m, close) => {
+      const inp = $("#cname", m); setTimeout(() => inp.focus(), 60); let sc = "shared"
+      $$("[data-sc]", m).forEach(b => { b.onclick = () => { sc = b.dataset.sc; $$("[data-sc]", m).forEach(x => x.setAttribute("aria-checked", x === b)) } })
+      $("[data-x]", m).onclick = close
+      $("form", m).onsubmit = e => {
+        e.preventDefault(); const n = inp.value.trim(); if (!n) return inp.focus()
+        close(); this.pushEvent("create_crate", {name: n, scope: sc, track_id: t ? t.id : null})
+      }
+    })
+  },
+
+  crateMenu(anchor, id, name) {
+    openMenu(anchor, [
+      {label: "Tutta in set", icon: "pin", run: () => this.pushEvent("crate_all_in_set", {id})},
+      {label: "Copia tracklist", icon: "copy", run: () => this.copyTracklist(name)},
+      {label: "Scarica playlist per rekordbox o Serato (M3U)", icon: "dl", run: () => { window.location.href = `/crate/${id}/playlist.m3u8` }},
+      {label: "Rinomina", icon: "tag", run: later(() => this.renameCrate(id, name))},
+      "-", {label: "Elimina crate", icon: "trash", danger: true, run: later(() => this.confirmDeleteCrate(id, name))},
+    ])
+  },
+
+  renameCrate(id, name) {
+    modal(`<h3>Rinomina crate</h3><form><input id="rname" value="${esc(name)}" maxlength="40" autocomplete="off" data-1p-ignore data-lpignore="true" aria-label="Nome della crate"><div class="row-b"><button type="button" class="ghost" data-x>Annulla</button><button class="cta">Salva nome</button></div></form>`, (m, close) => {
+      const inp = $("#rname", m); setTimeout(() => { inp.focus(); inp.select() }, 60); $("[data-x]", m).onclick = close
+      $("form", m).onsubmit = e => { e.preventDefault(); const n = inp.value.trim(); if (!n) return; close(); this.pushEvent("rename_crate", {id, name: n}) }
+    })
+  },
+
+  confirmDeleteCrate(id, name) {
+    modal(`<h3>Eliminare “${esc(name)}”?</h3><p>Si cancella solo la cartella: i brani restano dove sono.</p><div class="row-b"><button class="ghost" data-x>Annulla</button><button class="cta" data-ok style="background:#ff8f8f">Elimina crate</button></div>`, (m, close) => {
+      $("[data-x]", m).onclick = close; setTimeout(() => $("[data-x]", m).focus(), 60)
+      $("[data-ok]", m).onclick = () => { close(); this.pushEvent("delete_crate", {id}) }
+    })
+  },
+
+  copyTracklist(name) {
+    const lines = this.queue().map((t, i) => `${i + 1}. ${t.artist ? t.artist + " - " : ""}${t.title}${t.bpm ? ` (${t.bpm} BPM${t.key ? ", " + t.key : ""})` : ""}`)
+    const text = `${name || ""}\n${lines.join("\n")}`.trim()
+    const ok = () => toast("Tracklist copiata"), no = () => toast("Il browser non mi lascia copiare: riprova")
+    try { navigator.clipboard.writeText(text).then(ok, no) } catch (_) { no() }
+  },
+
+  // "Scarica tutta": un download per brano, uno dopo l'altro (il browser chiede il permesso una volta)
+  downloadAll() {
+    const ids = this.queue().map(t => t.id)
+    if (!ids.length) return
+    toast(`Scarico ${ids.length} ${ids.length > 1 ? "brani" : "brano"}…`)
+    ids.forEach((id, i) => setTimeout(() => {
+      const a = document.createElement("a"); a.href = `/download/${id}`; a.rel = "noopener"; a.style.display = "none"
+      document.body.append(a); a.click(); setTimeout(() => a.remove(), 2000)
+    }, i * 900))
+  },
+
+  // ---- "Aggiungi brani" a una crate: Libreria / La mia lista, ricerca, selezione multipla ----
+  picker(crateId, crateName, crateScope) {
+    this.pushEvent("picker_data", {crate_id: crateId}, data => {
+      let tab = "lib", q = ""; const sel = new Set(), inside = new Set(data.inside || [])
+      const src = () => (tab === "lib" ? data.lib : data.mine) || []
+      modal(`<div class="ph"><h3>Aggiungi a “${esc(crateName)}”</h3>
+          <div class="seg" role="tablist"><button type="button" role="tab" aria-selected="true" data-tab="lib">Libreria <span class="n">${data.lib.length}</span></button><button type="button" role="tab" aria-selected="false" data-tab="mine">La mia lista <span class="n">${data.mine.length}</span></button></div>
+          <label class="search psearch"><span class="sr">Cerca</span>${use("search")}<input type="search" placeholder="Cerca titolo o artista" autocomplete="off" data-1p-ignore data-lpignore="true" data-pq></label></div>
+        <div class="pk-list" role="group" aria-label="Brani"></div>
+        <div class="pf"><span class="note"></span><button type="button" class="ghost" data-x>Annulla</button><button type="button" class="cta" data-go disabled>Aggiungi</button></div>`, (m, close) => {
+        m.classList.add("picker")
+        const listEl = $(".pk-list", m), note = $(".note", m), go = $("[data-go]", m)
+        const mineIds = new Set(data.mine.map(t => t.id))
+        const foot = () => {
+          const n = sel.size, fromMine = [...sel].some(id => mineIds.has(id))
+          go.disabled = !n; go.textContent = n ? `Aggiungi ${n} ${n > 1 ? "brani" : "brano"}` : "Aggiungi"
+          note.textContent = crateScope !== "personal" && fromMine ? "I brani della tua lista diventano visibili all’altro DJ dentro questa crate." : n ? "" : "Tocca i brani da aggiungere."
+        }
+        const paint = () => {
+          const qq = q.trim().toLowerCase()
+          const items = src().filter(t => !qq || (t.title + " " + (t.artist || "")).toLowerCase().includes(qq))
+          listEl.innerHTML = items.map(t => {
+            const ins = inside.has(t.id), on = sel.has(t.id), ty = T[t.type] || T.original
+            return `<button type="button" class="pk ${ins ? "in" : ""}" role="checkbox" aria-checked="${ins || on}" data-pk="${t.id}" ${ins ? 'aria-disabled="true"' : ""}>
+              <span class="art">${coverHtml(t, "span")}</span>
+              <span class="tx"><span class="tt">${esc(t.title)}</span><span class="ar">${esc(t.artist || "")}${t.bpm ? ` · <span class="num">${t.bpm} BPM${t.key ? " · " + esc(t.key) : ""}</span>` : ""}</span></span>
+              <span class="tp" style="--tc:${ty.c}"><i></i>${ty.label}</span>
+              <span class="ck">${ins ? "<em>Già dentro</em>" : use("check")}</span></button>`
+          }).join("") || `<div class="empty" style="padding:40px 10px"><h3>Niente qui</h3><p>${q ? "Nessun brano con questo nome." : "Questa lista è vuota."}</p></div>`
+          foot()
+        }
+        listEl.onclick = e => {
+          const b = e.target.closest("[data-pk]"); if (!b || b.classList.contains("in")) return
+          const id = b.dataset.pk; sel.has(id) ? sel.delete(id) : sel.add(id); b.setAttribute("aria-checked", sel.has(id)); foot()
+        }
+        $$("[data-tab]", m).forEach(b => { b.onclick = () => { tab = b.dataset.tab; $$("[data-tab]", m).forEach(x => x.setAttribute("aria-selected", x === b)); paint(); listEl.scrollTop = 0 } })
+        $("[data-pq]", m).oninput = e => { q = e.target.value; paint() }
+        $("[data-x]", m).onclick = close
+        go.onclick = () => { close(); this.pushEvent("add_tracks", {crate_id: crateId, ids: [...sel]}) }
+        paint(); if (!isPhone()) setTimeout(() => $("[data-pq]", m).focus(), 60)
+      })
+    })
+  },
+
+  // ---- File: scelta, trascinamento, lettura dei tag, poi caricamento con le upload di LiveView ----
+  bindDrops() {
+    const el = this.el
+    el.addEventListener("change", e => {
+      if (e.target.id !== "pick") return
+      this.addFiles([...e.target.files]); e.target.value = ""
+    })
+    let depth = 0
+    const accepts = () => !!$("[data-dropzone]", el)
+    el.addEventListener("dragenter", e => {
+      if (!accepts() || !e.dataTransfer.types.includes("Files")) return
+      e.preventDefault(); if (++depth === 1) this.showDrop()
+    })
+    el.addEventListener("dragover", e => { if (accepts() && e.dataTransfer.types.includes("Files")) e.preventDefault() })
+    el.addEventListener("dragleave", () => { if (--depth <= 0) { depth = 0; this.hideDrop() } })
+    el.addEventListener("drop", e => {
+      if (!accepts() || !e.dataTransfer.files.length) return
+      e.preventDefault(); depth = 0; this.hideDrop(); this.addFiles([...e.dataTransfer.files])
+    })
+  },
+
+  showDrop() {
+    const z = $("[data-dropzone]", this.el); if (!z) return
+    if (z.dataset.dropzone === "page") {
+      if ($("#dropov")) return
+      const o = document.createElement("div"); o.id = "dropov"; o.className = "dropov"
+      o.innerHTML = `<div>${use("up")}<b>${esc(z.dataset.droptitle || "Rilascia per caricare")}</b><span>${esc(z.dataset.dropnote || "")}</span></div>`
+      document.body.append(o)
+    } else z.classList.add("over")
+  },
+  hideDrop() {
+    const o = $("#dropov"); if (o) { o.classList.add("out"); setTimeout(() => o.remove(), 180) }
+    $$("[data-dropzone].over", this.el).forEach(z => z.classList.remove("over"))
+  },
+
+  async addFiles(files) {
+    const audio = files.filter(f => /^audio\//.test(f.type) || /\.(mp3|wav|aiff?|flac|m4a)$/i.test(f.name))
+    if (!audio.length) return toast("File illeggibile. Scegli un altro brano.")
+    const good = []
+    for (const f of audio) {
+      const tags = await readTags(f)
+      if (!tags.ok) { toast(`“${f.name}”: file illeggibile. Scegli un altro brano.`); continue }
+      const base = f.name.replace(/\.[^.]+$/, ""), k = base.indexOf(" - ")
+      const title = tags.title || (k > 0 ? base.slice(k + 3) : base)
+      const meta = {
+        key: `${f.name}|${f.size}`, title, artist: tags.artist || (k > 0 ? base.slice(0, k) : ""),
+        genre: tags.genre || "", bpm: tags.bpm || null, tonality: tags.key || "", type: guessType(title + " " + base),
+        cover: tags.cover || null, cover_bad: !!tags.coverBad, palette: tags.pal || null,
+      }
+      this.pushEvent("meta", meta)
+      good.push(f)
+      // La forma d'onda (e BPM e tonalità stimati se il tag non li ha) arriva dopo: non blocca il caricamento
+      audioShape(f).then(s => { if (s.peaks) this.pushEvent("meta_shape", {key: meta.key, peaks: s.peaks, duration: s.duration, bpm: meta.bpm ? null : s.bpm, tonality: meta.tonality ? null : s.key}) })
+    }
+    if (good.length) this.upload("audio", good)
+  },
+
+  // ---- Mazzo delle proposte (fisica dello Swipe Deck di 21st.dev) ----
+  bindDeck() {
+    const deck = $("#deck", this.el); if (!deck || deck._bound === deck.dataset.top) return
+    deck._bound = deck.dataset.top
+    const REACH = 92, FLICK = 520, STEPS = 6
+    const setStamp = (card, dir, step) => {
+      const y = $(".stamp.yes", card), n = $(".stamp.no", card); if (!y) return
+      y.style.opacity = dir > 0 ? step / STEPS : 0; n.style.opacity = dir < 0 ? step / STEPS : 0
+      y.style.transform = `scale(${dir > 0 && step ? 1 : 0.94})`; n.style.transform = `scale(${dir < 0 && step ? 1 : 0.94})`
+    }
+    const decide = (dir, card, vx = 0) => {
+      card = card || $(".dcard.top", deck); if (!card || this._deciding) return
+      this._deciding = true
+      const cards = $$(".dcard", deck), next = cards[cards.length - 2]
+      const sgn = dir === "right" ? 1 : -1, dur = Math.round(Math.max(200, Math.min(300, 300 - Math.abs(vx) / 12)))
+      setStamp(card, sgn, STEPS)
+      card.style.transition = `transform ${dur}ms var(--ease-out),opacity ${dur}ms ease`
+      card.style.transform = RM() ? "" : `translateX(${sgn * (Math.min(innerWidth, 900) * 0.7 + 200)}px) rotate(${sgn * 16}deg)`
+      card.style.opacity = 0
+      if (next) { next.style.transition = `transform ${dur + 80}ms var(--ease-out)`; next.style.transform = "translateY(0) scale(1)" }
+      setTimeout(() => { this._deciding = false; this.pushEvent("decide", {id: card.dataset.card, dir}) }, dur + 40)
+    }
+    this._decide = decide
+    $$("[data-decide]", this.el).forEach(b => { b.onclick = () => decide(b.dataset.decide) })
+    deck.onkeydown = e => {
+      if (e.target !== deck) return
+      if (e.key === "ArrowLeft") { e.preventDefault(); decide("left") }
+      if (e.key === "ArrowRight") { e.preventDefault(); decide("right") }
+      if (e.key === "Backspace") { e.preventDefault(); this.pushEvent("undo", {}) }
+    }
+    const card = $(".dcard.top", deck); if (!card) return
+    const cards = $$(".dcard", deck), next = cards[cards.length - 2]
+    let sx = 0, dx = 0, lx = 0, lt = 0, vx = 0, on = false, id = null
+    card.onpointerdown = e => { if (e.target.closest("button,canvas") || id !== null) return; id = e.pointerId; on = true; sx = lx = e.clientX; lt = performance.now(); card.setPointerCapture(id); card.classList.add("drag"); if (next) next.style.transition = "none" }
+    card.onpointermove = e => {
+      if (!on || e.pointerId !== id) return
+      dx = e.clientX - sx; const tn = performance.now(); vx = (e.clientX - lx) / Math.max(1, tn - lt) * 1000; lx = e.clientX; lt = tn
+      const step = Math.min(STEPS, Math.round(Math.abs(dx) / REACH * STEPS)), dir = Math.sign(dx)
+      card.style.transform = RM() ? "" : `translateX(${dx}px) rotate(${dx / 200 * 8}deg) scale(1.03)`
+      card.style.opacity = Math.abs(dx) < 150 ? 1 : Math.max(0.2, 1 - (Math.abs(dx) - 150) / 190)
+      setStamp(card, dir, step)
+      if (next) { const k = step / STEPS; next.style.transform = `translateY(${10 - k * 10}px) scale(${0.955 + k * 0.045})` }
+    }
+    card.onpointerup = card.onpointercancel = e => {
+      if (!on || e.pointerId !== id) return; on = false; id = null; card.classList.remove("drag")
+      const far = Math.abs(dx) >= REACH, fast = Math.abs(vx) >= FLICK && Math.abs(dx) >= REACH * 0.35
+      if (far || fast) decide((far ? dx : vx) > 0 ? "right" : "left", card, vx)
+      else { card.style.transform = ""; card.style.opacity = ""; setStamp(card, 0, 0); if (next) { next.style.transition = ""; next.style.transform = "translateY(10px) scale(.955)" } }
+      dx = vx = 0
+    }
+  },
+
+  // ---- Riordino della scaletta in una crate (maniglia a destra, come Apple Music) ----
+  bindSort() {
+    const list = $("#list.sortable", this.el); if (!list || list._sortBound) return
+    list._sortBound = true
+    const crateId = list.dataset.crate
+    const send = ids => this.pushEvent("reorder", {crate_id: crateId, ids})
+    const say = (id, ids) => { const n = ids.indexOf(id); const live = $("#sortlive", this.el); if (live) live.textContent = `Posizione ${n + 1} di ${ids.length}` }
+    list.addEventListener("keydown", e => {
+      const g = e.target.closest("[data-grip]"); if (!g || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return
+      e.preventDefault()
+      const rows = $$(".row[data-id]", list), ids = rows.map(r => r.dataset.id), i = ids.indexOf(g.dataset.grip), j = i + (e.key === "ArrowUp" ? -1 : 1)
+      if (j < 0 || j >= ids.length) return
+      const [x] = ids.splice(i, 1); ids.splice(j, 0, x)
+      if (j < i) rows[j].before(rows[i]); else rows[j].after(rows[i])
+      g.focus(); say(x, ids); send(ids)
+    })
+    list.addEventListener("pointerdown", e => {
+      const g = e.target.closest("[data-grip]"); if (!g || e.button > 0) return
+      e.preventDefault()
+      const rowEl = g.closest(".row"), rows = $$(".row[data-id]", list), i0 = rows.indexOf(rowEl); if (i0 < 0) return
+      const main = $("#main"), st0 = main.scrollTop, y0 = e.clientY
+      const step = rows.length > 1 ? rows[1].offsetTop - rows[0].offsetTop : rowEl.offsetHeight
+      let to = i0, ly = y0, raf = 0, moved = false
+      try { g.setPointerCapture(e.pointerId) } catch (_) {}
+      const frame = () => {
+        const r = main.getBoundingClientRect(), bottom = Math.min(r.bottom, innerHeight) - (isPhone() ? 160 : 110)
+        if (ly < r.top + 60) main.scrollTop -= Math.ceil((r.top + 60 - ly) / 5)
+        else if (ly > bottom) main.scrollTop += Math.ceil((ly - bottom) / 5)
+        const dy = ly - y0 + (main.scrollTop - st0)
+        to = Math.max(0, Math.min(rows.length - 1, i0 + Math.round(dy / step)))
+        rowEl.style.transform = `translateY(${dy}px) scale(${RM() ? 1 : 1.02})`
+        rows.forEach((rw, j) => { if (rw === rowEl) return; const sh = i0 < to && j > i0 && j <= to ? -step : to < i0 && j >= to && j < i0 ? step : 0; rw.style.transform = sh ? `translateY(${sh}px)` : "" })
+        raf = requestAnimationFrame(frame)
+      }
+      const move = ev => { ly = ev.clientY; if (!moved && Math.abs(ly - y0) > 3) { moved = true; list.classList.add("sorting"); rowEl.classList.add("lift"); rowEl.style.transition = "none"; raf = requestAnimationFrame(frame) } }
+      const up = () => {
+        g.removeEventListener("pointermove", move); g.removeEventListener("pointerup", up); g.removeEventListener("pointercancel", up)
+        cancelAnimationFrame(raf); if (!moved) return
+        rowEl.style.transition = RM() ? "none" : "transform .2s var(--ease-out)"; rowEl.style.transform = `translateY(${(to - i0) * step}px)`
+        setTimeout(() => {
+          const ids = rows.map(r => r.dataset.id), [x] = ids.splice(i0, 1); ids.splice(to, 0, x)
+          rows.forEach(r => { r.style.transform = ""; r.style.transition = "" }); rowEl.classList.remove("lift"); list.classList.remove("sorting")
+          if (to !== i0) { if (to > i0) rows[to].after(rowEl); else rows[to].before(rowEl); say(x, ids); send(ids) }
+        }, RM() ? 0 : 210)
+      }
+      g.addEventListener("pointermove", move); g.addEventListener("pointerup", up); g.addEventListener("pointercancel", up)
+    })
+  },
+
+  // ---- Notifiche push ----
+  async enablePush(vapid) {
+    try {
+      if (!("serviceWorker" in navigator) || !("PushManager" in window)) return toast("Su iPhone: prima aggiungi A2N alla schermata Home")
+      const perm = await Notification.requestPermission()
+      if (perm !== "granted") return toast("Notifiche non permesse dal browser")
+      const reg = await navigator.serviceWorker.ready
+      const key = Uint8Array.from(atob(vapid.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((vapid.length + 3) % 4)), c => c.charCodeAt(0))
+      const sub = (await reg.pushManager.getSubscription()) || (await reg.pushManager.subscribe({userVisibleOnly: true, applicationServerKey: key}))
+      const j = sub.toJSON()
+      this.pushEvent("push_subscribe", {endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth})
+    } catch (_) { toast("Non riesco ad attivare le notifiche su questo dispositivo") }
+  },
+}
+
+// Ricerca su telefono: icona che apre il campo
+export const Search = {
+  mounted() {
+    this.el.addEventListener("click", e => {
+      if (e.target.closest("[data-opensearch]")) { $("#searchBox", this.el)?.classList.add("open"); $("#q", this.el)?.focus() }
+      if (e.target.closest("[data-clearq]")) { e.preventDefault(); $("#searchBox", this.el)?.classList.remove("open") }
+    })
+  },
+}
+
+// Avvio (brand book, tavola 05): una volta per sessione
+export function splash() {
+  const sp = document.getElementById("splash"); if (!sp) return
+  let seen = false
+  try { seen = sessionStorage.getItem("a2n-splash") === "1"; sessionStorage.setItem("a2n-splash", "1") } catch (_) {}
+  if (seen) sp.remove(); else sp.addEventListener("animationend", e => { if (e.animationName === "splash-out") sp.remove() })
+}
+
+// Il menu del lettore grande usa le stesse azioni della pagina corrente
+document.addEventListener("click", e => {
+  const b = e.target.closest("[data-menu-track],[data-np-inset],[data-np-crate],[data-np-edit]"); if (!b) return
+  const page = window.A2N_PAGE, t = Player.current(); if (!page || !t) return
+  if (b.dataset.npInset) { page.pushEvent("toggle_set", {id: t.id}); t.inSet = !t.inSet; b.classList.toggle("on", t.inSet); b.setAttribute("aria-pressed", String(t.inSet)); return }
+  if ("npCrate" in b.dataset) return page.crateSub(b, t)
+  if ("npEdit" in b.dataset) return page.metaModal(t)
+  // Se il brano è nella pagina, stesso menu della sua riga (con Modifica info, Elimina…)
+  const rowMenu = document.querySelector(`.row[data-id="${t.id}"] [data-menu]`)
+  let items = rowMenu ? jsonAttr(rowMenu, "data-menu", null) : null
+  if (!items) {
+    items = [{label: "Scarica", icon: "dl", href: `/download/${t.id}`}]
+    if (t.scope === "shared") items.push({label: t.inSet ? "Togli dal set" : "Metti in set", icon: "pin", event: "toggle_set"})
+    items.push({label: "Cambia tipo", icon: "tag", sub: "type"}, {label: "Modifica info", icon: "edit", form: "meta"}, {label: "Aggiungi a crate", icon: "crate", sub: "crate"})
+  }
+  page.trackMenu(b, t, items)
+})
+
+// Vista Lista / Card delle liste di brani: la scelta resta su questo dispositivo
+const VIEW_KEY = "a2n-view"
+export function applyViewMode() {
+  let mode = "list"
+  try { mode = localStorage.getItem(VIEW_KEY) || "list" } catch (_) {}
+  document.body.classList.toggle("cards", mode === "cards")
+  $$("[data-viewmode]").forEach(b => { const on = b.dataset.viewmode === mode; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)) })
+}
+document.addEventListener("click", e => {
+  const b = e.target.closest("[data-viewmode]"); if (!b) return
+  try { localStorage.setItem(VIEW_KEY, b.dataset.viewmode) } catch (_) {}
+  // Le onde nascoste nella vista card vanno ridisegnate quando tornano visibili
+  const flip = () => { applyViewMode(); requestAnimationFrame(() => { const p = window.A2N_PAGE; if (p) drawAll(p.el) }) }
+  // Passaggio animato tra le due viste dove il browser lo permette
+  if (document.startViewTransition && !RM()) document.startViewTransition(flip); else flip()
+})

@@ -1,0 +1,164 @@
+defmodule A2NWeb.ProposalsLive do
+  @moduledoc """
+  Proposte: un mazzo da sfogliare. Accetta → entra in libreria nella sezione scelta da chi propone.
+  Passa → resta nella lista di chi l'ha inviato. "Annulla" riporta indietro l'ultima decisione.
+  """
+  use A2NWeb, :live_view
+  import A2NWeb.A2NComponents
+  alias A2N.Library
+  alias A2N.Library.Queries
+  alias A2NWeb.{Present, TrackActions}
+
+  @impl true
+  def mount(_params, _session, socket) do
+    {:ok, socket |> assign(page_title: "Proposte", history: []) |> reload()}
+  end
+
+  def reload(socket) do
+    user = socket.assigns.current_user
+    assign(socket, inbox: Queries.inbox(user), sent: Queries.sent(user))
+  end
+
+  @impl true
+  def render(assigns) do
+    assigns =
+      assigns
+      |> assign(:me, Present.owner(%{owner_id: assigns.current_user.id}, assigns.ctx))
+      |> assign(:top, Enum.take(assigns.inbox, 3))
+      |> assign(:other, A2NWeb.LibraryLive.other_name(assigns.ctx, assigns.current_user))
+
+    ~H"""
+    <Layouts.app flash={@flash} current_user={@current_user} nav={@nav} ctx={@ctx} active="proposte" body_class="v-proposte">
+      <div class="page">
+        <.top_bar user={@me} search={false} />
+        <h1 class="h-display">Proposte</h1>
+        <p class="lede short-m">
+          Ascolta cosa ti propone {@other}. Con “Accetta” il brano entra in libreria, nella sezione scelta. Con “Passa” resta nella sua lista.
+        </p>
+        <div class="prop">
+          <div id="deckWrap">
+            <div
+              class="deck"
+              id="deck"
+              tabindex="0"
+              data-top={List.first(@top) && List.first(@top).id}
+              aria-roledescription="mazzo"
+              aria-label="Proposte da decidere. Frecce sinistra e destra per decidere, Backspace per annullare."
+            >
+              <.dcard :for={{t, i} <- @top |> Enum.with_index() |> Enum.reverse()} track={t} depth={i} ctx={@ctx} />
+              <div :if={@top == []} class="deck-done">
+                <div>
+                  <h3>Tutto deciso</h3>
+                  <p>Quando {@other} ti propone un brano ti arriva una notifica.</p>
+                </div>
+              </div>
+            </div>
+            <div class="decide">
+              <button :if={@top != []} class="ghost left" data-decide="left"><.ic name="x" />Passa</button>
+              <button :if={@top != []} class="cta right" data-decide="right">Accetta<.ic name="check" /></button>
+              <span class="mid num">
+                {if @inbox != [], do: "#{length(@inbox)} da decidere", else: ""}
+                <button :if={@inbox != [] or @history != []} phx-click="undo" disabled={@history == []}><.ic name="undo" />Annulla</button>
+              </span>
+            </div>
+          </div>
+          <div>
+            <h2 class="h-sec" style="margin-bottom:6px">Le tue proposte</h2>
+            <p style="color:var(--ink-3);margin:0 0 16px">Cosa ha deciso {@other}.</p>
+            <div class="plist">
+              <div :for={t <- @sent} class="pitem">
+                <div class="art"><.cover track={t} /></div>
+                <div>
+                  <div class="tt">{t.title}</div>
+                  <div class="ar">{t.artist} · {type_label(t.type)} · {Present.ago(t.inserted_at)}</div>
+                </div>
+                <span class={["state", t.proposal_state == :accepted && "ok", t.proposal_state == :passed && "no"]}>
+                  {case t.proposal_state do
+                    :accepted -> "In " <> type_plural(t.type)
+                    :passed -> "Nella tua lista"
+                    _ -> "In attesa"
+                  end}
+                </span>
+              </div>
+              <p :if={@sent == []} style="color:var(--ink-3)">Da Carica scegli “Proponi” per mandargli un brano.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </Layouts.app>
+    """
+  end
+
+  attr :track, :map, required: true
+  attr :depth, :integer, required: true
+  attr :ctx, :map, required: true
+
+  defp dcard(assigns) do
+    ~H"""
+    <div
+      class={["dcard", @depth == 0 && "top"]}
+      data-card={@track.id}
+      data-track={Present.track_json(@track, @ctx)}
+      style={"transform:translateY(#{@depth * 10}px) scale(#{1 - @depth * 0.045});z-index:#{10 - @depth}"}
+      aria-hidden={@depth > 0 && "true"}
+    >
+      <.cover track={@track} />
+      <div class="from">
+        <span class="gp"><.avatar user={Present.owner(@track, @ctx)} />{Present.user_name(Present.owner(@track, @ctx))} · {Present.ago(@track.inserted_at)}</span>
+      </div>
+      <button class="bigplay" data-play={@track.id} aria-label={"Ascolta #{@track.title}"}><.ic name="play" /></button>
+      <div class="badges">
+        <span class="gp" style={"--tc:#{type_color(@track.type)}"}><i></i>Va in {type_plural(@track.type)}</span>
+        <span :if={@track.bpm} class="gp num">{@track.bpm} BPM · {@track.key}</span>
+        <span :if={@track.note} class="gp note">“{@track.note}”</span>
+      </div>
+      <span class="stamp no">PASSA</span><span class="stamp yes">ACCETTA</span>
+      <div class="meta">
+        <div class="t">{@track.title}</div>
+        <div class="a">{@track.artist}{if @track.genre, do: " · " <> @track.genre}</div>
+        <canvas data-wave={@track.id} data-seek data-peaks={Jason.encode!(Present.peaks(@track))} aria-hidden="true"></canvas>
+      </div>
+    </div>
+    """
+  end
+
+  @impl true
+  def handle_event("decide", %{"id" => id, "dir" => dir}, socket) do
+    user = socket.assigns.current_user
+
+    result =
+      with {:ok, t} <- TrackActions.get_track(id, socket) do
+        if dir == "right", do: Library.accept_proposal(t, actor: user), else: Library.pass_proposal(t, actor: user)
+      end
+
+    case result do
+      {:ok, t} ->
+        msg =
+          if dir == "right",
+            do: "Accettato: va in " <> type_plural(t.type),
+            else: "Passato: resta nella lista di " <> Present.user_name(Present.owner(t, socket.assigns.ctx))
+
+        {:noreply, socket |> update(:history, &[t.id | &1]) |> reload() |> TrackActions.toast(msg)}
+
+      _ ->
+        {:noreply, socket |> reload() |> TrackActions.toast("Questa proposta è già stata decisa")}
+    end
+  end
+
+  def handle_event("undo", _params, socket) do
+    case socket.assigns.history do
+      [id | rest] ->
+        with {:ok, t} <- Ash.get(A2N.Library.Track, id, actor: socket.assigns.current_user),
+             {:ok, _} <- Library.reopen_proposal(t, actor: socket.assigns.current_user) do
+          {:noreply, socket |> assign(:history, rest) |> reload()}
+        else
+          _ -> {:noreply, socket |> assign(:history, rest) |> TrackActions.toast("Non si può più annullare")}
+        end
+
+      [] ->
+        {:noreply, socket}
+    end
+  end
+
+  def handle_event(event, params, socket), do: TrackActions.handle(event, params, socket)
+end

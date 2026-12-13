@@ -1,0 +1,81 @@
+# A2N
+
+La libreria musicale condivisa di Nicolò e Andrea. Elixir, Phoenix LiveView, Ash, PostgreSQL, Oban; file su Tigris (Fly). Si installa sul telefono come app (PWA).
+
+## Cosa fa
+
+- **Libreria condivisa** con filtri per tipo (Originale, Edit, Remix, Mashup, Bootleg, Tool e acapella) e "In scadenza" in alto.
+- **Regole di spazio**: un brano condiviso ha 72 ore per essere scaricato o messo "In set"; dopo il primo download scade dopo 21 giorni senza uso. "In set" e la presenza in una crate lo proteggono. Avviso push 24 ore prima, poi 7 giorni nel cestino, poi il file viene cancellato dal bucket. I brani personali non scadono.
+- **Proposte**: carichi con "Proponi", all'altro arriva una notifica; lui ascolta e sceglie Accetta (entra in libreria nella sezione scelta) o Passa (resta nella tua lista). "Annulla" per pochi minuti.
+- **La mia lista**: solo tua, non scade.
+- **Crate**: condivise o solo tue; si riempiono dalla libreria, dalla tua lista o caricando i file dentro; scaletta riordinabile; "Scarica tutta" e "Copia tracklist".
+- **Carica**: trascini i file sul computer o li scegli dal telefono; titolo, artista, BPM, tonalità (in Camelot) e copertina si leggono dai tag MP3.
+- **Lettore** che continua cambiando pagina, lettore grande su telefono e desktop, aura con i colori della copertina.
+
+## Primo avvio sul Mac
+
+Serve PostgreSQL (con OrbStack: `docker run -d --name a2n-db -e POSTGRES_PASSWORD=postgres -p 5433:5432 postgres:17`).
+
+```
+mix setup                 # dipendenze, database, migrazioni, asset
+mix a2n.dj tua@email.it "Nicolò" una-password-lunga
+mix a2n.dj andrea@email.it "Andrea" un-altra-password
+mix phx.server            # http://localhost:4000
+```
+
+Senza bucket configurato i file vanno in `priv/storage` (solo per provare in locale).
+
+## Pubblicazione su Fly
+
+```
+fly launch --no-deploy                      # crea l'app (regione consigliata: fra)
+fly mpg create                              # Postgres gestito, piano Development
+fly mpg attach <id-del-cluster>             # imposta DATABASE_URL
+fly storage create                          # bucket Tigris privato: imposta AWS_* e BUCKET_NAME
+mix a2n.gen.vapid                           # stampa il comando per le chiavi delle notifiche
+fly secrets set VAPID_PUBLIC_KEY=... VAPID_PRIVATE_KEY=... VAPID_SUBJECT=mailto:tua@email.it
+fly deploy
+fly ssh console -C "/app/bin/a2n eval 'A2N.Release.cors(\"https://a2n.fly.dev\")'"
+fly ssh console -C "/app/bin/a2n eval 'A2N.Release.dj(\"tua@email.it\", \"Nicolò\", \"password\")'"
+fly ssh console -C "/app/bin/a2n eval 'A2N.Release.dj(\"andrea@email.it\", \"Andrea\", \"password\")'"
+```
+
+La macchina resta sempre accesa (`min_machines_running = 1`): serve per gli avvisi e la pulizia di ogni ora.
+
+## Backup
+
+- **Automatici di Fly**: il Postgres gestito fa le sue copie.
+- **Nostri, ogni notte alle 2:41 (UTC)**: copia di utenti, brani e crate nel bucket, cartella `backups/`, ultime 30 copie. Non contiene i file audio (sono già nel bucket).
+- Copia adesso: `fly ssh console -C "/app/bin/a2n eval 'A2N.Release.backup()'"`
+- Elenco: `fly ssh console -C "/app/bin/a2n eval 'A2N.Release.backups() |> IO.inspect()'"`
+- Ripristino su database vuoto: `fly ssh console -C "/app/bin/a2n eval 'A2N.Release.restore(\"backups/a2n-AAAA-MM-GG-HHMM.json.gz\", replace: true)'"` (con `replace: true` cancella i dati attuali).
+
+## Errori
+
+Facoltativo: crea un progetto su sentry.io e salva la chiave con `fly secrets set SENTRY_DSN=...`. Senza, l'app funziona uguale.
+
+## Test
+
+`mix test` (serve il database di prova sulla porta 5433, lo stesso container). Controllano soprattutto che i brani personali non si vedano dall'altro, le scadenze, i brani mixabili e il ripristino dei backup.
+
+## Su iPhone
+
+Apri il sito in Safari → Condividi → "Aggiungi alla schermata Home". Le notifiche push su iPhone arrivano solo così; poi nella barra laterale (o dal profilo) tocca "Attiva notifiche".
+
+## Sicurezza
+
+- Bucket privato: si scarica e si ascolta solo con URL firmati che durano 10 minuti.
+- Nessuna registrazione aperta: gli account si creano con `mix a2n.dj` o `A2N.Release.dj`.
+- Le regole di visibilità sono nelle policy Ash (`lib/a2n/library/*.ex`): i brani personali li vede solo chi li ha caricati, tranne quando sono dentro una crate condivisa.
+- HTTPS forzato in produzione (`force_ssl`), password con bcrypt (AshAuthentication).
+
+## Dove sta cosa
+
+| Cartella | Contenuto |
+| --- | --- |
+| `lib/a2n/library/` | Brani, crate, regole di scadenza, notifiche |
+| `lib/a2n/workers/` | Lavori di Oban: avvisi, cestino, notifiche push |
+| `lib/a2n_web/live/` | Le pagine (LiveView) |
+| `assets/js/a2n/` | Lettore, menu, mazzo delle proposte, lettura dei tag |
+| `assets/css/a2n.css` | Lo stile, dal prototipo e dal brand book |
+| `design/` | Prototipo e file del marchio |

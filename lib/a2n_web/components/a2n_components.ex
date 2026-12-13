@@ -1,0 +1,285 @@
+defmodule A2NWeb.A2NComponents do
+  @moduledoc """
+  I pezzi dell'interfaccia A2N, con lo stesso markup del prototipo (design/a2n-prototipo.html)
+  così che lo stile del brand book valga identico.
+  """
+  use Phoenix.Component
+  use Phoenix.VerifiedRoutes, endpoint: A2NWeb.Endpoint, router: A2NWeb.Router, statics: A2NWeb.static_paths()
+
+  alias A2N.Library.Lifecycle
+  alias A2NWeb.Present
+
+  @types [
+    {:original, "Originale", "Originali", "var(--t-original)"},
+    {:edit, "Edit", "Edit", "var(--t-edit)"},
+    {:remix, "Remix", "Remix", "var(--t-remix)"},
+    {:mashup, "Mashup", "Mashup", "var(--t-mashup)"},
+    {:bootleg, "Bootleg", "Bootleg", "var(--t-bootleg)"},
+    {:tool, "Tool", "Tool e acapella", "var(--t-tool)"}
+  ]
+  def types, do: @types
+  def type_label(t), do: @types |> List.keyfind(t, 0, {t, "Originale", "Originali", "var(--t-original)"}) |> elem(1)
+  def type_plural(t), do: @types |> List.keyfind(t, 0, {t, "Originale", "Originali", "var(--t-original)"}) |> elem(2)
+  def type_color(t), do: @types |> List.keyfind(t, 0, {t, "", "", "var(--t-original)"}) |> elem(3)
+
+  @doc "Icona dello sprite (Lucide, griglia 24 px)."
+  attr :name, :string, required: true
+  attr :class, :string, default: nil
+
+  def ic(assigns) do
+    ~H"""
+    <svg class={@class} aria-hidden="true"><use href={"#" <> @name} /></svg>
+    """
+  end
+
+  @doc "Il marchio A2N (tracciato originale del brand book)."
+  attr :class, :string, default: "mark"
+
+  def mark(assigns) do
+    ~H"""
+    <svg class={@class} aria-hidden="true"><use href="#mark" /></svg>
+    """
+  end
+
+  @doc "Copertina dal file; se manca, la foto blu sfocata del duo con un ritaglio diverso per brano."
+  attr :track, :map, required: true
+  attr :tag, :string, default: "div"
+
+  def cover(assigns) do
+    assigns = assign(assigns, url: Present.cover_url(assigns.track), fp: Present.fallback_pos(assigns.track))
+
+    # Tag chiuso in modo esplicito: "<div />" in HTML non si chiude e rompe la pagina
+    ~H"""
+    <span
+      :if={@tag == "span"}
+      class={["cover", is_nil(@url) && "fb"]}
+      style={if @url, do: "--cover:url('#{@url}') center/cover no-repeat", else: "--fp:#{@fp}"}
+    ></span>
+    <div
+      :if={@tag != "span"}
+      class={["cover", is_nil(@url) && "fb"]}
+      style={if @url, do: "--cover:url('#{@url}') center/cover no-repeat", else: "--fp:#{@fp}"}
+    ></div>
+    """
+  end
+
+  attr :user, :map, required: true
+  attr :size, :string, default: "sm"
+
+  def avatar(assigns) do
+    ~H"""
+    <span class={["av", @size]} style={"--pc:#{Present.user_color(@user)}"} title={Present.user_name(@user)}>
+      {String.first(Present.user_name(@user))}
+    </span>
+    """
+  end
+
+  @doc "Barra in alto: ricerca, Carica brani, avatar e marchio su telefono."
+  attr :q, :string, default: ""
+  attr :user, :map, required: true
+  attr :search, :boolean, default: true
+
+  def top_bar(assigns) do
+    ~H"""
+    <div class="top" id="topbar" phx-hook="Search">
+      <.link class="brand m-only" navigate={~p"/"} aria-label="A2N, vai alla libreria"><.mark /></.link>
+      <form :if={@search} class="search" id="searchBox" phx-change="search" phx-submit="search" role="search">
+        <span class="sr">Cerca</span><.ic name="search" />
+        <input id="q" name="q" type="search" placeholder="Cerca titolo, artista, genere" value={@q} autocomplete="off" data-1p-ignore data-lpignore="true" enterkeyhint="search" phx-debounce="150" />
+        <button type="button" class="clear" data-clearq phx-click="search" phx-value-q="" aria-label="Chiudi ricerca"><.ic name="x" /></button>
+      </form>
+      <span class="sp"></span>
+      <button :if={@search} type="button" class="ib m-only" data-opensearch aria-label="Cerca"><.ic name="search" /></button>
+      <.link class="cta d-only" navigate={~p"/carica"}><.ic name="up" />Carica brani</.link>
+      <button type="button" class="m-only avbtn" data-profile data-name={Present.user_name(@user)} aria-label="Il tuo profilo"><.avatar user={@user} size="" /></button>
+    </div>
+    """
+  end
+
+  @doc "Filtri per tipo."
+  attr :tracks, :list, required: true
+  attr :type, :any, default: nil
+
+  def chips(assigns) do
+    ~H"""
+    <div class="chips" role="tablist" aria-label="Filtra per tipo">
+      <button role="tab" aria-selected={to_string(is_nil(@type))} class={["chip", is_nil(@type) && "on"]} phx-click="filter" phx-value-type="">
+        Tutti <span class="n">{length(@tracks)}</span>
+      </button>
+      <button
+        :for={{id, _label, plural, color} <- types()}
+        role="tab"
+        aria-selected={to_string(@type == id)}
+        class={["chip", @type == id && "on"]}
+        phx-click="filter"
+        phx-value-type={id}
+        style={"--tc:#{color}"}
+      >
+        <i></i>{plural} <span class="n">{Enum.count(@tracks, &(&1.type == id))}</span>
+      </button>
+    </div>
+    """
+  end
+
+  @doc "Ordina (Recenti, BPM, Tonalità, A–Z) e vista Lista / Card, a destra del titolo della sezione."
+  attr :sort, :string, default: "recent"
+
+  def list_tools(assigns) do
+    assigns = assign(assigns, :opts, [{"recent", "Recenti"}, {"bpm", "BPM"}, {"key", "Tonalità"}, {"title", "A–Z"}])
+
+    ~H"""
+    <div class="ltools">
+      <div class="seg" role="group" aria-label="Ordina">
+        <button :for={{v, l} <- @opts} class={@sort == v && "on"} aria-pressed={to_string(@sort == v)} phx-click="sort" phx-value-by={v}>{l}</button>
+      </div>
+      <div class="seg vw" role="group" aria-label="Vista">
+        <button data-viewmode="list" aria-label="Vista lista" title="Lista"><.ic name="list" /></button>
+        <button data-viewmode="cards" aria-label="Vista card" title="Card"><.ic name="grid" /></button>
+      </div>
+    </div>
+    """
+  end
+
+  @doc "Card grande per \"In scadenza\"."
+  attr :track, :map, required: true
+  attr :ctx, :map, required: true
+
+  def card(assigns) do
+    ~H"""
+    <div class="card" data-track={Present.track_json(@track, @ctx)}>
+      <div class="artwork">
+        <.cover track={@track} />
+        <button class="play" data-play={@track.id} aria-label={"Ascolta #{@track.title}"}><.ic name="play" /></button>
+        <div class="badges">
+          <span :if={@track.expires_at} class="gp warn num">{Lifecycle.left_label(@track.expires_at)}</span>
+          <span class="gp" style={"--tc:#{type_color(@track.type)}"}><i></i>{type_label(@track.type)}</span>
+          <a class="gp btn" href={~p"/download/#{@track.id}"} aria-label={"Scarica #{@track.title}"}><.ic name="dl" /></a>
+        </div>
+      </div>
+      <div class="t">{@track.title}</div>
+      <div class="a">
+        <.avatar user={Present.owner(@track, @ctx)} />
+        <span class="an">{@track.artist}</span>
+        <span :if={@track.bpm} class="d num">{@track.bpm} BPM · {@track.key}</span>
+      </div>
+    </div>
+    """
+  end
+
+  @doc "Riga di brano: copertina, titolo, onda, tipo, BPM, tonalità, chi, scadenza, azioni."
+  attr :track, :map, required: true
+  attr :ctx, :map, required: true
+  attr :crate, :map, default: nil
+
+  def track_row(assigns) do
+    t = assigns.track
+
+    assigns =
+      assign(assigns,
+        hot: Lifecycle.hot?(t.expires_at),
+        left: Lifecycle.left_label(t.expires_at),
+        frac: Lifecycle.left_fraction(t.expires_at, t.downloads_count),
+        in_crate: MapSet.member?(assigns.ctx.in_crates, t.id),
+        menu: Present.menu_json(t, assigns.ctx, assigns.crate)
+      )
+
+    ~H"""
+    <div class="row" id={"t-#{@track.id}"} data-id={@track.id} data-key={@track.key} data-bpm={@track.bpm} style={"--p1:#{hd(Present.palette(@track))}"} data-track={Present.track_json(@track, @ctx)}>
+      <button class="art" data-play={@track.id} aria-label={"Ascolta #{@track.title}"}>
+        <.cover track={@track} />
+        <span class="pp"><span><.ic name="play" /></span></span>
+      </button>
+      <div>
+        <div class="tt">{@track.title}</div>
+        <div class="ar">{@track.artist}</div>
+        <div class="mmeta">
+          <span class="tp" style={"--tc:#{type_color(@track.type)}"}><i></i>{type_label(@track.type)}</span>
+          <span :if={@track.bpm} class="num">{@track.bpm} BPM</span>
+          <span :if={@track.key} style={"color:#{key_color(@track.key)};font-weight:600"}>{@track.key}</span>
+          <span :if={@left} class="num" style={"color:#{if @hot, do: "#ff8a4c", else: "var(--ink-3)"}"}>· {@left}</span>
+          <span :if={!@left && @track.in_set}>· In set</span>
+        </div>
+      </div>
+      <div class="c-wave">
+        <canvas data-wave={@track.id} data-seek data-peaks={Jason.encode!(Present.peaks(@track))} aria-hidden="true"></canvas>
+      </div>
+      <div class="c-type">
+        <button class="tp" data-type-menu style={"--tc:#{type_color(@track.type)}"} aria-haspopup="menu" aria-expanded="false" aria-label={"Tipo: #{type_label(@track.type)}. Cambia"}>
+          <i></i>{type_label(@track.type)}<.ic name="down" />
+        </button>
+      </div>
+      <div class="c-bpm bpm num">{@track.bpm}<small>{fmt(@track.duration_s)}</small></div>
+      <div class="c-key key" style={"--kc:#{key_color(@track.key)}"}>{@track.key}</div>
+      <div class="c-who"><.avatar user={Present.owner(@track, @ctx)} /></div>
+      <div class="c-life">
+        <span :if={@track.scope != :shared} class="life safe">Non scade</span>
+        <span :if={@track.scope == :shared && @track.in_set} class="life safe"><.ic name="pin" />In set</span>
+        <span :if={@track.scope == :shared && !@track.in_set && @in_crate} class="life safe"><.ic name="crate" />In crate</span>
+        <span
+          :if={@track.scope == :shared && !@track.in_set && !@in_crate && @left}
+          class={["life num", @hot && "hot"]}
+          title="Si elimina se nessuno lo scarica o lo mette in set"
+        >
+          <.ring frac={@frac} />{@left}
+        </span>
+      </div>
+      <div class="acts">
+        <button
+          :if={@track.scope == :shared}
+          class={["ib inset", @track.in_set && "on"]}
+          data-inset={@track.id}
+          aria-pressed={to_string(@track.in_set)}
+          title="In set: non scade"
+        >
+          <.ic name="pin" /><span class="sr">In set</span>
+        </button>
+        <a class="ib" href={~p"/download/#{@track.id}"} data-dl title="Scarica"><.ic name="dl" /><span class="sr">Scarica {@track.title}</span></a>
+        <button class="ib" data-menu={@menu} aria-haspopup="menu" aria-expanded="false" title="Altro"><.ic name="more" /><span class="sr">Altre azioni</span></button>
+        <button :if={@crate} class="ib grip" data-grip={@track.id} aria-label={"Sposta #{@track.title}. Frecce su e giù"}><.ic name="grip" /></button>
+      </div>
+    </div>
+    """
+  end
+
+  attr :frac, :float, required: true
+
+  def ring(assigns) do
+    r = 9
+    c = 2 * :math.pi() * r
+    assigns = assign(assigns, r: r, c: c, off: c * (1 - assigns.frac))
+
+    ~H"""
+    <svg class="lifering" viewBox="0 0 22 22" aria-hidden="true">
+      <circle cx="11" cy="11" r={@r} fill="none" stroke="var(--s3)" stroke-width="2.5" />
+      <circle cx="11" cy="11" r={@r} fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-dasharray={@c} stroke-dashoffset={@off} />
+    </svg>
+    """
+  end
+
+  attr :title, :string, required: true
+  slot :inner_block
+
+  def empty(assigns) do
+    ~H"""
+    <div class="empty">
+      <h3>{@title}</h3>
+      <p>{render_slot(@inner_block)}</p>
+    </div>
+    """
+  end
+
+  def fmt(nil), do: ""
+  def fmt(s) when is_integer(s), do: "#{div(s, 60)}:#{s |> rem(60) |> Integer.to_string() |> String.pad_leading(2, "0")}"
+
+  @doc "Colore della tonalità sulla ruota Camelot (come nel prototipo)."
+  def key_color(key) do
+    case Regex.run(~r/^(\d{1,2})([AB])$/, key || "") do
+      [_, n, ab] ->
+        hue = rem((String.to_integer(n) - 1) * 30 + 150, 360)
+        "hsl(#{hue} 80% #{if ab == "A", do: 70, else: 80}%)"
+
+      _ ->
+        "var(--ink-3)"
+    end
+  end
+end

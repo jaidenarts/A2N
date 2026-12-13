@@ -1,0 +1,171 @@
+defmodule A2N.Storage do
+  @moduledoc """
+  Dove stanno i file audio e le copertine.
+
+    * In produzione: bucket privato Tigris (compatibile S3). Il browser carica direttamente
+      nel bucket con un URL firmato e scarica con un URL firmato che dura pochi minuti.
+    * In sviluppo, se il bucket non è configurato: cartella locale `priv/storage`, servita da
+      `A2NWeb.FileController` con un token firmato che scade.
+  """
+
+  @url_ttl 10 * 60
+
+  def adapter, do: if(s3?(), do: :s3, else: :local)
+
+  def s3?, do: is_binary(bucket()) and bucket() != ""
+
+  def bucket, do: Application.get_env(:a2n, __MODULE__, [])[:bucket]
+
+  @doc "Chiave nuova e non indovinabile per un file."
+  def new_key(kind, filename) do
+    ext = filename |> Path.extname() |> String.downcase() |> String.replace(~r/[^a-z0-9.]/, "")
+    ext = if ext in [".mp3", ".wav", ".aif", ".aiff", ".flac", ".m4a", ".jpg", ".jpeg", ".png"], do: ext, else: ""
+    "#{kind}/#{Ecto.UUID.generate()}#{ext}"
+  end
+
+  @doc "URL firmato per caricare (PUT) un file direttamente nel bucket."
+  def presigned_put(key, content_type) do
+    {:ok, url} =
+      ExAws.S3.presigned_url(ExAws.Config.new(:s3), :put, bucket(), key,
+        expires_in: @url_ttl,
+        headers: [{"content-type", content_type}]
+      )
+
+    url
+  end
+
+  @doc """
+  URL per ascoltare (`disposition: :inline`) o scaricare (`:attachment`) un file.
+  `filename` è il nome che vede chi scarica, es. "Nova Kinetic - Midnight Pressure.mp3".
+  """
+  def url(key, opts \\ []) do
+    disposition = Keyword.get(opts, :disposition, :inline)
+    filename = Keyword.get(opts, :filename, Path.basename(key))
+
+    case adapter() do
+      :s3 ->
+        query =
+          if disposition == :attachment,
+            do: [{"response-content-disposition", content_disposition(filename)}],
+            else: []
+
+        {:ok, url} =
+          ExAws.S3.presigned_url(ExAws.Config.new(:s3), :get, bucket(), key,
+            expires_in: @url_ttl,
+            query_params: query
+          )
+
+        url
+
+      :local ->
+        token = Phoenix.Token.sign(A2NWeb.Endpoint, "file", %{k: key, d: disposition, f: filename})
+        "/files/#{token}"
+    end
+  end
+
+  def verify_local_token(token) do
+    Phoenix.Token.verify(A2NWeb.Endpoint, "file", token, max_age: @url_ttl)
+  end
+
+  @doc "Salva un file locale (solo adattatore locale)."
+  def put_local(key, source_path) do
+    dest = local_path(key)
+    File.mkdir_p!(Path.dirname(dest))
+    File.cp!(source_path, dest)
+    :ok
+  end
+
+  @doc "Salva un file piccolo generato dal server (le copertine)."
+  def put_binary(key, bin, content_type) do
+    case adapter() do
+      :s3 ->
+        case ExAws.S3.put_object(bucket(), key, bin, content_type: content_type) |> ExAws.request() do
+          {:ok, _} -> :ok
+          {:error, reason} -> {:error, reason}
+        end
+
+      :local ->
+        dest = local_path(key)
+        File.mkdir_p!(Path.dirname(dest))
+        File.write(dest, bin)
+    end
+  end
+
+  def local_path(key) do
+    root = Application.get_env(:a2n, __MODULE__, [])[:local_root] || Path.join(:code.priv_dir(:a2n), "storage")
+    # niente "..": la chiave la crea sempre il server
+    Path.join(root, String.replace(key, "..", ""))
+  end
+
+  @doc "Legge un file piccolo (i backup)."
+  def get_binary(key) do
+    case adapter() do
+      :s3 ->
+        case ExAws.S3.get_object(bucket(), key) |> ExAws.request() do
+          {:ok, %{body: body}} -> {:ok, body}
+          {:error, reason} -> {:error, reason}
+        end
+
+      :local ->
+        File.read(local_path(key))
+    end
+  end
+
+  @doc "Chiavi dei file sotto un prefisso, in ordine alfabetico (i backup hanno la data nel nome)."
+  def list(prefix) do
+    case adapter() do
+      :s3 ->
+        bucket()
+        |> ExAws.S3.list_objects_v2(prefix: prefix)
+        |> ExAws.stream!()
+        |> Enum.map(& &1.key)
+        |> Enum.sort()
+
+      :local ->
+        dir = local_path(prefix)
+
+        case File.ls(dir) do
+          {:ok, names} -> names |> Enum.map(&(prefix <> &1)) |> Enum.sort()
+          _ -> []
+        end
+    end
+  end
+
+  @doc "Cancella un file (al termine dei 7 giorni di cestino)."
+  def delete(nil), do: :ok
+
+  def delete(key) do
+    case adapter() do
+      :s3 ->
+        case ExAws.S3.delete_object(bucket(), key) |> ExAws.request() do
+          {:ok, _} -> :ok
+          {:error, reason} -> {:error, reason}
+        end
+
+      :local ->
+        File.rm(local_path(key))
+        :ok
+    end
+  end
+
+  def content_disposition(filename) do
+    ascii = filename |> String.normalize(:nfd) |> String.replace(~r/[^\x20-\x7E]/u, "") |> String.replace(~s("), "'")
+    ~s(attachment; filename="#{ascii}"; filename*=UTF-8''#{URI.encode(filename, &URI.char_unreserved?/1)})
+  end
+
+  @doc "Nome con cui si scarica un brano: \"Artista - Titolo.mp3\"."
+  def download_name(track) do
+    ext = Path.extname(track.file_name || "") |> case do
+      "" -> ".mp3"
+      e -> String.downcase(e)
+    end
+
+    base =
+      [track.artist, track.title]
+      |> Enum.reject(&(&1 in [nil, ""]))
+      |> Enum.join(" - ")
+      |> String.replace(~r{[/\\:*?"<>|]}, "")
+
+    base <> ext
+  end
+end
