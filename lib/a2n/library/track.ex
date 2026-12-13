@@ -146,6 +146,11 @@ defmodule A2N.Library.Track do
       accept [:peaks, :duration_s, :bpm, :key]
     end
 
+    # Onda precisa (400 punti) ricavata dal browser di chi ascolta un brano caricato prima
+    update :set_peaks do
+      accept [:peaks]
+    end
+
     # Dalla tua lista alla libreria condivisa (parte la finestra di 72 ore)
     update :share do
       require_atomic? false
@@ -260,6 +265,12 @@ defmodule A2N.Library.Track do
 
     policy action(:set_shape) do
       authorize_if expr(owner_id == ^actor(:id))
+    end
+
+    # Solo l'onda: la può migliorare chiunque possa ascoltare il brano
+    policy action(:set_peaks) do
+      authorize_if expr(owner_id == ^actor(:id))
+      authorize_if expr(scope == :shared)
     end
 
     policy action([:share, :propose]) do

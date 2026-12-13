@@ -33,6 +33,7 @@ defmodule A2NWeb.Router do
     get "/download/:id", DownloadController, :show
     get "/files/:token", FileController, :show
     get "/crate/:id/playlist.m3u8", ExportController, :m3u
+    get "/crate/:id/export.zip", ExportController, :zip
   end
 
   scope "/", A2NWeb do

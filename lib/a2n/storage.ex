@@ -118,6 +118,23 @@ defmodule A2N.Storage do
     end
   end
 
+  @doc """
+  Il file a pezzi (2 MB alla volta, in ordine), senza caricarlo tutto in memoria: serve al ZIP
+  delle crate. Dal bucket arrivano 4 pezzi in parallelo.
+  """
+  # sobelow_skip ["Traversal.FileModule"]
+  def stream(key) do
+    case adapter() do
+      :s3 ->
+        bucket()
+        |> ExAws.S3.download_file(key, :memory, chunk_size: 2 * 1024 * 1024, max_concurrency: 4, timeout: 120_000)
+        |> ExAws.stream!()
+
+      :local ->
+        File.stream!(local_path(key), 2 * 1024 * 1024)
+    end
+  end
+
   @doc "Chiavi dei file sotto un prefisso, in ordine alfabetico (i backup hanno la data nel nome)."
   def list(prefix) do
     case adapter() do

@@ -22,16 +22,8 @@ defmodule A2NWeb.UploadLive do
      |> Uploads.allow()}
   end
 
-  # Titoli già presenti, per avvisare dei doppioni prima di caricare
-  def reload(socket) do
-    user = socket.assigns.current_user
-
-    known =
-      (A2N.Library.Queries.library(user) ++ A2N.Library.Queries.mine(user))
-      |> MapSet.new(&Uploads.norm(&1.artist, &1.title))
-
-    assign(socket, :known, known)
-  end
+  # Brani già presenti, per avvisare dei doppioni prima di caricare (stesso file, stessa onda, stesso titolo)
+  def reload(socket), do: Uploads.index_dupes(socket)
 
   @impl true
   def render(assigns) do
@@ -60,7 +52,7 @@ defmodule A2NWeb.UploadLive do
             <.live_file_input upload={@uploads.audio} class="upload-input" />
             <p :for={err <- upload_errors(@uploads.audio)} class="err">{Uploads.error_text(err)}</p>
             <div class="files" id="files">
-              <.file_row :for={entry <- @uploads.audio.entries} entry={entry} meta={Map.get(@metas, Uploads.key(entry), %{})} errors={upload_errors(@uploads.audio, entry)} known={@known} />
+              <.file_row :for={entry <- @uploads.audio.entries} entry={entry} meta={Map.get(@metas, Uploads.key(entry), %{})} errors={upload_errors(@uploads.audio, entry)} />
               <div :for={d <- @done} class="file">
                 <div class="hd">
                   <div class="art"><.cover track={d.track} /></div>
@@ -122,7 +114,6 @@ defmodule A2NWeb.UploadLive do
   attr :entry, :map, required: true
   attr :meta, :map, required: true
   attr :errors, :list, required: true
-  attr :known, :any, required: true
 
   defp auto_note(meta) do
     case {meta["bpm_auto"], meta["tonality_auto"]} do
@@ -175,8 +166,8 @@ defmodule A2NWeb.UploadLive do
           <i></i>{label}
         </button>
       </div>
-      <div :if={@meta["title"] && MapSet.member?(@known, Uploads.norm(@meta["artist"], @meta["title"]))} class="dup">
-        Sembra già in A2N con lo stesso titolo e artista. Se è un doppione, toglilo con la ×.
+      <div :if={@meta["dupe"]} class="dup" role="status">
+        <b>Forse ce l’hai già.</b> {@meta["dupe"]} Se è un doppione, toglilo con la ×.
       </div>
       <div :if={@meta["cover_bad"]} class="warn">Copertina illeggibile: uso l’immagine di A2N. Il caricamento prosegue.</div>
       <div :if={!@entry.done? and @errors == []} class="prog"><i style={"width:#{@entry.progress}%"}></i></div>
@@ -246,6 +237,7 @@ defmodule A2NWeb.UploadLive do
 
     {:noreply,
      socket
+     |> Uploads.add_dupes(ok)
      |> assign(:done, Enum.map(ok, &%{track: &1, label: label}) ++ socket.assigns.done)
      |> assign(:note, "")
      |> assign(:metas, %{})

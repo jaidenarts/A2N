@@ -16,7 +16,36 @@ export const isPlaying = () => !!cur && !audio.paused
 
 export function setUrlFetcher(fn) { fetchUrl = fn }
 
-export async function play(track, list) {
+// Il punto più carico del brano, dall'onda: dove l'energia resta alta più a lungo subito dopo una
+// salita (il drop), saltando intro e prime battute. Si parte un paio di secondi prima per sentire
+// l'attacco. Con un'onda piatta o finta si va a un terzo del brano.
+export function dropPoint(peaks) {
+  const L = (peaks || []).length; if (L < 40) return 0.3
+  const sm = Math.max(1, Math.round(L * 0.008)), e = peaks.map((_, i) => {
+    let s = 0, c = 0; for (let k = Math.max(0, i - sm); k <= Math.min(L - 1, i + sm); k++) { s += peaks[k]; c++ } return s / c
+  })
+  const mean = e.reduce((a, b) => a + b, 0) / L, sd = Math.sqrt(e.reduce((a, b) => a + (b - mean) ** 2, 0) / L)
+  if (sd < 2.5) return 0.3
+  const w = Math.max(4, Math.round(L * 0.06)), avg = (a, b) => { let s = 0; for (let k = a; k < b; k++) s += e[k]; return s / (b - a) }
+  let best = -Infinity, at = Math.round(L * 0.3)
+  for (let i = Math.max(w, Math.round(L * 0.12)); i < L - w; i++) {
+    const after = avg(i, i + w), before = avg(i - w, i)
+    const score = after + 1.3 * (after - before) - (i / L > 0.85 ? 20 : 0)
+    if (score > best) { best = score; at = i }
+  }
+  return Math.max(0, at / L - 0.012)
+}
+
+// Ascolto veloce: parte dal drop (o ci salta, se il brano è già in ascolto)
+export function playDrop(track, list) {
+  if (!track) return
+  const at = dropPoint(track.peaks)
+  if (cur && cur.id === track.id) { seek(at); if (audio.paused) audio.play(); return }
+  play(track, list, {at})
+  toast(`Dal drop · ${fmt(at * (track.dur || 0))}`)
+}
+
+export async function play(track, list, opts = {}) {
   if (!track) return
   if (cur && cur.id === track.id) { audio.paused ? audio.play() : audio.pause(); return }
   if (list && list.length) queue = list
@@ -28,26 +57,68 @@ export async function play(track, list) {
   try {
     const url = await fetchUrl(track.id)
     if (!cur || cur.id !== track.id) return
-    audio.src = url
+    // Partenza da un punto preciso (drop): il frammento #t lo capiscono Safari e Chrome
+    audio.src = opts.at && track.dur ? `${url}#t=${Math.floor(opts.at * track.dur)}` : url
     await audio.play()
     upgradeWave(track, url)
   } catch (_) {
     toast("Non riesco a far partire il brano")
   }
-  if ("mediaSession" in navigator) {
-    try {
-      navigator.mediaSession.metadata = new MediaMetadata({title: track.title, artist: track.artist || "", album: "A2N", artwork: track.cover ? [{src: track.cover, sizes: "600x600", type: "image/jpeg"}] : []})
-      navigator.mediaSession.setActionHandler("nexttrack", () => step(1))
-      navigator.mediaSession.setActionHandler("previoustrack", () => step(-1))
-    } catch (_) {}
-  }
+  lockScreen(track)
 }
 
-// I brani caricati prima avevano un'onda a 180 punti: quando ne ascolti uno tuo dal computer,
-// a riposo il browser ricava quella precisa (400 punti) e la salva. Sul telefono no: costa batteria.
+// ---- Schermata di blocco, Centro di controllo, cuffie e auto ----
+// Copertina (o una generata coi colori del brano), titolo, play/pausa, brano precedente e successivo,
+// barra per spostarsi nel brano e salti di 10 secondi dove il sistema li mostra.
+const MS = "mediaSession" in navigator ? navigator.mediaSession : null
+function lockScreen(t) {
+  if (!MS || !t) return
+  try {
+    const art = t.cover ? [{src: new URL(t.cover, location.href).href, sizes: "600x600", type: "image/jpeg"}] : []
+    const gen = generatedArt(t); if (gen) art.push({src: gen, sizes: "512x512", type: "image/png"})
+    art.push({src: new URL("/images/icon-512.png", location.href).href, sizes: "512x512", type: "image/png"})
+    const ty = T[t.type] || T.original
+    MS.metadata = new MediaMetadata({title: t.title, artist: [t.artist, t.bpm && `${t.bpm} BPM`, t.key].filter(Boolean).join(" · "), album: `A2N · ${ty.label}`, artwork: art})
+  } catch (_) {}
+  const on = (a, f) => { try { MS.setActionHandler(a, f) } catch (_) {} }
+  on("play", () => audio.play()); on("pause", () => audio.pause())
+  on("nexttrack", () => step(1)); on("previoustrack", () => { if (audio.currentTime > 4) audio.currentTime = 0; else step(-1) })
+  on("seekto", d => { if (d.seekTime != null) { if (d.fastSeek && "fastSeek" in audio) audio.fastSeek(d.seekTime); else audio.currentTime = d.seekTime; setPos() } })
+  on("seekbackward", d => { audio.currentTime = Math.max(0, audio.currentTime - (d.seekOffset || 10)); setPos() })
+  on("seekforward", d => { audio.currentTime = Math.min(audio.duration || 0, audio.currentTime + (d.seekOffset || 10)); setPos() })
+}
+function setPos() {
+  if (!MS || !MS.setPositionState || !isFinite(audio.duration) || !audio.duration) return
+  try { MS.setPositionState({duration: audio.duration, playbackRate: audio.playbackRate || 1, position: Math.min(audio.duration, audio.currentTime || 0)}) } catch (_) {}
+  try { MS.playbackState = audio.paused ? "paused" : "playing" } catch (_) {}
+}
+for (const ev of ["loadedmetadata", "play", "pause", "seeked", "ratechange"]) audio.addEventListener(ev, setPos)
+
+// Senza copertina: un quadrato coi tre colori del brano e il disco, come nell'app
+const artCache = new Map()
+function generatedArt(t) {
+  if (t.cover) return null
+  if (artCache.has(t.id)) return artCache.get(t.id)
+  try {
+    const c = document.createElement("canvas"); c.width = c.height = 512
+    const x = c.getContext("2d"), [a, b, d] = t.pal && t.pal.length >= 3 ? t.pal : ["#244be8", "#6d5bd0", "#4e7ce5"]
+    x.fillStyle = "#101012"; x.fillRect(0, 0, 512, 512)
+    for (const [col, cx, cy, r] of [[a, 150, 170, 330], [b, 380, 120, 300], [d, 330, 420, 320]]) {
+      const g = x.createRadialGradient(cx, cy, 0, cx, cy, r); g.addColorStop(0, col); g.addColorStop(1, "rgba(16,16,18,0)")
+      x.globalAlpha = 0.85; x.fillStyle = g; x.fillRect(0, 0, 512, 512)
+    }
+    x.globalAlpha = 1; x.fillStyle = "#101012"; x.beginPath(); x.arc(256, 256, 46, 0, Math.PI * 2); x.fill()
+    const url = c.toDataURL("image/png"); artCache.set(t.id, url); return url
+  } catch (_) { return null }
+}
+
+// I brani caricati prima avevano un'onda a 180 punti fatta sui picchi (piatta). La prima volta che
+// qualcuno di voi ascolta il brano, il browser ricava quella precisa (400 punti) e la salva per tutti.
+// Sul telefono solo per file fino a 25 MB, e qualche secondo dopo l'avvio, per non farlo scattare.
 const upgraded = new Set()
 function upgradeWave(track, url) {
-  if (!track.mine || isPhone() || (track.peaks || []).length >= 300 || upgraded.has(track.id)) return
+  if ((track.peaks || []).length >= 300 || upgraded.has(track.id)) return
+  if (isPhone() && (track.size || 0) > 25e6) return
   upgraded.add(track.id)
   const idle = window.requestIdleCallback || (f => setTimeout(f, 1))
   setTimeout(() => idle(async () => {
@@ -60,7 +131,7 @@ function upgradeWave(track, url) {
       const row = document.querySelector(`canvas[data-wave="${track.id}"]`); if (row) { row.dataset.peaks = JSON.stringify(peaks); row._sig = null }
       if (cur && cur.id === track.id) { cur.peaks = peaks; for (const cv of waveCanvases()) drawWave(cv, peaks, audio.duration ? audio.currentTime / audio.duration : 0) }
     } catch (_) {}
-  }), 5000)
+  }), isPhone() ? 8000 : 4000)
 }
 
 export function toggle() { if (cur) audio.paused ? audio.play() : audio.pause() }

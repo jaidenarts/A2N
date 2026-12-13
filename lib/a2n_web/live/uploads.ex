@@ -44,7 +44,58 @@ defmodule A2NWeb.Uploads do
       |> Map.update("cover", nil, &valid_cover/1)
       |> Map.update("palette", nil, &valid_palette/1)
 
-    update(socket, :metas, &Map.update(&1, key, meta, fn old -> Map.merge(old, meta) end))
+    socket
+    |> update(:metas, &Map.update(&1, key, meta, fn old -> Map.merge(old, meta) end))
+    |> check_dupe(key)
+  end
+
+  # ---- doppioni ----
+
+  @doc "Prepara l'indice dei brani che l'utente vede, per l'avviso doppioni."
+  def index_dupes(socket) do
+    user = socket.assigns.current_user
+    tracks = A2N.Library.Queries.library(user) ++ A2N.Library.Queries.mine(user)
+    assign(socket, :dupe_index, A2N.Library.Dupes.index(tracks))
+  end
+
+  def add_dupes(socket, tracks) do
+    if Map.has_key?(socket.assigns, :dupe_index),
+      do: update(socket, :dupe_index, &A2N.Library.Dupes.add(&1, tracks)),
+      else: socket
+  end
+
+  @doc """
+  Controlla il file `key` ("nome|byte") con quello che si sa finora (tag, poi onda e durata) e mette
+  nella sua scheda la frase da mostrare (`"dupe"`). Ritorna il socket.
+  """
+  def check_dupe(socket, key) do
+    with %{dupe_index: index} <- socket.assigns,
+         meta when is_map(meta) <- Map.get(socket.assigns.metas, key) do
+      size = key |> String.split("|") |> List.last()
+      found = A2N.Library.Dupes.find(index, Map.put(meta, "size", size))
+      update(socket, :metas, &Map.update!(&1, key, fn m -> Map.put(m, "dupe", found && dupe_text(socket, found)) end))
+    else
+      _ -> socket
+    end
+  end
+
+  @doc "La frase per un doppione trovato (nil se non c'è)."
+  def dupe(socket, key), do: get_in(socket.assigns, [:metas, key, "dupe"])
+
+  defp dupe_text(socket, {e, reason}) do
+    ctx = socket.assigns.ctx
+    who = A2NWeb.Present.owner(%{owner_id: e.owner_id}, ctx)
+    by = if e.owner_id == socket.assigns.current_user.id, do: "da te", else: "da " <> A2NWeb.Present.user_name(who)
+
+    why =
+      case reason do
+        :same_file -> "È lo stesso file"
+        :same_audio -> "Ha la stessa onda"
+        :same_name -> "Stesso titolo e artista"
+      end
+
+    name = [e.artist, e.title] |> Enum.reject(&(&1 in [nil, ""])) |> Enum.join(" – ")
+    "#{why} di “#{name}”, caricato #{by} #{A2NWeb.Present.ago(e.at)}."
   end
 
   def put_shape(socket, %{"key" => key} = params) do
@@ -63,6 +114,7 @@ defmodule A2NWeb.Uploads do
 
       Map.put(metas, key, merged)
     end)
+    |> check_dupe(key)
   end
 
   @doc "Completa un brano già creato con i dati arrivati dopo (onda, durata, BPM e tonalità stimati)."

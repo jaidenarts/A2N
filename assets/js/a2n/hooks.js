@@ -29,6 +29,7 @@ export const Page = {
       if (!$("#list[data-filterable]") && v) { pendingQ = v; this.js().navigate("/") }
     })
     this.bindDrops()
+    this.bindLongPress()
     // Prima volta dopo l'accesso: su iPhone l'invito a installare l'app, poi quello per le notifiche
     if (!onboardChecked) { onboardChecked = true; setTimeout(() => this.onboard(), 1400) }
     // Ingresso della pagina (stagger del prototipo), solo al primo disegno
@@ -84,6 +85,7 @@ export const Page = {
     if (d.focus) return setList({focus: listState.focus === d.focus ? "" : d.focus})
     if ("resetfilters" in d) return setList({type: "", focus: "", q: ""})
     if ("clearq" in d) { const q = $("#q"); if (q) q.value = ""; return setList({q: ""}) }
+    if (d.dropplay) { e.preventDefault(); return Player.playDrop(trackOf(b), this.queue()) }
     if (d.play) { e.preventDefault(); Player.play(trackOf(b) || jsonAttr(b, "data-track-json"), this.queue()) }
     else if (d.menu) this.trackMenu(b, trackOf(b), jsonAttr(b, "data-menu", []))
     else if ("typeMenu" in d) this.typeMenu(b, trackOf(b))
@@ -99,9 +101,39 @@ export const Page = {
   },
 
   // ---- Menu del brano (⋯) ----
+  // Pressione lunga su un brano (riga, card, play di una proposta): parte dal drop.
+  // Mentre tieni premuto la copertina si abbassa appena; se muovi il dito (scorri) si annulla.
+  bindLongPress() {
+    let timer = null, el = null, x0 = 0, y0 = 0
+    const cancel = () => { clearTimeout(timer); timer = null; el?.classList.remove("pressing"); el = null }
+    this.el.addEventListener("pointerdown", e => {
+      if (e.button > 0) return
+      const t = e.target.closest(".row[data-track], .card[data-track], .dcard .bigplay")
+      if (!t || e.target.closest(".acts, [data-menu], [data-type-menu], canvas, .grip, input, a[data-dl]")) return
+      cancel(); el = t; x0 = e.clientX; y0 = e.clientY
+      const hold = setTimeout(() => el?.classList.add("pressing"), 140)
+      timer = setTimeout(() => {
+        clearTimeout(hold)
+        const target = el; cancel()
+        target.classList.add("dropfire"); setTimeout(() => target.classList.remove("dropfire"), 500)
+        // il clic che segue il rilascio non deve far partire il brano dall'inizio
+        const swallow = ev => { ev.stopPropagation(); ev.preventDefault() }
+        document.addEventListener("click", swallow, {capture: true, once: true})
+        setTimeout(() => document.removeEventListener("click", swallow, {capture: true}), 600)
+        Player.playDrop(trackOf(target), this.queue())
+      }, 480)
+    })
+    this.el.addEventListener("pointermove", e => { if (timer && Math.hypot(e.clientX - x0, e.clientY - y0) > 9) cancel() }, {passive: true})
+    for (const ev of ["pointerup", "pointercancel", "scroll"]) this.el.addEventListener(ev, () => { if (timer) cancel() }, {passive: true, capture: ev === "scroll"})
+    this.el.addEventListener("contextmenu", e => { if (e.target.closest(".row[data-track], .card[data-track], .dcard")) e.preventDefault() })
+  },
+
   trackMenu(anchor, t, items) {
     if (!t) return
+    // In cima al menu: ascolto veloce dal drop
+    items = [{label: "Ascolta dal drop", icon: "play", drop: true}, ...items]
     const run = it => {
+      if (it.drop) return () => Player.playDrop(t, this.queue())
       if (it.href) return () => { window.location.href = it.href }
       if (it.sub === "type") return later(() => this.typeMenu(anchor, t))
       if (it.sub === "crate") return later(() => this.crateSub(anchor, t))

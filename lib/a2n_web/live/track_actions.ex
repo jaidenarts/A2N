@@ -18,8 +18,14 @@ defmodule A2NWeb.TrackActions do
   end
 
   # Onda precisa ricavata dal browser per un brano caricato prima (solo i tuoi: lo controlla la policy)
-  def handle("reshape", %{"id" => id, "peaks" => [_ | _] = peaks}, socket) when length(peaks) >= 300 do
-    {:noreply, A2NWeb.Uploads.apply_shape(socket, id, %{"peaks" => peaks})}
+  def handle("reshape", %{"id" => id, "peaks" => [_ | _] = peaks}, socket) when length(peaks) >= 300 and length(peaks) <= 400 do
+    peaks = Enum.map(peaks, fn v -> if is_integer(v), do: v |> max(0) |> min(100), else: 0 end)
+
+    with {:ok, t} <- get_track(id, socket), true <- length(t.peaks || []) < 300 do
+      Ash.update(t, %{peaks: peaks}, action: :set_peaks, actor: me(socket))
+    end
+
+    {:noreply, socket}
   end
 
   # Brani che si mixano con quello in ascolto (lettore grande): libreria e lista personale

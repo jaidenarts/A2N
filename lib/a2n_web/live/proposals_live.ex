@@ -107,6 +107,7 @@ defmodule A2NWeb.ProposalsLive do
         <span class="gp"><.avatar user={Present.owner(@track, @ctx)} />{Present.user_name(Present.owner(@track, @ctx))} · {Present.ago(@track.inserted_at)}</span>
       </div>
       <button class="bigplay" data-play={@track.id} aria-label={"Ascolta #{@track.title}"}><.ic name="play" /></button>
+      <button class="dropbtn" data-dropplay={@track.id} aria-label={"Ascolta #{@track.title} dal drop"}>Dal drop</button>
       <div class="badges">
         <span class="gp" style={"--tc:#{type_color(@track.type)}"}><i></i>Va in {type_plural(@track.type)}</span>
         <span :if={@track.bpm} class="gp num">{@track.bpm} BPM · {@track.key}</span>

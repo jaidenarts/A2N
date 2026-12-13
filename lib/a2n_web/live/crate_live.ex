@@ -16,6 +16,8 @@ defmodule A2NWeb.CrateLive do
       socket
       |> assign(crate_id: id, created: %{})
       |> Uploads.allow(progress: &handle_progress/3)
+      |> Uploads.index_dupes()
+      |> assign(:warned, MapSet.new())
       |> reload()
 
     case socket.assigns.crate do
@@ -64,7 +66,8 @@ defmodule A2NWeb.CrateLive do
           {length(@tracks)} {if length(@tracks) == 1, do: "brano", else: "brani"} · {if @length, do: "#{@length} · "}{if @crate.scope == :personal, do: "solo tua", else: "condivisa con #{@other}"}
         </p>
         <div class="crate-acts">
-          <button class="cta" data-zip disabled={@tracks == []}><.ic name="dl" />Scarica tutta</button>
+          <a :if={@tracks != []} class="cta" id="crate-zip" href={~p"/crate/#{@crate.id}/export.zip"} download data-zipdl title="Un unico file ZIP: brani in ordine con BPM e tonalità nei tag, playlist per rekordbox e Serato"><.ic name="dl" />Scarica per la serata</a>
+          <button :if={@tracks == []} class="cta" disabled><.ic name="dl" />Scarica per la serata</button>
           <button class="ghost" data-addto={@crate.id} data-cratename={@crate.name} data-cratescope={@crate.scope}><.ic name="plus" />Aggiungi brani</button>
           <button class="ghost" data-upcrate><.ic name="up" />Carica file</button>
           <button class="ghost" data-copy data-cratename={@crate.name} disabled={@tracks == []}><.ic name="copy" />Copia tracklist</button>
@@ -147,9 +150,10 @@ defmodule A2NWeb.CrateLive do
   end
 
   @impl true
-  def handle_event("meta", params, socket), do: {:noreply, Uploads.put_meta(socket, params)}
+  def handle_event("meta", %{"key" => key} = params, socket), do: {:noreply, socket |> Uploads.put_meta(params) |> warn_dupe(key)}
+
   def handle_event("meta_shape", %{"key" => key} = params, socket) do
-    socket = Uploads.put_shape(socket, params)
+    socket = socket |> Uploads.put_shape(params) |> warn_dupe(key)
 
     # Se il brano è già nato (upload più veloce dell'analisi), gli si aggiungono onda, durata, BPM e tonalità
     case Map.get(socket.assigns.created, key) do
@@ -159,5 +163,25 @@ defmodule A2NWeb.CrateLive do
   end
 
   def handle_event("validate", _params, socket), do: {:noreply, socket}
+
   def handle_event(event, params, socket), do: TrackActions.handle(event, params, socket)
+
+  # Nelle crate il brano nasce appena finisce l'upload: l'avviso doppione arriva come messaggio (una volta)
+  defp warn_dupe(socket, key) do
+    case Uploads.dupe(socket, key) do
+      nil ->
+        socket
+
+      text ->
+        if MapSet.member?(socket.assigns.warned, key) do
+          socket
+        else
+          name = key |> String.split("|") |> hd()
+
+          socket
+          |> Phoenix.Component.update(:warned, &MapSet.put(&1, key))
+          |> TrackActions.toast("“#{name}”: forse ce l’hai già. #{text} Se è un doppione, toglilo dalla crate.")
+        end
+    end
+  end
 end
