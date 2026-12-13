@@ -135,10 +135,10 @@ defmodule A2NWeb.Present do
         [
           %{label: "Cambia tipo", icon: "tag", sub: "type"},
           %{label: "Modifica info", icon: "tag", form: "meta"},
-          %{label: "Aggiungi a crate", icon: "crate", sub: "crate"}
+          %{label: "Aggiungi a una serata", icon: "crate", sub: "crate"}
         ] ++
         if(crate,
-          do: [%{label: "Togli da questa crate", icon: "x", event: "remove_from_crate", value: %{id: track.id, crate_id: crate.id}}],
+          do: [%{label: "Togli da questa serata", icon: "x", event: "remove_from_crate", value: %{id: track.id, crate_id: crate.id}}],
           else: []
         ) ++
         ["-", %{label: "Elimina", icon: "trash", danger: true, confirm: "trash"}]

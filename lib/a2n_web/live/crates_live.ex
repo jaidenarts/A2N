@@ -5,7 +5,7 @@ defmodule A2NWeb.CratesLive do
   alias A2NWeb.{Present, TrackActions}
 
   @impl true
-  def mount(_params, _session, socket), do: {:ok, assign(socket, page_title: "Crate")}
+  def mount(_params, _session, socket), do: {:ok, assign(socket, page_title: "Serate")}
 
   def reload(socket), do: socket
 
@@ -17,8 +17,8 @@ defmodule A2NWeb.CratesLive do
     <Layouts.app flash={@flash} current_user={@current_user} nav={@nav} ctx={@ctx} active="crate">
       <div class="page">
         <.top_bar user={@me} search={false} />
-        <h1 class="h-display">Crate</h1>
-        <p class="lede">Le cartelle per le serate: condivise o solo tue. Riempile dalla libreria, dalla tua lista o caricando i file direttamente dentro.</p>
+        <h1 class="h-display">Serate</h1>
+        <p class="lede">Una per ogni serata, condivisa o solo tua, coi brani nell’ordine in cui li suoni. Riempila dalla libreria, dalla tua lista o caricando i file direttamente dentro, poi scaricala sulla chiavetta.</p>
         <div class="cgrid">
           <.link :for={c <- @nav.crates} class="ccard" navigate={~p"/crate/#{c.id}"}>
             <div class="artwork">
@@ -30,7 +30,7 @@ defmodule A2NWeb.CratesLive do
             <div class="t">{c.name}</div>
             <div class="a">{c.items_count} {if c.items_count == 1, do: "brano", else: "brani"}</div>
           </.link>
-          <button class="newcrate" data-newcrate><span><.ic name="plus" />Nuova crate</span></button>
+          <button class="newcrate" data-newcrate><span><.ic name="plus" />Nuova serata</span></button>
         </div>
       </div>
     </Layouts.app>

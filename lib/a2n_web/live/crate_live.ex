@@ -21,7 +21,7 @@ defmodule A2NWeb.CrateLive do
       |> reload()
 
     case socket.assigns.crate do
-      nil -> {:ok, socket |> put_flash(:error, "Questa crate non c'è più") |> push_navigate(to: ~p"/crate")}
+      nil -> {:ok, socket |> put_flash(:error, "Questa serata non c'è più") |> push_navigate(to: ~p"/crate")}
       crate -> {:ok, assign(socket, :page_title, crate.name)}
     end
   end
@@ -37,7 +37,7 @@ defmodule A2NWeb.CrateLive do
   def render(%{crate: nil} = assigns) do
     ~H"""
     <Layouts.app flash={@flash} current_user={@current_user} nav={@nav} ctx={@ctx} active="crate">
-      <div class="page"><.empty title="Crate non trovata">Forse è stata eliminata.</.empty></div>
+      <div class="page"><.empty title="Serata non trovata">Forse è stata eliminata.</.empty></div>
     </Layouts.app>
     """
   end
@@ -66,12 +66,12 @@ defmodule A2NWeb.CrateLive do
           {length(@tracks)} {if length(@tracks) == 1, do: "brano", else: "brani"} · {if @length, do: "#{@length} · "}{if @crate.scope == :personal, do: "solo tua", else: "condivisa con #{@other}"}
         </p>
         <div class="crate-acts">
-          <a :if={@tracks != []} class="cta" id="crate-zip" href={~p"/crate/#{@crate.id}/export.zip"} download data-zipdl title="Un unico file ZIP: brani in ordine con BPM e tonalità nei tag, playlist per rekordbox e Serato"><.ic name="dl" />Scarica per la serata</a>
-          <button :if={@tracks == []} class="cta" disabled><.ic name="dl" />Scarica per la serata</button>
+          <a :if={@tracks != []} class="cta" id="crate-zip" href={~p"/crate/#{@crate.id}/export.zip"} download data-zipdl title="Un unico file ZIP: brani in ordine con BPM e tonalità nei tag, playlist per rekordbox e Serato"><.ic name="dl" />Scarica la serata</a>
+          <button :if={@tracks == []} class="cta" disabled><.ic name="dl" />Scarica la serata</button>
           <button class="ghost" data-addto={@crate.id} data-cratename={@crate.name} data-cratescope={@crate.scope}><.ic name="plus" />Aggiungi brani</button>
           <button class="ghost" data-upcrate><.ic name="up" />Carica file</button>
           <button class="ghost" data-copy data-cratename={@crate.name} disabled={@tracks == []}><.ic name="copy" />Copia tracklist</button>
-          <button class="ib" data-cratemore={@crate.id} data-cratename={@crate.name} aria-haspopup="menu" aria-label="Altre azioni sulla crate"><.ic name="more" /></button>
+          <button class="ib" data-cratemore={@crate.id} data-cratename={@crate.name} aria-haspopup="menu" aria-label="Altre azioni sulla serata"><.ic name="more" /></button>
         </div>
         <input type="file" id="pick" accept=".mp3,.wav,.aif,.aiff,.flac,.m4a" multiple class="upload-input" />
         <form id="crate-upload" phx-change="validate" class="upload-input">
@@ -87,7 +87,7 @@ defmodule A2NWeb.CrateLive do
             </div>
           </div>
           <div :if={@tracks == [] and @uploading == []} class="empty cempty">
-            <h3>Crate vuota</h3>
+            <h3>Serata vuota</h3>
             <p>Prendi i brani dalla libreria o dalla tua lista, oppure trascina qui i file dal computer.</p>
             <div class="row-b">
               <button class="cta" data-addto={@crate.id} data-cratename={@crate.name} data-cratescope={@crate.scope}><.ic name="plus" />Aggiungi brani</button>
@@ -99,7 +99,7 @@ defmodule A2NWeb.CrateLive do
         <span class="sr" aria-live="polite" id="sortlive"></span>
         <label :if={@tracks != []} class="cdrop" for="pick" tabindex="0">
           <.ic name="up" />
-          <span class="d-only"><b>Trascina qui i file</b>&nbsp;o clicca per caricarli direttamente in questa crate</span>
+          <span class="d-only"><b>Trascina qui i file</b>&nbsp;o clicca per caricarli direttamente in questa serata</span>
           <span class="m-only"><b>Carica file direttamente qui</b></span>
         </label>
       </div>
@@ -180,7 +180,7 @@ defmodule A2NWeb.CrateLive do
 
           socket
           |> Phoenix.Component.update(:warned, &MapSet.put(&1, key))
-          |> TrackActions.toast("“#{name}”: forse ce l’hai già. #{text} Se è un doppione, toglilo dalla crate.")
+          |> TrackActions.toast("“#{name}”: forse ce l’hai già. #{text} Se è un doppione, toglilo dalla serata.")
         end
     end
   end

@@ -157,7 +157,7 @@ export const Page = {
     openMenu(anchor, [{label: "Aggiungi a"},
       ...crates.map(c => ({label: c.name + (c.personal ? " · solo tua" : ""), icon: "crate", on: c.ids.includes(t.id),
         run: () => this.pushEvent("toggle_crate", {crate_id: c.id, id: t.id})})),
-      "-", {label: "Nuova crate", icon: "plus", run: () => setTimeout(() => this.newCrate(t), 200)}], isPhone() ? sheetHead(t) : "")
+      "-", {label: "Nuova serata", icon: "plus", run: () => setTimeout(() => this.newCrate(t), 200)}], isPhone() ? sheetHead(t) : "")
   },
 
   confirmTrash(t) {
@@ -210,9 +210,9 @@ export const Page = {
   },
 
   newCrate(t) {
-    modal(`<h3>Nuova crate</h3><p>Una cartella per una serata. Dopo la riempi dalla libreria, dalla tua lista o caricando i file.</p><form><input id="cname" placeholder="Es. Sabato al Molo" maxlength="40" autocomplete="off" data-1p-ignore data-lpignore="true" aria-label="Nome della crate">
+    modal(`<h3>Nuova serata</h3><p>Dalle il nome del locale o della data. Poi la riempi dalla libreria, dalla tua lista o caricando i file.</p><form><input id="cname" placeholder="Es. Sabato al Molo" maxlength="40" autocomplete="off" data-1p-ignore data-lpignore="true" aria-label="Nome della serata">
       <div class="seg" role="radiogroup" aria-label="Chi la vede"><button type="button" role="radio" aria-checked="true" data-sc="shared">Condivisa</button><button type="button" role="radio" aria-checked="false" data-sc="personal">Solo mia</button></div>
-      <div class="row-b"><button type="button" class="ghost" data-x>Annulla</button><button class="cta">Crea crate</button></div></form>`, (m, close) => {
+      <div class="row-b"><button type="button" class="ghost" data-x>Annulla</button><button class="cta">Crea serata</button></div></form>`, (m, close) => {
       const inp = $("#cname", m); setTimeout(() => inp.focus(), 60); let sc = "shared"
       $$("[data-sc]", m).forEach(b => { b.onclick = () => { sc = b.dataset.sc; $$("[data-sc]", m).forEach(x => x.setAttribute("aria-checked", x === b)) } })
       $("[data-x]", m).onclick = close
@@ -229,19 +229,19 @@ export const Page = {
       {label: "Copia tracklist", icon: "copy", run: () => this.copyTracklist(name)},
       {label: "Scarica playlist per rekordbox o Serato (M3U)", icon: "dl", run: () => { window.location.href = `/crate/${id}/playlist.m3u8` }},
       {label: "Rinomina", icon: "tag", run: later(() => this.renameCrate(id, name))},
-      "-", {label: "Elimina crate", icon: "trash", danger: true, run: later(() => this.confirmDeleteCrate(id, name))},
+      "-", {label: "Elimina serata", icon: "trash", danger: true, run: later(() => this.confirmDeleteCrate(id, name))},
     ])
   },
 
   renameCrate(id, name) {
-    modal(`<h3>Rinomina crate</h3><form><input id="rname" value="${esc(name)}" maxlength="40" autocomplete="off" data-1p-ignore data-lpignore="true" aria-label="Nome della crate"><div class="row-b"><button type="button" class="ghost" data-x>Annulla</button><button class="cta">Salva nome</button></div></form>`, (m, close) => {
+    modal(`<h3>Rinomina serata</h3><form><input id="rname" value="${esc(name)}" maxlength="40" autocomplete="off" data-1p-ignore data-lpignore="true" aria-label="Nome della serata"><div class="row-b"><button type="button" class="ghost" data-x>Annulla</button><button class="cta">Salva nome</button></div></form>`, (m, close) => {
       const inp = $("#rname", m); setTimeout(() => { inp.focus(); inp.select() }, 60); $("[data-x]", m).onclick = close
       $("form", m).onsubmit = e => { e.preventDefault(); const n = inp.value.trim(); if (!n) return; close(); this.pushEvent("rename_crate", {id, name: n}) }
     })
   },
 
   confirmDeleteCrate(id, name) {
-    modal(`<h3>Eliminare “${esc(name)}”?</h3><p>Si cancella solo la cartella: i brani restano dove sono.</p><div class="row-b"><button class="ghost" data-x>Annulla</button><button class="cta" data-ok style="background:#ff8f8f">Elimina crate</button></div>`, (m, close) => {
+    modal(`<h3>Eliminare “${esc(name)}”?</h3><p>Si cancella solo la serata: i brani restano dove sono.</p><div class="row-b"><button class="ghost" data-x>Annulla</button><button class="cta" data-ok style="background:#ff8f8f">Elimina serata</button></div>`, (m, close) => {
       $("[data-x]", m).onclick = close; setTimeout(() => $("[data-x]", m).focus(), 60)
       $("[data-ok]", m).onclick = () => { close(); this.pushEvent("delete_crate", {id}) }
     })
@@ -281,7 +281,7 @@ export const Page = {
         const foot = () => {
           const n = sel.size, fromMine = [...sel].some(id => mineIds.has(id))
           go.disabled = !n; go.textContent = n ? `Aggiungi ${n} ${n > 1 ? "brani" : "brano"}` : "Aggiungi"
-          note.textContent = crateScope !== "personal" && fromMine ? "I brani della tua lista diventano visibili all’altro DJ dentro questa crate." : n ? "" : "Tocca i brani da aggiungere."
+          note.textContent = crateScope !== "personal" && fromMine ? "I brani della tua lista diventano visibili all’altro DJ dentro questa serata." : n ? "" : "Tocca i brani da aggiungere."
         }
         const paint = () => {
           const qq = q.trim().toLowerCase()
@@ -540,6 +540,22 @@ export const Search = {
   },
 }
 
+// iOS 26.0, app installata: dopo che si chiude la tastiera (es. la password all'accesso) Safari
+// lascia la pagina "spostata" e la barra in basso resta sollevata con una fascia nera sotto.
+// Apple l'ha corretto in iOS 26.1; qui, appena la tastiera si chiude, si rimette a posto la pagina.
+const typing = () => !!document.activeElement?.matches?.("input,textarea,select,[contenteditable]")
+function resetViewport() {
+  if (typing()) return
+  if (window.scrollY || (window.visualViewport && window.visualViewport.offsetTop)) window.scrollTo(0, 0)
+  const h = document.documentElement.style
+  h.minHeight = "calc(100% + 1px)"
+  requestAnimationFrame(() => { h.minHeight = "" })
+}
+document.addEventListener("focusout", () => setTimeout(resetViewport, 80))
+window.visualViewport?.addEventListener("resize", () => setTimeout(resetViewport, 120))
+document.addEventListener("visibilitychange", () => { if (!document.hidden) setTimeout(resetViewport, 120) })
+window.addEventListener("pageshow", () => setTimeout(resetViewport, 120))
+
 // Avvio (brand book, tavola 05): una volta per sessione
 export function splash() {
   const sp = document.getElementById("splash"); if (!sp) return
@@ -561,7 +577,7 @@ document.addEventListener("click", e => {
   if (!items) {
     items = [{label: "Scarica", icon: "dl", href: `/download/${t.id}`}]
     if (t.scope === "shared") items.push({label: t.inSet ? "Togli dal set" : "Metti in set", icon: "pin", event: "toggle_set"})
-    items.push({label: "Cambia tipo", icon: "tag", sub: "type"}, {label: "Modifica info", icon: "edit", form: "meta"}, {label: "Aggiungi a crate", icon: "crate", sub: "crate"})
+    items.push({label: "Cambia tipo", icon: "tag", sub: "type"}, {label: "Modifica info", icon: "edit", form: "meta"}, {label: "Aggiungi a una serata", icon: "crate", sub: "crate"})
   }
   page.trackMenu(b, t, items)
 })

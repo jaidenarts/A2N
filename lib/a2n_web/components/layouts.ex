@@ -35,7 +35,7 @@ defmodule A2NWeb.Layouts do
           <.nav_link to={~p"/carica"} id="carica" active={@active} icon="up" label="Carica" />
           <.nav_link :if={@nav.trash > 0 or @active == "cestino"} to={~p"/cestino"} id="cestino" active={@active} icon="trash" label="Cestino" count={@nav.trash} />
         </nav>
-        <h4>Crate</h4>
+        <h4>Serate</h4>
         <div class="crates">
           <.link
             :for={c <- @nav.crates}
@@ -45,7 +45,7 @@ defmodule A2NWeb.Layouts do
           >
             <i><.cover track={first_track(c)} tag="span" /></i><span>{c.name}</span><span class="count">{c.items_count}</span>
           </.link>
-          <button type="button" data-newcrate><.ic name="plus" /><span>Nuova crate</span></button>
+          <button type="button" data-newcrate><.ic name="plus" /><span>Nuova serata</span></button>
         </div>
         <div class="me">
           <.avatar user={A2NWeb.Present.owner(%{owner_id: @current_user.id}, @ctx)} size="" />
@@ -71,7 +71,7 @@ defmodule A2NWeb.Layouts do
         <span class="pl"><.ic name="plus" /></span>Carica
       </.link>
       <.tab to={~p"/personale"} id="personale" active={@active} icon="user" label="Mia lista" />
-      <.tab to={~p"/crate"} id="crate" active={@active} icon="crate" label="Crate" />
+      <.tab to={~p"/crate"} id="crate" active={@active} icon="crate" label="Serate" />
     </nav>
     <.flash_toasts flash={@flash} />
     """

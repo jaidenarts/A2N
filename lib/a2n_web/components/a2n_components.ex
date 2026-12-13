@@ -244,7 +244,7 @@ defmodule A2NWeb.A2NComponents do
       <div class="c-life">
         <span :if={@track.scope != :shared} class="life safe">Non scade</span>
         <span :if={@track.scope == :shared && @track.in_set} class="life safe"><.ic name="pin" />In set</span>
-        <span :if={@track.scope == :shared && !@track.in_set && @in_crate} class="life safe"><.ic name="crate" />In crate</span>
+        <span :if={@track.scope == :shared && !@track.in_set && @in_crate} class="life safe"><.ic name="crate" />In una serata</span>
         <span
           :if={@track.scope == :shared && !@track.in_set && !@in_crate && @left}
           class={["life num", @hot && "hot"]}

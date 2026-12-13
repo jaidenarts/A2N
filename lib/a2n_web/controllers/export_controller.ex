@@ -49,8 +49,8 @@ defmodule A2NWeb.ExportController do
       end
     else
       true -> send_resp(conn, 204, "")
-      [] -> conn |> put_status(:not_found) |> text("La crate è vuota")
-      _ -> conn |> put_status(:not_found) |> text("Crate non trovata")
+      [] -> conn |> put_status(:not_found) |> text("La serata è vuota")
+      _ -> conn |> put_status(:not_found) |> text("Serata non trovata")
     end
   end
 
@@ -64,7 +64,7 @@ defmodule A2NWeb.ExportController do
       |> put_resp_header("content-disposition", A2N.Storage.content_disposition(filename))
       |> send_resp(200, playlist(crate, numbered, nil))
     else
-      _ -> conn |> put_status(:not_found) |> text("Crate non trovata")
+      _ -> conn |> put_status(:not_found) |> text("Serata non trovata")
     end
   end
 
@@ -128,9 +128,9 @@ defmodule A2NWeb.ExportController do
     nel commento c'è la tonalità Camelot (es. "8A · 124 BPM").
 
     rekordbox: copia la cartella dove vuoi (anche sulla chiavetta), poi File > Importa > Importa playlist
-    e scegli il file .m3u8. Trovi la playlist con lo stesso nome della crate.
+    e scegli il file .m3u8. Trovi la playlist con lo stesso nome della serata.
 
-    Serato DJ: trascina la cartella nel pannello delle crate a sinistra: diventa una crate con i brani
+    Serato DJ: trascina la cartella nel pannello delle crate a sinistra: diventa una crate di Serato con i brani
     in ordine. In alternativa trascina il file .m3u8.
 
     Traktor e VirtualDJ: importa il file .m3u8 come playlist.

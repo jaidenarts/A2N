@@ -239,7 +239,7 @@ matchMedia("(max-width:860px)").addEventListener("change", () => { if ($("#np"))
 const aura = `<div class="aura" aria-hidden="true"><div class="blob"></div><div class="grain"></div><div class="shade"></div></div>`
 const ctlHtml = () => `<div class="ctl"><button class="ib" data-step="-1" aria-label="Precedente">${use("prev")}</button><button class="playbtn" data-toggle aria-label="Riproduci o pausa">${use(audio.paused ? "play" : "pause")}</button><button class="ib" data-step="1" aria-label="Successivo">${use("next")}</button></div>`
 // Azioni del brano: icone con la parola sotto, senza capsule (come le app di musica)
-const npActs = t => `<div class="npacts">${t.scope === "shared" ? `<button class="na ${t.inSet ? "on" : ""}" data-np-inset="${t.id}" aria-pressed="${!!t.inSet}">${use("pin", "o")}${use("pin-on", "f")}<span>In set</span></button>` : ""}<button class="na" data-np-crate>${use("crate")}<span>Crate</span></button><button class="na" data-np-edit>${use("edit")}<span>Info</span></button><a class="na" href="/download/${t.id}">${use("dl")}<span>Scarica</span></a></div>`
+const npActs = t => `<div class="npacts">${t.scope === "shared" ? `<button class="na ${t.inSet ? "on" : ""}" data-np-inset="${t.id}" aria-pressed="${!!t.inSet}">${use("pin", "o")}${use("pin-on", "f")}<span>In set</span></button>` : ""}<button class="na" data-np-crate>${use("crate")}<span>Serata</span></button><button class="na" data-np-edit>${use("edit")}<span>Info</span></button><a class="na" href="/download/${t.id}">${use("dl")}<span>Scarica</span></a></div>`
 
 // Le card sotto il titolo: uguali su desktop (bento) e telefono (in colonna, scorrendo)
 const statsCard = t => `<section class="bc b-stats">
@@ -333,7 +333,7 @@ function lifeHtml(t) {
   let head, cls = "safe"
   if (t.scope !== "shared") head = ["Nella tua lista", "Lo vedi solo tu e non scade."]
   else if (t.inSet) head = ["In set", "Non scade finché resta spuntato."]
-  else if (t.inCrate) head = ["In una crate", "Non scade finché resta in una crate."]
+  else if (t.inCrate) head = ["In una serata", "Non scade finché resta in una serata."]
   else if (t.left) { head = [`Scade tra ${t.left}`, "Scaricalo o mettilo in set per tenerlo."]; cls = t.hot ? "hot" : "warn" }
   else head = ["In libreria", "Si tiene se qualcuno lo usa."]
   return `<h3>Stato</h3><div class="lstate ${cls}"><b>${esc(head[0])}</b><span>${esc(head[1])}</span></div>

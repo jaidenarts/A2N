@@ -146,9 +146,9 @@ defmodule A2NWeb.TrackActions do
       {:ok, crate} ->
         if id = params["track_id"] do
           Library.add_to_crate(crate.id, id, actor: me(socket))
-          {:noreply, toast(socket, "Crate “#{crate.name}” creata con il brano")}
+          {:noreply, toast(socket, "Serata “#{crate.name}” creata con il brano")}
         else
-          {:noreply, socket |> toast("Crate “#{crate.name}” creata") |> Phoenix.LiveView.push_navigate(to: "/crate/#{crate.id}")}
+          {:noreply, socket |> toast("Serata “#{crate.name}” creata") |> Phoenix.LiveView.push_navigate(to: "/crate/#{crate.id}")}
         end
 
       {:error, _} ->
@@ -168,7 +168,7 @@ defmodule A2NWeb.TrackActions do
   def handle("delete_crate", %{"id" => id}, socket) do
     with {:ok, crate} <- Ash.get(Crate, id, actor: me(socket)),
          :ok <- Library.destroy_crate(crate, actor: me(socket)) do
-      {:noreply, socket |> toast("Crate eliminata: i brani restano dove erano") |> Phoenix.LiveView.push_navigate(to: "/crate")}
+      {:noreply, socket |> toast("Serata eliminata: i brani restano dove erano") |> Phoenix.LiveView.push_navigate(to: "/crate")}
     else
       _ -> {:noreply, toast(socket, "Non riesco a eliminarla")}
     end
@@ -182,7 +182,7 @@ defmodule A2NWeb.TrackActions do
         |> Enum.filter(&(&1.scope == :shared and not &1.in_set))
         |> Enum.each(&Library.toggle_set(&1, actor: me(socket)))
 
-        {:noreply, toast(socket, "Tutta la crate in set")}
+        {:noreply, toast(socket, "Tutta la serata in set")}
 
       _ ->
         {:noreply, socket}
