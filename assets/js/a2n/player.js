@@ -299,22 +299,31 @@ export function closeNP(instant) {
 }
 
 function bindNPDrag(el) {
-  let y0 = 0, dy = 0, t0 = 0, on = false
-  el.addEventListener("pointerdown", e => { if (e.target.closest("button,canvas,a") || el.classList.contains("bento-on") || !e.target.closest(".grab-zone") || ($(".npscroll", el)?.scrollTop || 0) > 4) return; on = true; y0 = e.clientY; t0 = performance.now(); el.setPointerCapture(e.pointerId); el.style.transition = "none"; el.style.animation = "none" })
-  const scrim = () => $("#np-scrim")
+  // Come i fogli di iOS: la card segue il dito, la pagina dietro torna avanti man mano,
+  // e basta un gesto deciso (anche corto) o metà strada per chiuderla
+  let y0 = 0, dy = 0, on = false, lastY = 0, lastT = 0, vel = 0
+  const app = () => document.getElementById("app"), scrim = () => $("#np-scrim")
+  el.addEventListener("pointerdown", e => {
+    if (e.target.closest("button,canvas,a") || el.classList.contains("bento-on") || !e.target.closest(".grab-zone") || ($(".npscroll", el)?.scrollTop || 0) > 4) return
+    on = true; y0 = lastY = e.clientY; lastT = performance.now(); vel = 0
+    el.setPointerCapture(e.pointerId); el.style.transition = "none"; el.style.animation = "none"; el.classList.add("risen")
+  })
   el.addEventListener("pointermove", e => {
     if (!on) return
-    const raw = e.clientY - y0; dy = raw > 0 ? raw : raw / 6
+    const now = performance.now(), raw = e.clientY - y0
+    vel = vel * 0.6 + ((e.clientY - lastY) / Math.max(1, now - lastT)) * 0.4; lastY = e.clientY; lastT = now
+    dy = raw > 0 ? raw : raw / 6
     el.style.transform = `translateY(${dy}px)`
-    // Il velo si schiarisce mentre trascini giù
-    const s = scrim(); if (s) { s.style.transition = "none"; s.style.opacity = Math.max(0, 1 - dy / innerHeight * 1.4) }
+    const p = Math.min(1, Math.max(0, dy) / innerHeight)
+    const s = scrim(); if (s) { s.style.transition = "none"; s.style.opacity = 1 - p * 1.3 }
+    const a = app(); if (a && !RM()) { a.style.transition = "none"; a.style.transform = `translateY(calc(var(--st) * ${1 - p})) scale(${0.94 + 0.06 * Math.min(1, p * 1.6)})` }
   })
   const end = () => {
     if (!on) return; on = false
-    const v = dy / Math.max(1, performance.now() - t0)
-    if (dy > 140 || (v > 0.11 && dy > 30)) closeNP()
+    const a = app(); if (a) { a.style.transition = ""; a.style.transform = "" }
+    if (dy > innerHeight * 0.28 || (vel > 0.45 && dy > 16)) closeNP()
     else {
-      el.style.transition = "transform .5s var(--ease-drawer)"; el.style.transform = ""
+      el.style.transition = "transform .55s var(--ease-drawer)"; el.style.transform = ""
       const s = scrim(); if (s) { s.style.transition = "opacity .4s ease"; s.style.opacity = "" }
     }
     dy = 0

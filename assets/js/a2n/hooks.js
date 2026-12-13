@@ -32,7 +32,11 @@ export const Page = {
     // Prima volta dopo l'accesso: su iPhone l'invito a installare l'app, poi quello per le notifiche
     if (!onboardChecked) { onboardChecked = true; setTimeout(() => this.onboard(), 1400) }
     // Ingresso della pagina (stagger del prototipo), solo al primo disegno
-    if (!RM()) { this.el.classList.add("enter"); setTimeout(() => this.el.classList.remove("enter"), 900) }
+    // Cambiando sezione niente cascata lunga: la pagina nuova compare subito con una dissolvenza breve
+    if (!RM()) {
+      const cls = pageEntered ? "enter-quick" : "enter"; pageEntered = true
+      this.el.classList.add(cls); setTimeout(() => this.el.classList.remove(cls), cls === "enter" ? 900 : 260)
+    }
     this.after()
   },
   updated() { this.after() },
@@ -534,7 +538,14 @@ document.addEventListener("click", e => {
 // Il server manda tutti i brani una volta; qui un foglio di stile li nasconde e li riordina.
 // Niente viaggio al server a ogni tocco, e sopravvive agli aggiornamenti di LiveView.
 const LIST_DEF = {type: "", sort: "recent", focus: "", q: ""}
-let listState = {...LIST_DEF}, listView = null, pendingQ = ""
+let listState = {...LIST_DEF}, listView = null, pendingQ = "", pageEntered = false
+
+// Tocco su una sezione (barra in basso o laterale): si accende subito, prima che il server risponda
+document.addEventListener("pointerdown", e => {
+  const a = e.target.closest(".tabs a, .nav a"); if (!a || a.classList.contains("on")) return
+  a.parentElement.querySelectorAll("a.on").forEach(x => x.classList.remove("on"))
+  a.classList.add("on")
+}, {passive: true})
 const cssq = v => String(v).replace(/\\/g, "\\\\").replace(/"/g, '\\"')
 
 function setList(patch) {

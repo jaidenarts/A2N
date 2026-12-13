@@ -777,39 +777,41 @@ a,button,label,summary,.row,.chip,[data-play]{touch-action:manipulation}
   .chip:active,.seg button:active,.gl:active{transform:scale(.95);transition-duration:60ms}
 }
 
-/* ---- Lettore grande: una card che sale con calma, la pagina dietro arretra ---- */
-:root{--np-ease:cubic-bezier(.22,1,.36,1);--np-in:.74s}
-.np-scrim{position:fixed;inset:0;z-index:79;background:rgba(0,0,0,.62);animation:fade .5s ease both;transition:opacity .42s ease}
+/* ---- Lettore grande: una card che sale, la pagina dietro arretra ----
+   Fluida prima che lenta: muoviamo solo transform e opacity (lavoro della scheda grafica),
+   niente vetro sfocato né fusioni di colore dentro la card mentre si muove. */
+:root{--np-ease:cubic-bezier(.32,.72,0,1);--np-in:.56s}
+.np-scrim{position:fixed;inset:0;z-index:79;background:rgba(0,0,0,.6);animation:fade .4s ease both;transition:opacity .38s ease}
 .np-scrim.out{opacity:0}
-#app{background:var(--bg)}
+#app{background:var(--bg);transform-origin:50% 0;transition:transform var(--np-in) var(--np-ease)}
 html:has(body.np-open),body.np-open{background:#000}
-#app{transform-origin:50% 0;transition:transform var(--np-in) var(--np-ease),border-radius var(--np-in) var(--np-ease),opacity .4s ease}
-body.np-open #app{transform:translateY(calc(var(--st) + 2px)) scale(.94);border-radius:22px;overflow:hidden;pointer-events:none}
+body.np-open #app{transform:translateY(calc(var(--st) + 2px)) scale(.94);border-radius:22px;overflow:hidden;pointer-events:none;will-change:transform}
 .np{top:calc(var(--st) + 12px);border-radius:28px 28px 0 0;clip-path:inset(0 round 28px 28px 0 0);animation:np-rise var(--np-in) var(--np-ease) both;will-change:transform}
 .np.risen{will-change:auto}
 .np.out{animation:none}
 @keyframes np-rise{from{transform:translate3d(0,100%,0)}}
-/* Il contenuto arriva un attimo dopo la card, a cascata */
-@keyframes np-item{from{opacity:0;transform:translate3d(0,18px,0)}}
-@keyframes np-disc{from{opacity:0;transform:scale(.82) rotate(-14deg)}}
-.np:not(.risen) .hero>*{animation:np-item .62s var(--np-ease) both}
+.np .aura .blob{mix-blend-mode:normal}
+.np .aura .grain{display:none}
+/* Le card del lettore senza vetro sfocato: sopra lo sfondo già sfumato sembrano uguali, e non scattano */
+.np .bc{-webkit-backdrop-filter:none;backdrop-filter:none;background:rgba(30,30,34,.7);animation:none}
+/* Il contenuto arriva insieme alla card, appena sfalsato (una volta sola: poi non si ripete) */
+@keyframes np-item{from{opacity:0;transform:translate3d(0,14px,0)}}
+@keyframes np-disc{from{opacity:0;transform:scale(.88) rotate(-10deg)}}
+.np:not(.risen) .hero>*{animation:np-item .5s var(--np-ease) both}
 .np:not(.risen) .hero>.grabber{animation:none}
-.np:not(.risen) .hero>.bar1{animation-delay:.16s}
-.np:not(.risen) .hero>.bigdisc{animation:np-disc .9s var(--np-ease) .14s both}
-.np:not(.risen) .hero>h2{animation-delay:.24s}
-.np:not(.risen) .hero>.a{animation-delay:.29s}
-.np:not(.risen) .hero>canvas,.np:not(.risen) .hero>.tm{animation-delay:.34s}
-.np:not(.risen) .hero>.ctl{animation-delay:.39s}
-.np:not(.risen) .hero>.chips2{animation-delay:.44s}
-.np:not(.risen) .hero>.more-hint{animation:np-item .62s var(--np-ease) .5s both,hint 2.2s var(--ease-out) 1.2s infinite}
-/* Desktop: le card del bento salgono una dopo l'altra */
-.np:not(.risen) .bento>.bc{animation:np-item .7s var(--np-ease) both}
-.np:not(.risen) .bento>.bc:nth-child(1){animation-delay:.12s}
-.np:not(.risen) .bento>.bc:nth-child(2){animation-delay:.18s}
-.np:not(.risen) .bento>.bc:nth-child(3){animation-delay:.24s}
-.np:not(.risen) .bento>.bc:nth-child(4){animation-delay:.3s}
-.np:not(.risen) .bento>.bc:nth-child(5){animation-delay:.36s}
-.np:not(.risen) .bento>.bc:nth-child(n+6){animation-delay:.42s}
+.np:not(.risen) .hero>.bar1{animation-delay:.06s}
+.np:not(.risen) .hero>.bigdisc{animation:np-disc .6s var(--np-ease) .05s both}
+.np:not(.risen) .hero>h2{animation-delay:.1s}
+.np:not(.risen) .hero>.a{animation-delay:.13s}
+.np:not(.risen) .hero>canvas,.np:not(.risen) .hero>.tm{animation-delay:.16s}
+.np:not(.risen) .hero>.ctl{animation-delay:.19s}
+.np:not(.risen) .hero>.chips2{animation-delay:.22s}
+.np:not(.risen) .hero>.more-hint{animation:np-item .5s var(--np-ease) .25s both,hint 2.2s var(--ease-out) 1s infinite}
+.np:not(.risen) .bento>.bc{animation:np-item .5s var(--np-ease) both}
+.np:not(.risen) .bento>.bc:nth-child(2){animation-delay:.04s}
+.np:not(.risen) .bento>.bc:nth-child(3){animation-delay:.08s}
+.np:not(.risen) .bento>.bc:nth-child(4){animation-delay:.1s}
+.np:not(.risen) .bento>.bc:nth-child(n+5){animation-delay:.12s}
 
 /* Telefono: la card si scorre dentro, lo sfondo colorato resta fermo */
 .np:not(.bento-on){display:block;padding:0;overflow:hidden;touch-action:auto}
@@ -828,4 +830,26 @@ body.np-open #app{transform:translateY(calc(var(--st) + 2px)) scale(.94);border-
   #app{transition:none}
   body.np-open #app{transform:none;border-radius:0}
   .np:not(.risen) .hero>*,.np:not(.risen) .bento>.bc{animation:none}
+}
+
+/* Cambiando sezione: la pagina nuova compare subito (la cascata lunga solo al primo avvio) */
+.enter-quick .page>*:not(.top){animation:fade .18s ease both}
+@media (max-width:860px){
+  /* Colpo d'occhio: le quattro card tutte visibili, senza scorrere di lato */
+  .glance{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));overflow:visible;margin:20px 0 0;padding:0;gap:8px}
+  .gl{width:auto;padding:12px 10px 11px;border-radius:18px;min-width:0}
+  .gl b{font-size:24px;margin-bottom:4px}
+  .gl span{font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+  .gl small{display:none}
+  .gl.alert::after{right:9px;top:12px;width:6px;height:6px}
+  /* Vista card su telefono: due per riga, solo il menu sulla copertina */
+  body.cards .list{grid-template-columns:repeat(2,minmax(0,1fr));gap:22px 12px}
+  body.cards .row .art{border-radius:14px}
+  body.cards .row .tt{font-size:15px}
+  body.cards .row .ar{font-size:13px}
+  body.cards .row .acts{top:6px;right:6px}
+  body.cards .row .acts .ib:not([data-menu]){display:none}
+  body.cards .row .acts .ib{width:30px;height:30px}
+  body.cards .row .art .pp span{width:44px;height:44px}
+  .cempty{padding:40px 20px}
 }

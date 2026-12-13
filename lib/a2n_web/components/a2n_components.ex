@@ -108,6 +108,7 @@ defmodule A2NWeb.A2NComponents do
       </button>
       <button
         :for={{id, _label, plural, color} <- types()}
+        :if={Enum.any?(@tracks, &(&1.type == id))}
         type="button"
         role="tab"
         aria-selected="false"

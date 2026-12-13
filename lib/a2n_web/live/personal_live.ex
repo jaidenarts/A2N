@@ -28,8 +28,8 @@ defmodule A2NWeb.PersonalLive do
         <p class="lede">Solo per te. I brani qui non scadono.</p>
         <.link :if={@nav.trash > 0} navigate={~p"/cestino"} class="minilink m-only"><.ic name="trash" />Cestino ({@nav.trash})</.link>
         <div>
-          <div class="sec-row"><h2 class="h-sec">{length(@tracks)} {if length(@tracks) == 1, do: "brano", else: "brani"}</h2><.list_tools /></div>
-          <.chips tracks={@tracks} />
+          <div class="sec-row"><h2 class="h-sec">{length(@tracks)} {if length(@tracks) == 1, do: "brano", else: "brani"}</h2><.list_tools :if={@tracks != []} /></div>
+          <.chips :if={@tracks != []} tracks={@tracks} />
           <div class="list" id="list" data-filterable>
             <.track_row :for={t <- @shown} track={t} ctx={@ctx} rank={@ranks[t.id]} />
             <.empty :if={@shown == []} title="Ancora niente">
