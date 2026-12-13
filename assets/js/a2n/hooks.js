@@ -183,7 +183,9 @@ export const Page = {
       <div class="mf2">${f("bpm", "BPM", t.bpm, 'inputmode="numeric" maxlength="3"')}${f("key", "Tonalità", t.key, 'maxlength="8" placeholder="8A"')}</div>
       ${f("genre", "Genere", t.genre, 'maxlength="80"')}
       <div class="row-b"><button type="button" class="ghost" data-x>Annulla</button><button class="cta">Salva</button></div></form>`, (m, close) => {
-      setTimeout(() => $("input", m).focus(), 60); $("[data-x]", m).onclick = close
+      if (!isPhone()) setTimeout(() => $("input", m).focus(), 60)
+      $("[data-x]", m).onclick = close
+      this.pushEvent("storage_usage", {}, u => fillUsage($("#usage", m), u))
       $("form", m).onsubmit = e => {
         e.preventDefault(); const d = Object.fromEntries(new FormData(e.target)); close()
         this.pushEvent("edit_meta", {id: t.id, ...d})
@@ -194,14 +196,18 @@ export const Page = {
   // Profilo: nome visto dall'altro DJ, cambio password, uscita (su telefono è l'unico punto per uscire)
   profileModal(name) {
     const csrf = document.querySelector("meta[name='csrf-token']")?.content || ""
-    modal(`<h3>Il tuo profilo</h3><p>Il nome lo vede anche l’altro DJ.</p><form class="metaf">
+    modal(`<h3>Il tuo profilo</h3><p>Il nome lo vede anche l’altro DJ.</p>
+      <section class="usage" id="usage" aria-live="polite"><div class="u-head"><b>Spazio usato</b><span class="num">…</span></div><div class="u-bar"><i></i></div><p class="u-note">Calcolo lo spazio…</p></section>
+      <form class="metaf">
       <label class="mf"><span>Nome</span><input name="name" value="${esc(name || "")}" maxlength="30" required autocomplete="nickname"></label>
       <details class="pwd"><summary>Cambia password</summary>
         <label class="mf"><span>Password attuale</span><input name="current" type="password" autocomplete="current-password"></label>
         <label class="mf"><span>Nuova password, almeno 10 caratteri</span><input name="new" type="password" minlength="10" autocomplete="new-password"></label>
       </details>
       <div class="row-b"><a class="ghost out" href="/sign-out" data-method="delete" data-to="/sign-out" data-csrf="${esc(csrf)}">Esci</a><span class="sp"></span><button type="button" class="ghost" data-x>Annulla</button><button class="cta">Salva</button></div></form>`, (m, close) => {
-      setTimeout(() => $("input", m).focus(), 60); $("[data-x]", m).onclick = close
+      if (!isPhone()) setTimeout(() => $("input", m).focus(), 60)
+      $("[data-x]", m).onclick = close
+      this.pushEvent("storage_usage", {}, u => fillUsage($("#usage", m), u))
       $("form", m).onsubmit = e => {
         e.preventDefault(); const d = Object.fromEntries(new FormData(e.target)); close()
         this.pushEvent("save_profile", d)
@@ -583,6 +589,27 @@ document.addEventListener("click", e => {
 })
 
 // Vista Lista / Card delle liste di brani: la scelta resta su questo dispositivo
+// ---- Spazio usato (scheda del profilo): barra sui 5 GB gratuiti, chi occupa cosa ----
+const gb = b => { const g = b / 1073741824; return g >= 10 ? `${g.toFixed(0)} GB` : g >= 0.95 ? `${(Number.isInteger(+g.toFixed(1)) ? g.toFixed(0) : g.toFixed(1)).replace(".", ",")} GB` : `${Math.max(1, Math.round(b / 1048576))} MB` }
+function fillUsage(el, u) {
+  if (!el || !u || !u.free) { if (el) el.remove(); return }
+  const pct = Math.min(100, u.total / u.free * 100), over = u.total > u.free
+  el.classList.toggle("warn", pct >= 80 && !over); el.classList.toggle("over", over)
+  $(".u-head span", el).textContent = `${gb(u.total)} di ${gb(u.free)} gratis`
+  const bar = $(".u-bar", el); bar.innerHTML = ""
+  for (const p of u.people || []) {
+    const i = document.createElement("i"); i.style.width = `${Math.min(100, p.bytes / u.free * 100)}%`; i.style.background = p.color; i.title = p.name; bar.append(i)
+  }
+  if (u.other > 0) { const i = document.createElement("i"); i.className = "o"; i.style.width = `${Math.min(100, u.other / u.free * 100)}%`; bar.append(i) }
+  const rows = (u.people || []).map(p => `<span><i style="background:${esc(p.color)}"></i>${esc(p.me ? "Tu" : p.name)} <b class="num">${gb(p.bytes)}</b> <small class="num">${p.count} ${p.count === 1 ? "brano" : "brani"}</small></span>`)
+  if (u.other > 0) rows.push(`<span><i class="o"></i>Altri file (copertine, backup) <b class="num">${gb(u.other)}</b></span>`)
+  const left = u.free - u.total
+  const note = over ? `Oltre i 5 GB gratuiti: circa ${String(u.cost.toFixed(2)).replace(".", ",")} $ al mese. Svuota il cestino o scarica e togli i brani che non usate.`
+    : pct >= 80 ? `Restano ${gb(left)} gratis. Il cestino si svuota da solo dopo 7 giorni.`
+    : `Restano ${gb(left)} gratis (circa ${Math.floor(left / 12e6)} brani da 12 MB).`
+  $(".u-note", el).innerHTML = `<span class="u-rows">${rows.join("")}</span>${u.trash > 0 ? `<span class="u-trash">Nel cestino ${gb(u.trash)}: si libera da solo dopo 7 giorni.</span>` : ""}<span>${esc(note)}</span>`
+}
+
 // ---- Filtri, ricerca e ordinamento nel browser ----
 // Il server manda tutti i brani una volta; qui un foglio di stile li nasconde e li riordina.
 // Niente viaggio al server a ogni tocco, e sopravvive agli aggiornamenti di LiveView.

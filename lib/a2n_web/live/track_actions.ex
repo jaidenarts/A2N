@@ -28,6 +28,22 @@ defmodule A2NWeb.TrackActions do
     {:noreply, socket}
   end
 
+  # Spazio usato nel bucket, per la scheda del profilo
+  def handle("storage_usage", _params, socket) do
+    u = A2N.Usage.summary()
+    ctx = socket.assigns.ctx
+
+    people =
+      u.people
+      |> Enum.sort_by(& &1.bytes, :desc)
+      |> Enum.map(fn p ->
+        who = A2NWeb.Present.owner(%{owner_id: p.owner_id}, ctx)
+        %{name: A2NWeb.Present.user_name(who), color: A2NWeb.Present.user_color(who), bytes: p.bytes, count: p.count, me: p.owner_id == me(socket).id}
+      end)
+
+    {:reply, %{total: u.total, free: u.free, trash: u.trash, other: u.other, cost: u.cost, people: people}, socket}
+  end
+
   # Brani che si mixano con quello in ascolto (lettore grande): libreria e lista personale
   def handle("mixable", %{"id" => id}, socket) do
     user = me(socket)

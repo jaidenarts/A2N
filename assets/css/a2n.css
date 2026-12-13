@@ -938,3 +938,22 @@ body.scrubbing{user-select:none;-webkit-user-select:none}
 .pstate.ok{color:#86efac}
 .pstate.no{color:#cdbbff}
 @media (max-width:860px){.prop.calm{margin-top:16px;gap:28px}.pempty{grid-template-columns:36px minmax(0,1fr)}.pempty .ok{width:36px;height:36px}.pempty .ghost{grid-column:1/-1;justify-self:start}}
+
+/* ---- Profilo: spazio usato sui 5 GB gratuiti ---- */
+.usage{margin:6px 0 16px;padding:14px;border-radius:16px;background:var(--s2);border:1px solid var(--line)}
+.usage .u-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.usage .u-head b{font-weight:600}
+.usage .u-head span{font-size:13.5px;color:var(--ink-2)}
+.usage .u-bar{display:flex;height:8px;border-radius:99px;background:var(--s3);overflow:hidden;margin:10px 0 10px}
+.usage .u-bar i{display:block;height:100%;background:var(--ink-2);transition:width .5s var(--ease-out)}
+.usage .u-bar i+i{box-shadow:-1px 0 0 var(--s2)}
+.usage .u-bar i.o,.usage .u-rows i.o{background:var(--ink-3)}
+.usage .u-note{margin:0;font-size:13px;color:var(--ink-3);display:flex;flex-direction:column;gap:6px}
+.usage .u-rows{display:flex;flex-wrap:wrap;gap:6px 14px;color:var(--ink-2)}
+.usage .u-rows>span{display:inline-flex;align-items:center;gap:6px}
+.usage .u-rows i{width:8px;height:8px;border-radius:9px;display:inline-block}
+.usage .u-rows b{font-weight:600;color:var(--ink)}
+.usage .u-rows small{color:var(--ink-3)}
+.usage.warn .u-head span{color:#ffc53d}
+.usage.over{border-color:rgba(255,138,76,.5)}
+.usage.over .u-head span{color:#ff8a4c}

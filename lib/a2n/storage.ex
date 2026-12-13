@@ -135,6 +135,34 @@ defmodule A2N.Storage do
     end
   end
 
+  @doc "Byte occupati da tutti i file (bucket o cartella locale)."
+  # sobelow_skip ["Traversal.FileModule"]
+  def total_bytes do
+    case adapter() do
+      :s3 ->
+        bucket()
+        |> ExAws.S3.list_objects_v2()
+        |> ExAws.stream!()
+        |> Enum.reduce(0, fn o, acc -> acc + to_int(o.size) end)
+
+      :local ->
+        root = Path.dirname(local_path("x"))
+
+        Path.join(root, "**")
+        |> Path.wildcard()
+        |> Enum.reduce(0, fn p, acc ->
+          case File.stat(p) do
+            {:ok, %{type: :regular, size: s}} -> acc + s
+            _ -> acc
+          end
+        end)
+    end
+  end
+
+  defp to_int(n) when is_integer(n), do: n
+  defp to_int(s) when is_binary(s), do: String.to_integer(s)
+  defp to_int(_), do: 0
+
   @doc "Chiavi dei file sotto un prefisso, in ordine alfabetico (i backup hanno la data nel nome)."
   def list(prefix) do
     case adapter() do
