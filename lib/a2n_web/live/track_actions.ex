@@ -207,7 +207,7 @@ defmodule A2NWeb.TrackActions do
 
   def handle("push_subscribe", %{"endpoint" => _, "p256dh" => _, "auth" => _} = params, socket) do
     case Library.subscribe_push(Map.take(params, ["endpoint", "p256dh", "auth"]), actor: me(socket)) do
-      {:ok, _} -> {:noreply, toast(socket, "Notifiche attive su questo dispositivo")}
+      {:ok, _} -> {:noreply, if(params["silent"], do: socket, else: toast(socket, "Notifiche attive su questo dispositivo"))}
       _ -> {:noreply, toast(socket, "Non riesco ad attivare le notifiche")}
     end
   end

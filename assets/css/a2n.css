@@ -748,3 +748,9 @@ body.cards .row.mixok .art::after{content:'Si mixa';position:absolute;left:10px;
 .modal .row-b .sp{flex:1}
 .modal .row-b .out{color:#ff8f8f}
 .me .who .linkish+.linkish{margin-left:0}
+
+/* Inviti di installazione e notifiche */
+.modal .steps{margin:14px 0 4px;padding:0 0 0 20px;display:flex;flex-direction:column;gap:10px;color:var(--ink-2);font-size:14.5px;line-height:1.4}
+.modal .steps b{color:var(--ink);font-weight:600}
+.modal .steps svg{width:17px;height:17px;vertical-align:-3px;margin-left:4px;color:#4e9bff}
+.linkish.done{color:var(--ink-3);text-decoration:none;cursor:default}

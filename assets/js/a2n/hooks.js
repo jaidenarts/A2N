@@ -20,6 +20,8 @@ export const Page = {
     this.handleEvent("track-updated", t => Player.refresh(t))
     this.el.addEventListener("click", e => this.onClick(e))
     this.bindDrops()
+    // Prima volta dopo l'accesso: su iPhone l'invito a installare l'app, poi quello per le notifiche
+    if (!onboardChecked) { onboardChecked = true; setTimeout(() => this.onboard(), 1400) }
     // Ingresso della pagina (stagger del prototipo), solo al primo disegno
     if (!RM()) { this.el.classList.add("enter"); setTimeout(() => this.el.classList.remove("enter"), 900) }
     this.after()
@@ -29,6 +31,7 @@ export const Page = {
 
   after() {
     applyViewMode()
+    if (pushSupported() && Notification.permission === "granted") markPushLinks()
     // Su telefono il mini lettore si nasconde in Proposte e Carica (lascia spazio ai pulsanti)
     document.body.classList.toggle("v-proposte", this.el.dataset.view === "proposte")
     document.body.classList.toggle("v-carica", this.el.dataset.view === "carica")
@@ -403,15 +406,63 @@ export const Page = {
   // ---- Notifiche push ----
   async enablePush(vapid) {
     try {
-      if (!("serviceWorker" in navigator) || !("PushManager" in window)) return toast("Su iPhone: prima aggiungi A2N alla schermata Home")
+      if (!pushSupported()) return toast(isIOS() ? "Su iPhone: prima aggiungi A2N alla schermata Home" : "Questo browser non supporta le notifiche")
       const perm = await Notification.requestPermission()
-      if (perm !== "granted") return toast("Notifiche non permesse dal browser")
-      const reg = await navigator.serviceWorker.ready
-      const key = Uint8Array.from(atob(vapid.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((vapid.length + 3) % 4)), c => c.charCodeAt(0))
-      const sub = (await reg.pushManager.getSubscription()) || (await reg.pushManager.subscribe({userVisibleOnly: true, applicationServerKey: key}))
-      const j = sub.toJSON()
-      this.pushEvent("push_subscribe", {endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth})
+      if (perm !== "granted") return toast(perm === "denied" ? "Notifiche bloccate: riattivale dalle impostazioni del telefono" : "Notifiche non attivate")
+      await this.subscribePush(vapid, false)
+      markPushLinks()
     } catch (_) { toast("Non riesco ad attivare le notifiche su questo dispositivo") }
+  },
+
+  async subscribePush(vapid, silent) {
+    const reg = await navigator.serviceWorker.ready
+    const key = Uint8Array.from(atob(vapid.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((vapid.length + 3) % 4)), c => c.charCodeAt(0))
+    const sub = (await reg.pushManager.getSubscription()) || (await reg.pushManager.subscribe({userVisibleOnly: true, applicationServerKey: key}))
+    const j = sub.toJSON()
+    this.pushEvent("push_subscribe", {endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth, silent: !!silent})
+  },
+
+  // Una volta sola, all'apertura dell'app:
+  // - iPhone nel browser: spiega come aggiungerla alla Home (solo così è a schermo intero e ha le notifiche)
+  // - notifiche mai chieste: propone di attivarle; "Più tardi" la ripropone dopo 3 giorni
+  // - già permesse: ricollega in silenzio questo dispositivo, se serve; negate: non chiede più
+  onboard() {
+    const vapid = $("[data-enablepush]")?.dataset.vapid
+    if (isIOS() && !standalone()) {
+      if (!snoozed("a2n-install")) this.installSheet()
+      return
+    }
+    if (!vapid || !pushSupported()) return
+    if (Notification.permission === "granted") {
+      markPushLinks()
+      if (!sessionFlag("a2n-push-sync")) this.subscribePush(vapid, true).catch(() => {})
+      return
+    }
+    if (Notification.permission === "default" && isPhone() && !snoozed("a2n-push")) this.pushSheet(vapid)
+  },
+
+  installSheet() {
+    modal(`<h3>A2N a schermo intero</h3>
+      <p>Aggiungila alla schermata Home: si apre come un'app, senza barre del browser, e ricevi le notifiche.</p>
+      <ol class="steps">
+        <li>Se vedi una <b>X</b> in alto, tocca prima la <b>bussola</b> in basso per aprire in Safari.</li>
+        <li>Tocca <b>Condividi</b> ${use("share")}</li>
+        <li>Scegli <b>Aggiungi alla schermata Home</b></li>
+        <li>Apri A2N dall'icona ed entra</li>
+      </ol>
+      <div class="row-b"><button type="button" class="cta" data-x>Ho capito</button></div>`, (m, close) => {
+      $("[data-x]", m).onclick = () => { snooze("a2n-install", 7); close() }
+    })
+  },
+
+  pushSheet(vapid) {
+    modal(`<h3>Attiva le notifiche</h3>
+      <p>Ti avvisiamo quando l'altro DJ ti propone un brano e un giorno prima che un brano scada. Te lo chiediamo una volta sola.</p>
+      <div class="row-b"><button type="button" class="ghost" data-x>Più tardi</button><button type="button" class="cta" data-ok>Attiva</button></div>`, (m, close) => {
+      $("[data-x]", m).onclick = () => { snooze("a2n-push", 3); close() }
+      // Il permesso va chiesto dentro il tocco: per questo enablePush parte subito, prima di chiudere
+      $("[data-ok]", m).onclick = () => { this.enablePush(vapid); close() }
+    })
   },
 }
 
@@ -452,6 +503,19 @@ document.addEventListener("click", e => {
 })
 
 // Vista Lista / Card delle liste di brani: la scelta resta su questo dispositivo
+// ---- Installazione e notifiche ----
+let onboardChecked = false
+const isIOS = () => /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)
+const standalone = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true
+const pushSupported = () => "Notification" in window && "serviceWorker" in navigator && "PushManager" in window
+function snoozed(k) { try { return +(localStorage.getItem(k) || 0) > Date.now() } catch (_) { return false } }
+function snooze(k, days) { try { localStorage.setItem(k, String(Date.now() + days * 864e5)) } catch (_) {} }
+function sessionFlag(k) { try { if (sessionStorage.getItem(k)) return true; sessionStorage.setItem(k, "1") } catch (_) {} return false }
+// Con le notifiche già attive, la voce "Attiva notifiche" diventa una conferma
+function markPushLinks() {
+  $$("[data-enablepush]").forEach(b => { b.textContent = "Notifiche attive"; b.disabled = true; b.classList.add("done") })
+}
+
 const VIEW_KEY = "a2n-view"
 export function applyViewMode() {
   let mode = "list"
