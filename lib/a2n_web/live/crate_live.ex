@@ -70,7 +70,7 @@ defmodule A2NWeb.CrateLive do
           <button class="ghost" data-copy data-cratename={@crate.name} disabled={@tracks == []}><.ic name="copy" />Copia tracklist</button>
           <button class="ib" data-cratemore={@crate.id} data-cratename={@crate.name} aria-haspopup="menu" aria-label="Altre azioni sulla crate"><.ic name="more" /></button>
         </div>
-        <input type="file" id="pick" accept="audio/*,.mp3,.wav,.aif,.aiff,.flac,.m4a" multiple class="upload-input" />
+        <input type="file" id="pick" accept=".mp3,.wav,.aif,.aiff,.flac,.m4a" multiple class="upload-input" />
         <form id="crate-upload" phx-change="validate" class="upload-input">
           <.live_file_input upload={@uploads.audio} class="upload-input" />
         </form>

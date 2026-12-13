@@ -35,7 +35,7 @@ fly storage create                          # bucket Tigris privato: imposta AWS
 mix a2n.gen.vapid                           # stampa il comando per le chiavi delle notifiche
 fly secrets set VAPID_PUBLIC_KEY=... VAPID_PRIVATE_KEY=... VAPID_SUBJECT=mailto:tua@email.it
 fly deploy
-fly ssh console -C "/app/bin/a2n eval 'A2N.Release.cors(\"https://a2n.fly.dev\")'"
+fly ssh console -C "/app/bin/a2n eval 'A2N.Release.cors(\"https://a2n-dj.fly.dev\")'"
 fly ssh console -C "/app/bin/a2n eval 'A2N.Release.dj(\"tua@email.it\", \"Nicolò\", \"password\")'"
 fly ssh console -C "/app/bin/a2n eval 'A2N.Release.dj(\"andrea@email.it\", \"Andrea\", \"password\")'"
 ```

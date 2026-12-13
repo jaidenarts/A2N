@@ -49,7 +49,7 @@ defmodule A2NWeb.UploadLive do
         <.top_bar user={@me} search={false} />
         <h1 class="h-display">Carica</h1>
         <p class="lede">Scegli chi può ascoltare i brani.</p>
-        <input type="file" id="pick" accept="audio/*,.mp3,.wav,.aif,.aiff,.flac,.m4a" multiple class="upload-input" />
+        <input type="file" id="pick" accept=".mp3,.wav,.aif,.aiff,.flac,.m4a" multiple class="upload-input" />
         <form id="upload-form" phx-change="validate" phx-submit="save" class="upgrid">
           <div>
             <label class="drop" id="drop" for="pick" tabindex="0" data-dropzone="box">

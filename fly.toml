@@ -1,5 +1,5 @@
 # A2N su Fly.io. `fly launch` legge questo file: cambia `app` se il nome è già preso.
-app = "a2n"
+app = "a2n-dj"
 primary_region = "fra"
 kill_signal = "SIGTERM"
 
@@ -9,7 +9,7 @@ kill_signal = "SIGTERM"
   release_command = "/app/bin/migrate"
 
 [env]
-  PHX_HOST = "a2n.fly.dev"
+  PHX_HOST = "a2n-dj.fly.dev"
   PORT = "8080"
   ECTO_IPV6 = "true"
   ERL_AFLAGS = "-proto_dist inet6_tcp"
