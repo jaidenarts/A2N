@@ -213,7 +213,7 @@ defmodule A2NWeb.A2NComponents do
       data-hot={@hot && "1"}
       data-set={@track.in_set && "1"}
       style={@style}
-      data-track={Present.track_json(@track, @ctx)}
+      data-track={Present.track_json_light(@track, @ctx)}
     >
       <button class="art" data-play={@track.id} aria-label={"Ascolta #{@track.title}"}>
         <.cover track={@track} />
@@ -231,7 +231,7 @@ defmodule A2NWeb.A2NComponents do
         </div>
       </div>
       <div class="c-wave">
-        <canvas data-wave={@track.id} data-seek data-peaks={Jason.encode!(Present.peaks(@track))} aria-hidden="true"></canvas>
+        <canvas data-wave={@track.id} data-seek data-peaks={Present.peaks_attr(@track)} aria-hidden="true"></canvas>
       </div>
       <div class="c-type">
         <button class="tp" data-type-menu style={"--tc:#{type_color(@track.type)}"} aria-haspopup="menu" aria-expanded="false" aria-label={"Tipo: #{type_label(@track.type)}. Cambia"}>

@@ -2,8 +2,9 @@
 // Disco che gira (fisica dal Music Player Widget di 21st.dev), aura dai colori del brano,
 // lettore grande su telefono e desktop con trascinamento verso il basso per chiudere.
 import {$, $$, esc, use, fmt, isPhone, RM, T, coverHtml, toast, parseKey, keyScore, keyColor, bpmDelta, mixes} from "./ui"
-import {drawWave, peaksStore, latestPeaks} from "./wave"
+import {drawWave, peaksStore, latestPeaks, decodePeaks} from "./wave"
 import {decodeAudio, peaksOf} from "./tags"
+import {previewTransition, stopPreview, previewing, audioContext} from "./transition"
 
 const audio = new Audio()
 audio.preload = "none"
@@ -12,9 +13,32 @@ let queue = []          // coda: i brani della lista da cui è partito l'ascolto
 let fetchUrl = null     // funzione che chiede al server un URL firmato fresco
 
 export const current = () => cur
-export const isPlaying = () => !!cur && !audio.paused
+let switching = false
+const paused = () => audio.paused && !switching
+export const isPlaying = () => !!cur && !paused()
 
 export function setUrlFetcher(fn) { fetchUrl = fn }
+
+// Indirizzi firmati già pronti: valgono un'ora, si riusano per 20 minuti. Mentre ascolti si chiedono
+// in anticipo quelli del brano dopo e di quello prima, così "avanti", "indietro" e la fine del
+// brano partono subito, senza aspettare il server.
+const urls = new Map()
+const URL_FRESH = 20 * 60 * 1000
+function urlFor(id) {
+  const hit = urls.get(id)
+  if (hit && Date.now() - hit.at < URL_FRESH) return hit.p
+  const p = fetchUrl(id).catch(e => { urls.delete(id); throw e })
+  urls.set(id, {p, at: Date.now()})
+  return p
+}
+function prefetchAround(id) {
+  if (!queue.length || !fetchUrl) return
+  const i = queue.findIndex(t => t.id === id); if (i < 0) return
+  for (const d of [1, -1]) {
+    const t = queue[(i + d + queue.length) % queue.length]
+    if (t && t.id !== id) urlFor(t.id).catch(() => {})
+  }
+}
 
 // Il punto più carico del brano, dall'onda: dove l'energia resta alta più a lungo subito dopo una
 // salita (il drop), saltando intro e prime battute. Si parte un paio di secondi prima per sentire
@@ -39,6 +63,7 @@ export function dropPoint(peaks) {
 // Ascolto veloce: parte dal drop (o ci salta, se il brano è già in ascolto)
 export function playDrop(track, list) {
   if (!track) return
+  track.peaks = latestPeaks(track.id, track.peaks)
   const at = dropPoint(track.peaks)
   if (cur && cur.id === track.id) { seek(at); if (audio.paused) audio.play(); return }
   play(track, list, {at})
@@ -49,7 +74,7 @@ let shownRow = null
 function clearRow(id) {
   const cv = document.querySelector(`canvas[data-wave="${id}"]`); if (!cv) return
   cv._prog = 0
-  try { drawWave(cv, latestPeaks(id, JSON.parse(cv.dataset.peaks || "[]")), 0) } catch (_) {}
+  try { drawWave(cv, latestPeaks(id, decodePeaks(cv.dataset.peaks)), 0) } catch (_) {}
 }
 
 export async function play(track, list, opts = {}) {
@@ -60,20 +85,28 @@ export async function play(track, list, opts = {}) {
   // Il brano di prima riparte comunque dall'inizio: la sua riga torna senza la parte ascoltata
   if (shownRow && shownRow !== track.id) clearRow(shownRow)
   shownRow = track.id
+  // Cambio brano: il vecchio si ferma subito e, finché il nuovo non parte, l'avanzamento è a zero
+  // (prima il nuovo brano mostrava per un attimo il punto in cui era arrivato il vecchio)
+  switching = true
+  audio.pause()
   cur = track
   burst = 1
   setAura(track.pal)
   renderPlayer()
   if ($("#np")) fillNP()
   try {
-    const url = await fetchUrl(track.id)
+    const url = await urlFor(track.id)
     if (!cur || cur.id !== track.id) return
+    switching = false
     // Partenza da un punto preciso (drop): il frammento #t lo capiscono Safari e Chrome
     audio.src = opts.at && track.dur ? `${url}#t=${Math.floor(opts.at * track.dur)}` : url
     await audio.play()
+    setTimeout(() => prefetchAround(track.id), 1500)
     upgradeWave(track, url)
   } catch (_) {
     toast("Non riesco a far partire il brano")
+  } finally {
+    if (cur && cur.id === track.id) { switching = false; syncButtons() }
   }
   lockScreen(track)
 }
@@ -140,7 +173,7 @@ function upgradeWave(track, url) {
       page.pushEvent("reshape", {id: track.id, peaks})
       peaksStore.set(track.id, peaks)
       track.peaks = peaks
-      const row = document.querySelector(`canvas[data-wave="${track.id}"]`); if (row) { row.dataset.peaks = JSON.stringify(peaks); row._sig = null }
+      const row = document.querySelector(`canvas[data-wave="${track.id}"]`); if (row) { row.dataset.peaks = JSON.stringify(peaks); row._sig = null; row._parsed = null }
       if (cur && cur.id === track.id) { cur.peaks = peaks; for (const cv of waveCanvases()) drawWave(cv, peaks, audio.duration ? audio.currentTime / audio.duration : 0) }
     } catch (_) {}
   }), isPhone() ? 8000 : 4000)
@@ -205,9 +238,9 @@ function renderPlayer() {
 }
 
 export function syncButtons() {
-  const on = id => cur && cur.id === id && !audio.paused
+  const on = id => cur && cur.id === id && !paused()
   $$("[data-play]").forEach(b => { const u = b.querySelector("use"); if (u) u.setAttribute("href", on(b.dataset.play) ? "#pause" : "#play") })
-  $$("[data-toggle] use").forEach(u => u.setAttribute("href", audio.paused ? "#play" : "#pause"))
+  $$("[data-toggle] use").forEach(u => u.setAttribute("href", paused() ? "#play" : "#pause"))
   $$(".row[data-id]").forEach(r => {
     r.classList.toggle("playing", !!cur && r.dataset.id === cur.id)
     // Mentre ascolti, le righe che si mixano col brano in ascolto si accendono sulla tonalità
@@ -215,7 +248,7 @@ export function syncButtons() {
     r.classList.toggle("mixok", ok)
     if (ok) r.title = `Si mixa con “${cur.title}”`; else r.removeAttribute("title")
   })
-  const np = $("#np"); if (np) np.classList.toggle("playing", !!cur && !audio.paused)
+  const np = $("#np"); if (np) np.classList.toggle("playing", !!cur && !paused())
 }
 
 // ---- Lettore grande ----
@@ -242,14 +275,14 @@ export function fillNP() {
   npMode = isPhone() ? "phone" : "desk"
   el.classList.toggle("bento-on", npMode === "desk")
   if (npMode === "phone") fillPhone(el, t); else fillDesk(el, t)
-  el.classList.toggle("playing", !audio.paused)
+  el.classList.toggle("playing", !paused())
   requestAnimationFrame(() => drawWave($("#npwave"), t.peaks, audio.duration ? audio.currentTime / audio.duration : 0))
 }
 // Passando da telefono a desktop (o finestra ridimensionata) il lettore si ridisegna nella forma giusta
 matchMedia("(max-width:860px)").addEventListener("change", () => { if ($("#np")) fillNP() })
 
 const aura = `<div class="aura" aria-hidden="true"><div class="blob"></div><div class="grain"></div><div class="shade"></div></div>`
-const ctlHtml = () => `<div class="ctl"><button class="ib" data-step="-1" aria-label="Precedente">${use("prev")}</button><button class="playbtn" data-toggle aria-label="Riproduci o pausa">${use(audio.paused ? "play" : "pause")}</button><button class="ib" data-step="1" aria-label="Successivo">${use("next")}</button></div>`
+const ctlHtml = () => `<div class="ctl"><button class="ib" data-step="-1" aria-label="Precedente">${use("prev")}</button><button class="playbtn" data-toggle aria-label="Riproduci o pausa">${use(paused() ? "play" : "pause")}</button><button class="ib" data-step="1" aria-label="Successivo">${use("next")}</button></div>`
 // Azioni del brano: icone con la parola sotto, senza capsule (come le app di musica)
 const npActs = t => `<div class="npacts">${t.scope === "shared" ? `<button class="na ${t.inSet ? "on" : ""}" data-np-inset="${t.id}" aria-pressed="${!!t.inSet}">${use("pin", "o")}${use("pin-on", "f")}<span>In set</span></button>` : ""}<button class="na" data-np-crate>${use("crate")}<span>Serata</span></button><button class="na" data-np-edit>${use("edit")}<span>Info</span></button><a class="na" href="/download/${t.id}">${use("dl")}<span>Scarica</span></a></div>`
 
@@ -367,11 +400,12 @@ function loadMix(t) {
 
 function mixHtml(t, list) {
   if (!list.length) return `<p class="none">${parseKey(t.key) || t.bpm ? "Nessun brano compatibile in libreria o nella tua lista, per ora." : "Servono BPM o tonalità: aggiungili da <b>Info</b>."}</p>`
-  return list.map(m => `<button class="mx" data-mixplay="${m.id}">
+  return list.map(m => `<div class="mxrow"><button class="mx" data-mixplay="${m.id}">
     <span class="art">${coverHtml(m)}</span>
     <span class="tx"><b>${esc(m.title)}</b><span>${esc(m.artist || "")}</span></span>
     <span class="kk" style="--kc:${keyColor(m.key)}">${esc(m.key || "")}</span>
-    <span class="dd num">${bpmDelta(t.bpm, m.bpm)}</span></button>`).join("")
+    <span class="dd num">${bpmDelta(t.bpm, m.bpm)}</span></button>
+    <button class="tryx" data-trymix="${m.id}" aria-label="Prova il passaggio verso ${esc(m.title)}" title="Prova il passaggio">${use("mix")}<span>Prova</span></button></div>`).join("")
 }
 
 function nextHtml(t) {
@@ -389,6 +423,7 @@ export function playFromNP(kind, id) {
 
 export function closeNP(instant, speed = 0) {
   const el = $("#np"); if (!el || el.classList.contains("out")) return
+  if (previewing()) stopPreview()
   const scrim = $("#np-scrim"), app = document.getElementById("app")
   if (instant || RM()) { document.body.classList.remove("np-open"); el.remove(); scrim?.remove(); return }
   // Scende dal punto in cui si trova (anche a metà di un trascinamento) e, dopo un gesto veloce,
@@ -477,7 +512,7 @@ let rot = 0, vel = 0, burst = 0, last = performance.now(), lastWave = 0, lastTex
 function loop(n) {
   requestAnimationFrame(loop)
   const dt = Math.min(64, n - last); last = n
-  const playing = !audio.paused && !!cur, reduce = RM()
+  const playing = !audio.paused && !switching && !!cur, reduce = RM()
   if (!playing && vel < 0.003 && burst <= 0) { if (!resting) { rest(); resting = true } return }
   resting = false
   vel = playing && !reduce ? vel + (0.4375 - vel) * 0.2 : vel * 0.96
@@ -525,8 +560,52 @@ audio.addEventListener("pause", syncButtons)
 audio.addEventListener("ended", () => step(1))
 audio.addEventListener("loadedmetadata", () => { $$("[data-dur]").forEach(el => { el.textContent = fmt(audio.duration) }) })
 
+// ---- Prova il passaggio (dal lettore grande, "Si mixa con") ----
+// Il brano in ascolto si mette in pausa, si sente la sua fine che sfuma nel drop dell'altro,
+// poi si torna al punto di prima (e se stava suonando riprende).
+async function tryMix(id, btn) {
+  const t = cur, m = (mixCache.get(t && t.id) || []).find(x => x.id === id)
+  if (!t || !m) return
+  if (previewing()) { stopPreview(); return }
+  const ctx = audioContext()            // dentro il tocco: su iPhone l'audio parte solo così
+  const wasPlaying = !audio.paused, pos = audio.currentTime
+  audio.pause()
+  const bar = tryBar(t, m)
+  btn && btn.classList.add("busy")
+  try {
+    m.peaks = latestPeaks(m.id, m.peaks)
+    const [urlA, urlB] = await Promise.all([urlFor(t.id), urlFor(m.id)])
+    const drop = dropPoint(m.peaks) * (m.dur || 0)
+    const res = await previewTransition({ctx, a: t, b: m, urlA, urlB, dropB: drop,
+      onTick: (s, total, dropAt) => bar.tick(s, total, dropAt),
+      onEnd: () => { bar.close(); if (cur && cur.id === t.id) { try { audio.currentTime = pos } catch (_) {} if (wasPlaying) audio.play() } }})
+    bar.ready(res)
+  } catch (_) {
+    bar.close(); toast("Non riesco a preparare il passaggio")
+    if (wasPlaying) audio.play()
+  } finally { btn && btn.classList.remove("busy") }
+}
+
+function tryBar(a, b) {
+  $(".trybar")?.remove()
+  const el = document.createElement("div"); el.className = "trybar"; el.setAttribute("role", "status")
+  el.innerHTML = `<div class="tb-t"><b>Passaggio</b><span>${esc(a.title)} → ${esc(b.title)}</span></div>
+    <div class="tb-p"><i></i><em></em></div><span class="tb-s num">Preparo…</span>
+    <button class="ib" data-stoptry aria-label="Ferma la prova">${use("x")}</button>`
+  ;($("#np") || document.body).append(el)
+  const fill = $(".tb-p i", el), mark = $(".tb-p em", el), label = $(".tb-s", el)
+  return {
+    ready(res) { label.textContent = res.rate !== 1 && res.bpm ? `portato a ${Math.round(res.bpm)} BPM` : "a tempo" },
+    tick(s, total, dropAt) { fill.style.width = `${(s / total) * 100}%`; mark.style.left = `${(dropAt / total) * 100}%`; mark.style.display = "block" },
+    close() { el.classList.add("out"); setTimeout(() => el.remove(), 250) },
+  }
+}
+
 // Comandi globali del lettore (funzionano su ogni pagina)
 document.addEventListener("click", e => {
+  const tm = e.target.closest("[data-trymix]")
+  if (tm) return tryMix(tm.dataset.trymix, tm)
+  if (e.target.closest("[data-stoptry]")) return stopPreview()
   const m = e.target.closest("[data-mixplay],[data-qplay]")
   if (m) return playFromNP(m.dataset.qplay ? "q" : "m", m.dataset.qplay || m.dataset.mixplay)
   const b = e.target.closest("[data-toggle],[data-step],[data-np],[data-closenp]"); if (!b) return

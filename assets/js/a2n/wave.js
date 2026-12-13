@@ -5,7 +5,23 @@
 // arrotondate al pixel, e ogni tela usa sempre gli stessi dati del brano (anche dopo che l'onda
 // è stata ricalcolata più precisa). Si ridisegna solo quando la parte ascoltata avanza di una barra.
 export const peaksStore = new Map()   // id brano → onda più recente (dopo il ricalcolo)
-export const latestPeaks = (id, peaks) => (id && peaksStore.get(id)) || peaks
+
+// data-peaks: base64 (un byte per punto) oppure JSON (vecchio formato)
+export function decodePeaks(s) {
+  if (!s) return []
+  if (s[0] === "[") return JSON.parse(s)
+  const b = atob(s), out = new Array(b.length)
+  for (let i = 0; i < b.length; i++) out[i] = b.charCodeAt(i)
+  return out
+}
+
+// L'onda di un brano: la più recente se ricalcolata, quella data, oppure quella nella tela della sua riga
+export function latestPeaks(id, peaks) {
+  if (id && peaksStore.has(id)) return peaksStore.get(id)
+  if (peaks && peaks.length) return peaks
+  const cv = id && document.querySelector(`canvas[data-wave="${id}"]`)
+  try { return cv ? decodePeaks(cv.dataset.peaks) : [] } catch (_) { return [] }
+}
 
 const barCache = new WeakMap()
 function bars(peaks, n) {
@@ -62,11 +78,11 @@ export function drawAll(root = document) {
   const dpr = devicePixelRatio || 1
   root.querySelectorAll("canvas[data-wave]").forEach(cv => {
     const w = cv.clientWidth; if (!w) return
-    const p = cv.dataset.peaks || "[]", sig = `${w}|${dpr}|${cv.width}|${p}`
+    const p = cv.dataset.peaks || "", sig = `${w}|${dpr}|${cv.width}|${p}`
     if (cv._sig === sig && !peaksStore.has(cv.dataset.wave)) return
     try {
       const fresh = peaksStore.get(cv.dataset.wave)
-      const peaks = fresh || (cv._parsed && cv._parsedFrom === p ? cv._parsed : (cv._parsed = JSON.parse(p)))
+      const peaks = fresh || (cv._parsed && cv._parsedFrom === p ? cv._parsed : (cv._parsed = decodePeaks(p)))
       cv._parsedFrom = p
       drawWave(cv, peaks, cv._prog || 0); cv._sig = `${w}|${dpr}|${cv.width}|${p}`
     } catch (_) {}

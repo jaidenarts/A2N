@@ -119,7 +119,7 @@ defmodule A2NWeb.ProposalsLive do
     <div
       class={["dcard", @depth == 0 && "top"]}
       data-card={@track.id}
-      data-track={Present.track_json(@track, @ctx)}
+      data-track={Present.track_json_light(@track, @ctx)}
       style={"transform:translateY(#{@depth * 10}px) scale(#{1 - @depth * 0.045});z-index:#{10 - @depth}"}
       aria-hidden={@depth > 0 && "true"}
     >
@@ -138,7 +138,7 @@ defmodule A2NWeb.ProposalsLive do
       <div class="meta">
         <div class="t">{@track.title}</div>
         <div class="a">{@track.artist}{if @track.genre, do: " · " <> @track.genre}</div>
-        <canvas data-wave={@track.id} data-seek data-peaks={Jason.encode!(Present.peaks(@track))} aria-hidden="true"></canvas>
+        <canvas data-wave={@track.id} data-seek data-peaks={Present.peaks_attr(@track)} aria-hidden="true"></canvas>
       </div>
     </div>
     """

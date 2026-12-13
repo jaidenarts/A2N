@@ -8,7 +8,8 @@ defmodule A2N.Storage do
       `A2NWeb.FileController` con un token firmato che scade.
   """
 
-  @url_ttl 10 * 60
+  # Un'ora: un brano lungo si scarica a pezzi mentre suona, il link deve reggere fino alla fine
+  @url_ttl 60 * 60
 
   def adapter, do: if(s3?(), do: :s3, else: :local)
 
@@ -132,6 +133,28 @@ defmodule A2N.Storage do
 
       :local ->
         File.stream!(local_path(key), 2 * 1024 * 1024)
+    end
+  end
+
+  @doc "File nel bucket sotto un prefisso, con dimensione e data dell'ultima modifica (in locale: nessuno)."
+  def objects(prefix) do
+    case adapter() do
+      :s3 ->
+        bucket()
+        |> ExAws.S3.list_objects_v2(prefix: prefix)
+        |> ExAws.stream!()
+        |> Enum.map(fn o ->
+          at =
+            case DateTime.from_iso8601(to_string(o.last_modified)) do
+              {:ok, dt, _} -> dt
+              _ -> nil
+            end
+
+          %{key: o.key, size: to_int(o.size), last_modified: at}
+        end)
+
+      :local ->
+        []
     end
   end
 

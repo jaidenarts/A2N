@@ -602,7 +602,7 @@ function fillUsage(el, u) {
   }
   if (u.other > 0) { const i = document.createElement("i"); i.className = "o"; i.style.width = `${Math.min(100, u.other / u.free * 100)}%`; bar.append(i) }
   const rows = (u.people || []).map(p => `<span><i style="background:${esc(p.color)}"></i>${esc(p.me ? "Tu" : p.name)} <b class="num">${gb(p.bytes)}</b> <small class="num">${p.count} ${p.count === 1 ? "brano" : "brani"}</small></span>`)
-  if (u.other > 0) rows.push(`<span><i class="o"></i>Altri file (copertine, backup) <b class="num">${gb(u.other)}</b></span>`)
+  if (u.other > 0) rows.push(`<span><i class="o"></i>Copertine e backup <b class="num">${gb(u.other)}</b></span>`)
   const left = u.free - u.total
   const note = over ? `Oltre i 5 GB gratuiti: circa ${String(u.cost.toFixed(2)).replace(".", ",")} $ al mese. Svuota il cestino o scarica e togli i brani che non usate.`
     : pct >= 80 ? `Restano ${gb(left)} gratis. Il cestino si svuota da solo dopo 7 giorni.`

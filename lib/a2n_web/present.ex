@@ -76,6 +76,17 @@ defmodule A2NWeb.Present do
   @doc "I dati del brano per il lettore e i menu (data-track)."
   def track_json(track, ctx), do: track |> track_map(ctx) |> Jason.encode!()
 
+  @doc """
+  Per le righe che hanno già l'onda nella loro tela (`data-peaks`): stessi dati senza l'onda,
+  così ogni brano la porta una volta sola. Il browser la prende dalla tela quando serve.
+  """
+  def track_json_light(track, ctx), do: track |> track_map(ctx) |> Map.delete(:peaks) |> Jason.encode!()
+
+  @doc "L'onda compatta per l'attributo data-peaks: un byte per punto (0–100) in base64, un terzo del JSON."
+  def peaks_attr(track) do
+    track |> peaks() |> Enum.map(fn v -> v |> round() |> max(0) |> min(100) end) |> :erlang.list_to_binary() |> Base.encode64()
+  end
+
   @doc "Gli stessi dati come mappa: servono anche alle risposte del server (es. i mixabili)."
   def track_map(track, ctx) do
     owner = owner(track, ctx)
