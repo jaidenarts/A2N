@@ -807,11 +807,6 @@ body.np-open #app{transform:translateY(calc(var(--st) + 2px)) scale(.94);border-
 .np:not(.risen) .hero>.ctl{animation-delay:.19s}
 .np:not(.risen) .hero>.chips2,.np:not(.risen) .hero>.npacts{animation-delay:.22s}
 .np:not(.risen) .hero>.more-hint{animation:np-item .5s var(--np-ease) .25s both,hint 2.2s var(--ease-out) 1s infinite}
-.np:not(.risen) .bento>.bc{animation:np-item .5s var(--np-ease) both}
-.np:not(.risen) .bento>.bc:nth-child(2){animation-delay:.04s}
-.np:not(.risen) .bento>.bc:nth-child(3){animation-delay:.08s}
-.np:not(.risen) .bento>.bc:nth-child(4){animation-delay:.1s}
-.np:not(.risen) .bento>.bc:nth-child(n+5){animation-delay:.12s}
 
 /* Telefono: la card si scorre dentro, lo sfondo colorato resta fermo */
 .np:not(.bento-on){display:block;padding:0;overflow:hidden;touch-action:auto}
@@ -829,7 +824,7 @@ body.np-open #app{transform:translateY(calc(var(--st) + 2px)) scale(.94);border-
   .np,.np-scrim{animation:fade .2s ease both}
   #app{transition:none}
   body.np-open #app{transform:none;border-radius:0}
-  .np:not(.risen) .hero>*,.np:not(.risen) .bento>.bc{animation:none}
+  .np:not(.risen) .hero>*,.np:not(.risen) .bento .bc{animation:none}
 }
 
 /* Cambiando sezione: la pagina nuova compare subito (la cascata lunga solo al primo avvio) */
@@ -957,3 +952,26 @@ body.scrubbing{user-select:none;-webkit-user-select:none}
 .usage.warn .u-head span{color:#ffc53d}
 .usage.over{border-color:rgba(255,138,76,.5)}
 .usage.over .u-head span{color:#ff8a4c}
+
+/* ---- Lettore grande su desktop: tre colonne che non si allungano a vicenda ----
+   Ogni card è alta quanto il suo contenuto (niente vuoti sotto la copertina): a sinistra copertina,
+   numeri e stato; al centro il brano coi comandi centrati e la ruota; a destra cosa si mixa e la coda. */
+.bento{grid-template-areas:none;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr) minmax(300px,.9fr);align-items:start}
+.bcol{display:flex;flex-direction:column;gap:16px;min-width:0}
+.bento .bc{grid-area:auto}
+.b-cover{aspect-ratio:1}
+.b-main .wv{margin-top:0;padding-top:26px}
+.b-main .row2{flex-direction:column;align-items:center;justify-content:center;gap:16px;margin-top:18px}
+.b-main .ctl{justify-content:center;gap:22px}
+.b-main .npacts{justify-content:center;gap:6px}
+.np:not(.risen) .bento .bc{animation:np-item .5s var(--np-ease) both}
+.np:not(.risen) .bento .b-main{animation-delay:.04s}
+.np:not(.risen) .bento .b-mix{animation-delay:.07s}
+.np:not(.risen) .bento .b-stats{animation-delay:.09s}
+.np:not(.risen) .bento .b-wheel{animation-delay:.11s}
+.np:not(.risen) .bento .b-life{animation-delay:.13s}
+@media (max-width:1199px) and (min-width:861px){
+  .bento{grid-template-areas:none;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr)}
+  .bcol.c3{grid-column:1/-1}
+}
+@media (prefers-reduced-motion:reduce){.np:not(.risen) .bento .bc{animation:none}}

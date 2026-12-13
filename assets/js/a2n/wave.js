@@ -1,27 +1,47 @@
 // Forma d'onda a barre sottili, come SoundCloud: sopra la linea l'onda, sotto il riflesso più basso.
-// Ogni barra prende il massimo dei valori che copre (con pochi valori si interpola): nessun dettaglio perso.
 // La parte già ascoltata è piena; mentre scorri col dito c'è una linea sottile sul punto preciso.
+//
+// Ferma come una foto: le altezze delle barre si calcolano una volta sola per brano e larghezza,
+// arrotondate al pixel, e ogni tela usa sempre gli stessi dati del brano (anche dopo che l'onda
+// è stata ricalcolata più precisa). Si ridisegna solo quando la parte ascoltata avanza di una barra.
+export const peaksStore = new Map()   // id brano → onda più recente (dopo il ricalcolo)
+export const latestPeaks = (id, peaks) => (id && peaksStore.get(id)) || peaks
+
+const barCache = new WeakMap()
+function bars(peaks, n) {
+  let byN = barCache.get(peaks); if (!byN) { byN = new Map(); barCache.set(peaks, byN) }
+  let hs = byN.get(n); if (hs) return hs
+  const L = peaks.length, scale = stretch(peaks)
+  hs = new Float32Array(n)
+  for (let i = 0; i < n; i++) {
+    const a = i / n * L, b = (i + 1) / n * L
+    let v
+    if (b - a >= 1) { let s = 0, c = 0; for (let k = Math.floor(a); k < Math.min(L, Math.ceil(b)); k++) { s += peaks[k] || 0; c++ } v = s / (c || 1) }
+    else { const j = Math.min(L - 1, Math.floor(a)), t = a - j; v = (peaks[j] || 0) * (1 - t) + (peaks[Math.min(L - 1, j + 1)] || 0) * t }
+    hs[i] = scale(v)
+  }
+  byN.set(n, hs); return hs
+}
+
 export function drawWave(cv, peaks, prog, scrub) {
   if (!cv || !peaks || !peaks.length) return
-  const dpr = devicePixelRatio || 1, w = cv.clientWidth, h = cv.clientHeight; if (!w) return
+  const dpr = devicePixelRatio || 1, w = cv.clientWidth, h = cv.clientHeight; if (!w || !h) return
+  const bw = w > 520 ? 2.5 : 2, gap = 1, n = Math.max(1, Math.floor((w + gap) / (bw + gap))), mid = Math.round(h * 0.7)
+  const p = Math.max(0, Math.min(1, scrub != null ? scrub : prog || 0)), played = Math.floor(p * n)
+  // niente da cambiare? (stessa onda, stessa misura, stessa barra raggiunta)
+  const sig = `${w}x${h}@${dpr}|${n}|${played}|${scrub != null ? Math.round(p * w) : "-"}`
+  if (cv._wave === peaks && cv._drawn === sig && cv.width === Math.round(w * dpr)) return
   if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr) }
   const x = cv.getContext("2d"); x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, w, h)
-  const bw = w > 520 ? 2.5 : 2, gap = 1, n = Math.max(1, Math.floor((w + gap) / (bw + gap))), mid = Math.round(h * 0.7)
-  const L = peaks.length, scale = stretch(peaks), at = f => {
-    // media sul tratto coperto dalla barra (il massimo appiattiva tutto), interpolata se i dati sono meno delle barre
-    const a = f * L, b = (f + 1 / n) * L
-    if (b - a >= 1) { let s = 0, c = 0; for (let k = Math.floor(a); k < Math.min(L, Math.ceil(b)); k++) { s += peaks[k] || 0; c++ } return scale(s / (c || 1)) }
-    const i = Math.min(L - 1, Math.floor(a)), t = a - i
-    return scale((peaks[i] || 0) * (1 - t) + (peaks[Math.min(L - 1, i + 1)] || 0) * t)
-  }
-  const p = Math.max(0, Math.min(1, scrub != null ? scrub : prog || 0))
+  const hs = bars(peaks, n), px = v => Math.round(v * dpr) / dpr
   for (let i = 0; i < n; i++) {
-    const f = i / n, v = at(f), X = i * (bw + gap), done = f < p
-    const up = Math.max(1, v * (mid - 1)), dn = Math.max(1, v * (h - mid - 2))
+    const X = px(i * (bw + gap)), done = i < played
+    const up = Math.max(1, px(hs[i] * (mid - 1))), dn = Math.max(1, px(hs[i] * (h - mid - 2)))
     x.fillStyle = done ? "#f7f4ef" : "rgba(247,244,239,.32)"; x.fillRect(X, mid - up, bw, up)
     x.fillStyle = done ? "rgba(247,244,239,.38)" : "rgba(247,244,239,.12)"; x.fillRect(X, mid + 1, bw, dn)
   }
   if (scrub != null) { x.fillStyle = "#fff"; x.fillRect(Math.round(p * w) - 1, 0, 2, h) }
+  cv._wave = peaks; cv._drawn = sig
 }
 
 // Contrasto come SoundCloud: la musica masterizzata sta quasi sempre al massimo, e disegnata così
@@ -43,7 +63,12 @@ export function drawAll(root = document) {
   root.querySelectorAll("canvas[data-wave]").forEach(cv => {
     const w = cv.clientWidth; if (!w) return
     const p = cv.dataset.peaks || "[]", sig = `${w}|${dpr}|${cv.width}|${p}`
-    if (cv._sig === sig) return
-    try { drawWave(cv, JSON.parse(p), cv._prog || 0); cv._sig = `${w}|${dpr}|${cv.width}|${p}` } catch (_) {}
+    if (cv._sig === sig && !peaksStore.has(cv.dataset.wave)) return
+    try {
+      const fresh = peaksStore.get(cv.dataset.wave)
+      const peaks = fresh || (cv._parsed && cv._parsedFrom === p ? cv._parsed : (cv._parsed = JSON.parse(p)))
+      cv._parsedFrom = p
+      drawWave(cv, peaks, cv._prog || 0); cv._sig = `${w}|${dpr}|${cv.width}|${p}`
+    } catch (_) {}
   })
 }

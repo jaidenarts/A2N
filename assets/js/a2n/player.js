@@ -2,7 +2,7 @@
 // Disco che gira (fisica dal Music Player Widget di 21st.dev), aura dai colori del brano,
 // lettore grande su telefono e desktop con trascinamento verso il basso per chiudere.
 import {$, $$, esc, use, fmt, isPhone, RM, T, coverHtml, toast, parseKey, keyScore, keyColor, bpmDelta, mixes} from "./ui"
-import {drawWave} from "./wave"
+import {drawWave, peaksStore, latestPeaks} from "./wave"
 import {decodeAudio, peaksOf} from "./tags"
 
 const audio = new Audio()
@@ -45,10 +45,21 @@ export function playDrop(track, list) {
   toast(`Dal drop · ${fmt(at * (track.dur || 0))}`)
 }
 
+let shownRow = null
+function clearRow(id) {
+  const cv = document.querySelector(`canvas[data-wave="${id}"]`); if (!cv) return
+  cv._prog = 0
+  try { drawWave(cv, latestPeaks(id, JSON.parse(cv.dataset.peaks || "[]")), 0) } catch (_) {}
+}
+
 export async function play(track, list, opts = {}) {
   if (!track) return
   if (cur && cur.id === track.id) { audio.paused ? audio.play() : audio.pause(); return }
   if (list && list.length) queue = list
+  track.peaks = latestPeaks(track.id, track.peaks)
+  // Il brano di prima riparte comunque dall'inizio: la sua riga torna senza la parte ascoltata
+  if (shownRow && shownRow !== track.id) clearRow(shownRow)
+  shownRow = track.id
   cur = track
   burst = 1
   setAura(track.pal)
@@ -127,6 +138,7 @@ function upgradeWave(track, url) {
       const peaks = peaksOf(await decodeAudio(await res.arrayBuffer()))
       const page = window.A2N_PAGE; if (!page) return
       page.pushEvent("reshape", {id: track.id, peaks})
+      peaksStore.set(track.id, peaks)
       track.peaks = peaks
       const row = document.querySelector(`canvas[data-wave="${track.id}"]`); if (row) { row.dataset.peaks = JSON.stringify(peaks); row._sig = null }
       if (cur && cur.id === track.id) { cur.peaks = peaks; for (const cv of waveCanvases()) drawWave(cv, peaks, audio.duration ? audio.currentTime / audio.duration : 0) }
@@ -282,12 +294,13 @@ function fillDesk(el, t) {
     <div class="bar1"><button class="ib" data-closenp aria-label="Chiudi (Esc)">${use("down")}</button>
       <span>In riproduzione${queue.length > 1 && pos >= 0 ? ` · <span class="num">${pos + 1} di ${queue.length}</span>` : ""}</span>
       <button class="ib" data-menu-track aria-label="Altre azioni">${use("more")}</button></div>
-    <div class="bento">
+    <div class="bento"><div class="bcol c1">
       <section class="bc b-cover" aria-hidden="true">
         <div class="vinyl">${discEl(t)}</div>
         <div class="sleeve">${coverHtml(t)}</div>
       </section>
-      <section class="bc b-main">
+      ${statsCard(t)}${lifeCard(t)}</div>
+      <div class="bcol c2"><section class="bc b-main">
         <div class="who"><span class="tp" style="--tc:${ty.c}">${ty.label}</span>
           <span class="by"><span class="av sm" style="--pc:${t.byColor || "var(--ink-3)"}">${esc((t.by || "?").charAt(0))}</span>${esc(t.by || "")}${t.added ? ` · ${esc(t.added)}` : ""}</span></div>
         <h2>${esc(t.title)}</h2>
@@ -297,7 +310,8 @@ function fillDesk(el, t) {
         <div class="row2">${ctlHtml()}
           ${npActs(t)}</div>
       </section>
-      ${statsCard(t)}${wheelCard(t)}${lifeCard(t)}${mixCard(t)}
+      ${wheelCard(t)}</div>
+      <div class="bcol c3">${mixCard(t)}</div>
     </div>`
   if (!mixCache.has(t.id)) loadMix(t)
 }
@@ -490,7 +504,7 @@ function loop(n) {
     lastWave = n
     const pr = audio.duration ? audio.currentTime / audio.duration : 0
     drawWave($("#pwave"), cur.peaks, pr); drawWave($("#npwave"), cur.peaks, pr)
-    const rc = document.querySelector(`canvas[data-wave="${cur.id}"]`); if (rc && rc.clientWidth) drawWave(rc, cur.peaks, pr)
+    const rc = document.querySelector(`canvas[data-wave="${cur.id}"]`); if (rc && rc.clientWidth) { rc._prog = pr; drawWave(rc, cur.peaks, pr) }
     for (const el of document.querySelectorAll(".mprog i")) el.style.width = pr * 100 + "%"
   }
   if (n - lastText > 250 && !scrub) {
