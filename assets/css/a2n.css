@@ -906,3 +906,8 @@ body.np-open #app{transform:translateY(calc(var(--st) + 2px)) scale(.94);border-
 .np .tm span[data-cur]{transition:transform .18s var(--ease-out),color .18s ease;transform-origin:left bottom;display:inline-block}
 body.scrubbing .np .tm span[data-cur]{transform:scale(1.6);color:#fff}
 body.scrubbing{user-select:none;-webkit-user-select:none}
+/* Telefono: con la ricerca aperta il campo prende tutta la barra; logo, lente e avatar spariscono sotto */
+@media (max-width:860px){
+  .top>:not(.search){transition:opacity .16s ease}
+  .top:has(.search.open)>:not(.search){opacity:0;pointer-events:none}
+}
