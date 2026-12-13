@@ -40,14 +40,20 @@ defmodule A2NWeb.FileController do
   """
   use A2NWeb, :controller
 
+  # Il percorso viene da un token firmato dal server (non dall'utente) e resta dentro la cartella dei
+  # file (Storage.local_path); il tipo è quello dell'estensione, con nosniff. In produzione, col bucket,
+  # questa rotta non serve nessun file.
+  # sobelow_skip ["XSS.ContentType", "Traversal.SendFile"]
   def show(conn, %{"token" => token}) do
-    with {:ok, %{k: key, d: disposition, f: filename}} <- A2N.Storage.verify_local_token(token),
+    with :local <- A2N.Storage.adapter(),
+         {:ok, %{k: key, d: disposition, f: filename}} <- A2N.Storage.verify_local_token(token),
          path = A2N.Storage.local_path(key),
          {:ok, %{size: size}} <- File.stat(path) do
       conn =
         conn
         |> put_resp_content_type(MIME.from_path(path), nil)
         |> put_resp_header("accept-ranges", "bytes")
+        |> put_resp_header("x-content-type-options", "nosniff")
         |> put_resp_header("cache-control", "private, max-age=600")
 
       conn =

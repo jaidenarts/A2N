@@ -32,6 +32,8 @@ defmodule A2N.Backup do
   def list, do: Storage.list(@prefix)
 
   @doc "Tutte le tabelle in un unico file JSON compresso."
+  # I nomi di tabella vengono dalla lista fissa @tables, non dall'esterno.
+  # sobelow_skip ["SQL.Query"]
   def export do
     tables =
       Map.new(@tables, fn table ->
@@ -53,6 +55,9 @@ defmodule A2N.Backup do
     with {:ok, bin} <- Storage.get_binary(key), do: restore_binary(bin, opts)
   end
 
+  # Tabelle dalla lista fissa @tables; il file viene dal nostro bucket e lo lancia solo chi ha
+  # accesso al server, non arriva mai da una richiesta web.
+  # sobelow_skip ["SQL.Query", "DOS.Decompression"]
   def restore_binary(bin, opts \\ []) do
     %{"tables" => tables} = bin |> :zlib.gunzip() |> Jason.decode!()
 

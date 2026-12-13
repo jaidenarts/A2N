@@ -68,6 +68,7 @@ defmodule A2N.Storage do
   end
 
   @doc "Salva un file locale (solo adattatore locale)."
+  # sobelow_skip ["Traversal.FileModule"]
   def put_local(key, source_path) do
     dest = local_path(key)
     File.mkdir_p!(Path.dirname(dest))
@@ -76,6 +77,7 @@ defmodule A2N.Storage do
   end
 
   @doc "Salva un file piccolo generato dal server (le copertine)."
+  # sobelow_skip ["Traversal.FileModule"]
   def put_binary(key, bin, content_type) do
     case adapter() do
       :s3 ->
@@ -92,12 +94,17 @@ defmodule A2N.Storage do
   end
 
   def local_path(key) do
-    root = Application.get_env(:a2n, __MODULE__, [])[:local_root] || Path.join(:code.priv_dir(:a2n), "storage")
-    # niente "..": la chiave la crea sempre il server
-    Path.join(root, String.replace(key, "..", ""))
+    root = Path.expand(Application.get_env(:a2n, __MODULE__, [])[:local_root] || Path.join(:code.priv_dir(:a2n), "storage"))
+    # La chiave la crea sempre il server; in più il percorso finale deve restare dentro la cartella
+    path = Path.expand(Path.join(root, String.replace(key, "..", "")))
+
+    if path == root or String.starts_with?(path, root <> "/"),
+      do: path,
+      else: raise(ArgumentError, "percorso fuori dalla cartella dei file")
   end
 
   @doc "Legge un file piccolo (i backup)."
+  # sobelow_skip ["Traversal.FileModule"]
   def get_binary(key) do
     case adapter() do
       :s3 ->
@@ -134,6 +141,7 @@ defmodule A2N.Storage do
   @doc "Cancella un file (al termine dei 7 giorni di cestino)."
   def delete(nil), do: :ok
 
+  # sobelow_skip ["Traversal.FileModule"]
   def delete(key) do
     case adapter() do
       :s3 ->
