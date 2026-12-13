@@ -25,6 +25,8 @@ defmodule A2NWeb.ProposalsLive do
       assigns
       |> assign(:me, Present.owner(%{owner_id: assigns.current_user.id}, assigns.ctx))
       |> assign(:top, Enum.take(assigns.inbox, 3))
+      |> assign(:pending, Enum.filter(assigns.sent, &(&1.proposal_state == :pending)))
+      |> assign(:decided, Enum.reject(assigns.sent, &(&1.proposal_state == :pending)))
       |> assign(:other, A2NWeb.LibraryLive.other_name(assigns.ctx, assigns.current_user))
 
     ~H"""
@@ -35,8 +37,8 @@ defmodule A2NWeb.ProposalsLive do
         <p class="lede short-m">
           Ascolta cosa ti propone {@other}. Con “Accetta” il brano entra in libreria, nella sezione scelta. Con “Passa” resta nella sua lista.
         </p>
-        <div class="prop">
-          <div id="deckWrap">
+        <div class={["prop", @top == [] && "calm"]}>
+          <div :if={@top != []} id="deckWrap">
             <div
               class="deck"
               id="deck"
@@ -46,46 +48,65 @@ defmodule A2NWeb.ProposalsLive do
               aria-label="Proposte da decidere. Frecce sinistra e destra per decidere, Backspace per annullare."
             >
               <.dcard :for={{t, i} <- @top |> Enum.with_index() |> Enum.reverse()} track={t} depth={i} ctx={@ctx} />
-              <div :if={@top == []} class="deck-done">
-                <div>
-                  <h3>Tutto deciso</h3>
-                  <p>Quando {@other} ti propone un brano ti arriva una notifica.</p>
-                </div>
-              </div>
             </div>
             <div class="decide">
-              <button :if={@top != []} class="ghost left" data-decide="left"><.ic name="x" />Passa</button>
-              <button :if={@top != []} class="cta right" data-decide="right">Accetta<.ic name="check" /></button>
+              <button class="ghost left" data-decide="left"><.ic name="x" />Passa</button>
+              <button class="cta right" data-decide="right">Accetta<.ic name="check" /></button>
               <span class="mid num">
-                {if @inbox != [], do: "#{length(@inbox)} da decidere", else: ""}
-                <button :if={@inbox != [] or @history != []} phx-click="undo" disabled={@history == []}><.ic name="undo" />Annulla</button>
+                {length(@inbox)} da decidere
+                <button phx-click="undo" disabled={@history == []}><.ic name="undo" />Annulla</button>
               </span>
             </div>
           </div>
-          <div>
-            <h2 class="h-sec" style="margin-bottom:6px">Le tue proposte</h2>
-            <p style="color:var(--ink-3);margin:0 0 16px">Cosa ha deciso {@other}.</p>
-            <div class="plist">
-              <div :for={t <- @sent} class="pitem">
-                <div class="art"><.cover track={t} /></div>
-                <div>
-                  <div class="tt">{t.title}</div>
-                  <div class="ar">{t.artist} · {type_label(t.type)} · {Present.ago(t.inserted_at)}</div>
-                </div>
-                <span class={["state", t.proposal_state == :accepted && "ok", t.proposal_state == :passed && "no"]}>
-                  {case t.proposal_state do
-                    :accepted -> "In " <> type_plural(t.type)
-                    :passed -> "Nella tua lista"
-                    _ -> "In attesa"
-                  end}
-                </span>
-              </div>
-              <p :if={@sent == []} style="color:var(--ink-3)">Da Carica scegli “Proponi” per mandargli un brano.</p>
+          <div :if={@top == []} class="pempty" id="pempty">
+            <span class="ok"><.ic name="check" /></span>
+            <div>
+              <b>Niente da decidere</b>
+              <span>Quando {@other} ti propone un brano ti arriva una notifica.</span>
             </div>
+            <button :if={@history != []} class="ghost" phx-click="undo"><.ic name="undo" />Annulla</button>
+          </div>
+          <div class="psent">
+            <div :if={@pending != []}>
+              <h2 class="h-sec">In attesa</h2>
+              <p class="psub">Le hai proposte a {@other}: deve ancora decidere.</p>
+              <div class="plist">
+                <.pitem :for={t <- @pending} track={t} />
+              </div>
+            </div>
+            <div :if={@decided != []}>
+              <h2 class="h-sec">Decise da {@other}</h2>
+              <div class="plist">
+                <.pitem :for={t <- @decided} track={t} />
+              </div>
+            </div>
+            <p :if={@sent == []} class="psub">Le tue proposte compaiono qui. Da Carica scegli “Proponi” per mandargli un brano.</p>
           </div>
         </div>
       </div>
     </Layouts.app>
+    """
+  end
+
+  attr :track, :map, required: true
+
+  # Una tua proposta: copertina, titolo, e lo stato come testo colorato (niente etichetta a capsula)
+  defp pitem(assigns) do
+    ~H"""
+    <div class="pitem">
+      <div class="art"><.cover track={@track} /></div>
+      <div>
+        <div class="tt">{@track.title}</div>
+        <div class="ar">{@track.artist}{if @track.artist, do: " · "}{Present.ago(@track.inserted_at)}</div>
+      </div>
+      <span class={["pstate", @track.proposal_state == :accepted && "ok", @track.proposal_state == :passed && "no"]}>
+        {case @track.proposal_state do
+          :accepted -> "In " <> type_plural(@track.type)
+          :passed -> "Nella tua lista"
+          _ -> type_label(@track.type)
+        end}
+      </span>
+    </div>
     """
   end
 
@@ -134,6 +155,8 @@ defmodule A2NWeb.ProposalsLive do
 
     case result do
       {:ok, t} ->
+        A2N.Notify.decision(t, user)
+
         msg =
           if dir == "right",
             do: "Accettato: va in " <> type_plural(t.type),
