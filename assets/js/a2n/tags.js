@@ -113,26 +113,42 @@ export async function readTags(file) {
   return out
 }
 
-// Forma d'onda (180 valori 0–100) e durata. Per file molto grandi si salta: la crea il server.
+// Forma d'onda (400 valori 0–100) e durata. Per file molto grandi si salta: la crea il server.
 export async function audioShape(file) {
   if (file.size > 60 * 1024 * 1024) return {}
   try {
-    const C = window.AudioContext || window.webkitAudioContext
-    const ctx = new C()
-    const buf = await ctx.decodeAudioData(await file.arrayBuffer())
-    const ch = buf.getChannelData(0), n = 180, step = Math.floor(ch.length / n) || 1, peaks = []
-    let max = 0
-    for (let i = 0; i < n; i++) {
-      let s = 0
-      for (let j = i * step; j < Math.min(ch.length, (i + 1) * step); j += 32) s = Math.max(s, Math.abs(ch[j]))
-      peaks.push(s); max = Math.max(max, s)
-    }
-    ctx.close && ctx.close()
+    const buf = await decodeAudio(await file.arrayBuffer())
+    const ch = buf.getChannelData(0)
     let bpm = null, key = null
     try { bpm = estimateBpm(ch, buf.sampleRate) } catch (_) {}
     try { key = estimateKey(ch, buf.sampleRate) } catch (_) {}
-    return {duration: Math.round(buf.duration), peaks: peaks.map(v => Math.round(v / (max || 1) * 100)), bpm, key}
+    return {duration: Math.round(buf.duration), peaks: peaksOf(buf), bpm, key}
   } catch (_) { return {} }
+}
+
+export async function decodeAudio(bytes) {
+  const C = window.AudioContext || window.webkitAudioContext
+  const ctx = new C()
+  try { return await ctx.decodeAudioData(bytes) } finally { ctx.close && ctx.close() }
+}
+
+// Onda precisa: per ogni pezzo l'energia media (si vedono break, drop e riprese) mescolata al picco
+// (si vedono i colpi), su entrambi i canali. Si normalizza sul 98° percentile, non sul massimo:
+// un solo picco non schiaccia tutto il resto.
+export function peaksOf(buf, n = 400) {
+  const chans = Array.from({length: Math.min(2, buf.numberOfChannels)}, (_, i) => buf.getChannelData(i))
+  const len = chans[0].length, step = Math.max(1, Math.floor(len / n)), rms = [], pk = []
+  for (let i = 0; i < n; i++) {
+    let sum = 0, cnt = 0, m = 0
+    for (let j = i * step, e = Math.min(len, (i + 1) * step); j < e; j += 4) {
+      let v = 0; for (const c of chans) v += Math.abs(c[j]); v /= chans.length
+      sum += v * v; cnt++; if (v > m) m = v
+    }
+    rms.push(Math.sqrt(sum / (cnt || 1))); pk.push(m)
+  }
+  const top = arr => { const s = [...arr].sort((a, b) => a - b); return s[Math.floor(s.length * 0.98)] || 1 }
+  const tr = top(rms), tp = top(pk)
+  return rms.map((r, i) => Math.round(Math.min(1, 0.7 * r / tr + 0.3 * pk[i] / tp) * 100))
 }
 
 // BPM stimati dal file quando il tag manca. Pensato per musica da club (cassa regolare):

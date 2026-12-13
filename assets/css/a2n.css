@@ -805,7 +805,7 @@ body.np-open #app{transform:translateY(calc(var(--st) + 2px)) scale(.94);border-
 .np:not(.risen) .hero>.a{animation-delay:.13s}
 .np:not(.risen) .hero>canvas,.np:not(.risen) .hero>.tm{animation-delay:.16s}
 .np:not(.risen) .hero>.ctl{animation-delay:.19s}
-.np:not(.risen) .hero>.chips2{animation-delay:.22s}
+.np:not(.risen) .hero>.chips2,.np:not(.risen) .hero>.npacts{animation-delay:.22s}
 .np:not(.risen) .hero>.more-hint{animation:np-item .5s var(--np-ease) .25s both,hint 2.2s var(--ease-out) 1s infinite}
 .np:not(.risen) .bento>.bc{animation:np-item .5s var(--np-ease) both}
 .np:not(.risen) .bento>.bc:nth-child(2){animation-delay:.04s}
@@ -853,3 +853,56 @@ body.np-open #app{transform:translateY(calc(var(--st) + 2px)) scale(.94);border-
   body.cards .row .art .pp span{width:44px;height:44px}
   .cempty{padding:40px 20px}
 }
+
+/* ---- Direzione grafica: meno capsule, più tipografia; icone Phosphor ---- */
+/* Sezione attiva: l'icona diventa piena (niente pillola dietro) */
+.nav a .f,.tabs a .f,.na .f{display:none}
+.nav a.on .f,.tabs a.on .f,.na.on .f{display:block}
+.nav a.on .o,.tabs a.on .o,.na.on .o{display:none}
+.tabs a .ic::before{display:none}
+.tabs a .ic svg{width:25px;height:25px}
+.tabs a.on{color:var(--ink)}
+/* Tipo del brano: parola colorata, non più un'etichetta a capsula */
+.tp{height:auto;padding:0;border-radius:0;background:none!important;gap:3px;color:color-mix(in srgb,var(--tc) 78%,#fff);font:600 13px/1.25 var(--font);letter-spacing:-.005em}
+.tp i{display:none}
+.c-type .tp svg{width:11px;height:11px;opacity:0;transition:opacity .15s ease}
+.c-type .tp[aria-expanded=true] svg{opacity:.8}
+@media (hover:hover){.c-type .tp:hover svg{opacity:.8}}
+.mmeta .tp{font-size:12px}
+/* Filtri per tipo: schede di testo con una riga sotto quella attiva */
+.chips{gap:22px;align-items:stretch}
+.chips .chip{height:36px;padding:0;border:0;border-radius:0;background:none;color:var(--ink-3);font:600 15px/1 var(--font);gap:4px;position:relative}
+.chips .chip i{display:none}
+.chips .chip .n{font:600 11px/1 var(--font);color:var(--ink-3);opacity:.75;align-self:flex-start;margin-top:7px}
+.chips .chip.on{color:var(--ink)}
+.chips .chip.on::after{content:"";position:absolute;left:0;right:0;bottom:0;height:2px;border-radius:2px;background:var(--tc,var(--ink))}
+.chips .chip:active{transform:none;opacity:.6}
+@media (hover:hover){.chips .chip:hover{color:var(--ink);background:none}}
+@media (max-width:860px){.chips{gap:20px}.chips .chip{font-size:14.5px}}
+/* Ordina e vista: testo e icone, senza contenitori */
+.sortbtn{display:inline-flex;align-items:center;gap:7px;height:36px;padding:0 6px;border-radius:10px;color:var(--ink-2);font:600 14px/1 var(--font)}
+.sortbtn svg{width:17px;height:17px;color:var(--ink-3)}
+.sortbtn:active{opacity:.6}
+.vw{display:inline-flex;gap:2px}
+.vw button{width:36px;height:36px;display:grid;place-items:center;color:var(--ink-3);border-radius:10px;transition:color .15s ease}
+.vw button.on{color:var(--ink)}
+.vw svg{width:21px;height:21px}
+@media (hover:hover){.sortbtn:hover,.vw button:hover{color:var(--ink)}}
+.sheet .sh-h{padding:4px 14px 10px;font-weight:600;color:var(--ink-2)}
+/* Azioni del lettore: icone con la parola sotto */
+.npacts{display:flex;justify-content:center;gap:4px}
+.na{display:flex;flex-direction:column;align-items:center;gap:7px;min-width:70px;padding:8px 4px;border-radius:14px;color:var(--ink-2);font:500 11.5px/1 var(--font);text-decoration:none;transition:color .15s ease,transform 120ms var(--ease-out)}
+.na svg{width:24px;height:24px}
+.na.on{color:var(--ink)}
+.na:active{transform:scale(.92);opacity:.7}
+@media (hover:hover){.na:hover{color:var(--ink)}}
+.np .hero .npacts{margin:20px 0 0}
+.b-main .npacts{gap:0}
+.b-main .na{min-width:62px}
+/* Onda più grande e precisa; mentre scorri col dito il tempo si ingrandisce */
+#npwave,#pwave{touch-action:none}
+.np .hero canvas#npwave{height:76px;margin-top:20px}
+.b-main .wv canvas{height:84px}
+.np .tm span[data-cur]{transition:transform .18s var(--ease-out),color .18s ease;transform-origin:left bottom;display:inline-block}
+body.scrubbing .np .tm span[data-cur]{transform:scale(1.6);color:#fff}
+body.scrubbing{user-select:none;-webkit-user-select:none}

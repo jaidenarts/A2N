@@ -17,6 +17,11 @@ defmodule A2NWeb.TrackActions do
     end
   end
 
+  # Onda precisa ricavata dal browser per un brano caricato prima (solo i tuoi: lo controlla la policy)
+  def handle("reshape", %{"id" => id, "peaks" => [_ | _] = peaks}, socket) when length(peaks) >= 300 do
+    {:noreply, A2NWeb.Uploads.apply_shape(socket, id, %{"peaks" => peaks})}
+  end
+
   # Brani che si mixano con quello in ascolto (lettore grande): libreria e lista personale
   def handle("mixable", %{"id" => id}, socket) do
     user = me(socket)

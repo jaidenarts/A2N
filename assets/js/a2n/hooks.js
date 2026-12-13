@@ -80,6 +80,7 @@ export const Page = {
     const d = b.dataset
     if ("ftype" in d) return setList({type: d.ftype})
     if (d.sortby) return setList({sort: d.sortby})
+    if ("sortmenu" in d) return openMenu(b, SORTS.map(([v, l]) => ({label: l, on: listState.sort === v, run: () => setList({sort: v})})), `<div class="sh-h">Ordina per</div>`)
     if (d.focus) return setList({focus: listState.focus === d.focus ? "" : d.focus})
     if ("resetfilters" in d) return setList({type: "", focus: "", q: ""})
     if ("clearq" in d) { const q = $("#q"); if (q) q.value = ""; return setList({q: ""}) }
@@ -538,6 +539,7 @@ document.addEventListener("click", e => {
 // Il server manda tutti i brani una volta; qui un foglio di stile li nasconde e li riordina.
 // Niente viaggio al server a ogni tocco, e sopravvive agli aggiornamenti di LiveView.
 const LIST_DEF = {type: "", sort: "recent", focus: "", q: ""}
+const SORTS = [["recent", "Recenti"], ["bpm", "BPM"], ["key", "Tonalità"], ["title", "A–Z"]]
 let listState = {...LIST_DEF}, listView = null, pendingQ = "", pageEntered = false
 
 // Tocco su una sezione (barra in basso o laterale): si accende subito, prima che il server risponda
@@ -570,6 +572,8 @@ function applyListState() {
   if (el.textContent !== css) el.textContent = css
 
   $$("[data-ftype]").forEach(b => { const on = b.dataset.ftype === st.type; b.classList.toggle("on", on); b.setAttribute("aria-selected", String(on)) })
+  const sl = (SORTS.find(x => x[0] === st.sort) || SORTS[0])[1]
+  $$("[data-sortlabel]").forEach(el => { if (el.textContent !== sl) el.textContent = sl })
   $$("[data-sortby]").forEach(b => { const on = b.dataset.sortby === st.sort; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)) })
   $$("[data-focus]").forEach(b => {
     const on = b.dataset.focus === st.focus

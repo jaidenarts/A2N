@@ -3,6 +3,7 @@
 // lettore grande su telefono e desktop con trascinamento verso il basso per chiudere.
 import {$, $$, esc, use, fmt, isPhone, RM, T, coverHtml, toast, parseKey, keyScore, keyColor, bpmDelta, mixes} from "./ui"
 import {drawWave} from "./wave"
+import {decodeAudio, peaksOf} from "./tags"
 
 const audio = new Audio()
 audio.preload = "none"
@@ -29,6 +30,7 @@ export async function play(track, list) {
     if (!cur || cur.id !== track.id) return
     audio.src = url
     await audio.play()
+    upgradeWave(track, url)
   } catch (_) {
     toast("Non riesco a far partire il brano")
   }
@@ -39,6 +41,26 @@ export async function play(track, list) {
       navigator.mediaSession.setActionHandler("previoustrack", () => step(-1))
     } catch (_) {}
   }
+}
+
+// I brani caricati prima avevano un'onda a 180 punti: quando ne ascolti uno tuo dal computer,
+// a riposo il browser ricava quella precisa (400 punti) e la salva. Sul telefono no: costa batteria.
+const upgraded = new Set()
+function upgradeWave(track, url) {
+  if (!track.mine || isPhone() || (track.peaks || []).length >= 300 || upgraded.has(track.id)) return
+  upgraded.add(track.id)
+  const idle = window.requestIdleCallback || (f => setTimeout(f, 1))
+  setTimeout(() => idle(async () => {
+    try {
+      const res = await fetch(url); if (!res.ok) return
+      const peaks = peaksOf(await decodeAudio(await res.arrayBuffer()))
+      const page = window.A2N_PAGE; if (!page) return
+      page.pushEvent("reshape", {id: track.id, peaks})
+      track.peaks = peaks
+      const row = document.querySelector(`canvas[data-wave="${track.id}"]`); if (row) { row.dataset.peaks = JSON.stringify(peaks); row._sig = null }
+      if (cur && cur.id === track.id) { cur.peaks = peaks; for (const cv of waveCanvases()) drawWave(cv, peaks, audio.duration ? audio.currentTime / audio.duration : 0) }
+    } catch (_) {}
+  }), 5000)
 }
 
 export function toggle() { if (cur) audio.paused ? audio.play() : audio.pause() }
@@ -128,7 +150,7 @@ export function openNP() {
   // La card sale piano, la pagina dietro arretra (come un foglio di iOS)
   document.body.classList.add("np-open")
   el.addEventListener("animationend", e => { if (e.target === el && e.animationName === "np-rise") el.classList.add("risen") })
-  setTimeout(() => $("[data-closenp]", el)?.focus({preventScroll: true}), 700)
+  setTimeout(() => $("[data-closenp]", el)?.focus({preventScroll: true, focusVisible: false}), 700)
 }
 
 let npMode = null
@@ -145,7 +167,8 @@ matchMedia("(max-width:860px)").addEventListener("change", () => { if ($("#np"))
 
 const aura = `<div class="aura" aria-hidden="true"><div class="blob"></div><div class="grain"></div><div class="shade"></div></div>`
 const ctlHtml = () => `<div class="ctl"><button class="ib" data-step="-1" aria-label="Precedente">${use("prev")}</button><button class="playbtn" data-toggle aria-label="Riproduci o pausa">${use(audio.paused ? "play" : "pause")}</button><button class="ib" data-step="1" aria-label="Successivo">${use("next")}</button></div>`
-const insetChip = t => t.scope === "shared" ? `<button class="chip ${t.inSet ? "on" : ""}" data-np-inset="${t.id}" aria-pressed="${!!t.inSet}">${use("pin")}In set</button>` : ""
+// Azioni del brano: icone con la parola sotto, senza capsule (come le app di musica)
+const npActs = t => `<div class="npacts">${t.scope === "shared" ? `<button class="na ${t.inSet ? "on" : ""}" data-np-inset="${t.id}" aria-pressed="${!!t.inSet}">${use("pin", "o")}${use("pin-on", "f")}<span>In set</span></button>` : ""}<button class="na" data-np-crate>${use("crate")}<span>Crate</span></button><button class="na" data-np-edit>${use("edit")}<span>Info</span></button><a class="na" href="/download/${t.id}">${use("dl")}<span>Scarica</span></a></div>`
 
 // Le card sotto il titolo: uguali su desktop (bento) e telefono (in colonna, scorrendo)
 const statsCard = t => `<section class="bc b-stats">
@@ -174,7 +197,7 @@ function fillPhone(el, t) {
       <h2>${esc(t.title)}</h2><div class="a num">${esc(t.artist || "")}${t.bpm ? " · " + t.bpm + " BPM" : ""}${t.key ? " · " + esc(t.key) : ""}</div>
       <canvas id="npwave" data-seek aria-label="Posizione nel brano"></canvas><div class="tm num"><span data-cur>${fmt(audio.currentTime)}</span><span data-dur>${fmt(t.dur || audio.duration)}</span></div>
       ${ctlHtml()}
-      <div class="chips2">${insetChip(t)}<button class="chip" data-np-crate>${use("crate")}Crate</button><button class="chip" data-np-edit>${use("edit")}Info</button><a class="chip" href="/download/${t.id}" aria-label="Scarica">${use("dl")}</a></div>
+      ${npActs(t)}
       <div class="more-hint" aria-hidden="true">${use("down")}</div>
     </div>
     <div class="npmore">${statsCard(t)}${mixCard(t, false)}${wheelCard(t)}${lifeCard(t)}${nextCard(t)}</div></div>`
@@ -194,17 +217,14 @@ function fillDesk(el, t) {
         <div class="sleeve">${coverHtml(t)}</div>
       </section>
       <section class="bc b-main">
-        <div class="who"><span class="tp" style="--tc:${ty.c}"><i></i>${ty.label}</span>
+        <div class="who"><span class="tp" style="--tc:${ty.c}">${ty.label}</span>
           <span class="by"><span class="av sm" style="--pc:${t.byColor || "var(--ink-3)"}">${esc((t.by || "?").charAt(0))}</span>${esc(t.by || "")}${t.added ? ` · ${esc(t.added)}` : ""}</span></div>
         <h2>${esc(t.title)}</h2>
         <div class="a">${esc(t.artist || "Artista sconosciuto")}${t.genre ? ` · ${esc(t.genre)}` : ""}</div>
         <div class="wv"><canvas id="npwave" data-seek aria-label="Posizione nel brano"></canvas>
           <div class="tm num"><span data-cur>${fmt(audio.currentTime)}</span><span data-dur>${fmt(t.dur || audio.duration)}</span></div></div>
         <div class="row2">${ctlHtml()}
-          <div class="chips2">${insetChip(t)}
-            <button class="chip" data-np-crate>${use("crate")}Crate</button>
-            <button class="chip" data-np-edit>${use("edit")}Info</button>
-            <a class="chip" href="/download/${t.id}">${use("dl")}Scarica</a></div></div>
+          ${npActs(t)}</div>
       </section>
       ${statsCard(t)}${wheelCard(t)}${lifeCard(t)}${mixCard(t)}
     </div>`
@@ -282,53 +302,86 @@ export function playFromNP(kind, id) {
   else { const list = mixCache.get(cur && cur.id) || []; const m = list.find(x => x.id === id); if (m) { cur = null; play(m) } }
 }
 
-export function closeNP(instant) {
+export function closeNP(instant, speed = 0) {
   const el = $("#np"); if (!el || el.classList.contains("out")) return
-  document.body.classList.remove("np-open")
-  const scrim = $("#np-scrim")
-  if (instant || RM()) { el.remove(); scrim?.remove(); return }
-  // Scende dal punto in cui si trova (anche a metà di un trascinamento)
+  const scrim = $("#np-scrim"), app = document.getElementById("app")
+  if (instant || RM()) { document.body.classList.remove("np-open"); el.remove(); scrim?.remove(); return }
+  // Scende dal punto in cui si trova (anche a metà di un trascinamento) e, dopo un gesto veloce,
+  // continua alla stessa velocità del dito: niente scatti tra il trascinamento e la chiusura
   const cs = getComputedStyle(el).transform
   const from = el.style.transform || (cs && cs !== "none" ? cs : "translateY(0)")
+  const y = new DOMMatrixReadOnly(cs && cs !== "none" ? cs : undefined).m42 || 0
+  const left = Math.max(0, innerHeight - y)
+  const ms = Math.round(Math.min(460, Math.max(220, speed > 0.3 ? left / speed : left / innerHeight * 460)))
   el.style.animation = "none"; el.style.transform = from; el.getBoundingClientRect()
   el.classList.add("out")
-  el.style.transition = "transform .48s cubic-bezier(.4,0,.2,1), border-radius .48s ease"
+  el.style.transition = `transform ${ms}ms cubic-bezier(.2,.6,.35,1)`
   el.style.transform = "translateY(102%)"
-  scrim?.classList.add("out")
-  setTimeout(() => { el.remove(); scrim?.remove() }, 500)
+  if (app) { app.style.transition = `transform ${ms + 80}ms cubic-bezier(.2,.6,.35,1)`; app.style.transform = "" }
+  document.body.classList.remove("np-open")
+  if (scrim) { scrim.style.transition = `opacity ${ms}ms ease`; scrim.style.opacity = "0" }
+  setTimeout(() => { el.remove(); scrim?.remove(); if (app) app.style.transition = "" }, ms + 100)
 }
 
 function bindNPDrag(el) {
-  // Come i fogli di iOS: la card segue il dito, la pagina dietro torna avanti man mano,
-  // e basta un gesto deciso (anche corto) o metà strada per chiuderla
+  // Come SoundCloud e i fogli di iOS: la card segue il dito 1:1 da qualunque punto della parte alta
+  // (quando la card è in cima), la pagina dietro torna avanti man mano; si chiude con un gesto
+  // deciso anche corto, o portandola a un quarto di schermo, altrimenti torna su morbida.
   let y0 = 0, dy = 0, on = false, lastY = 0, lastT = 0, vel = 0
   const app = () => document.getElementById("app"), scrim = () => $("#np-scrim")
-  el.addEventListener("pointerdown", e => {
-    if (e.target.closest("button,canvas,a") || el.classList.contains("bento-on") || !e.target.closest(".grab-zone") || ($(".npscroll", el)?.scrollTop || 0) > 4) return
-    on = true; y0 = lastY = e.clientY; lastT = performance.now(); vel = 0
-    el.setPointerCapture(e.pointerId); el.style.transition = "none"; el.style.animation = "none"; el.classList.add("risen")
-  })
-  el.addEventListener("pointermove", e => {
-    if (!on) return
-    const now = performance.now(), raw = e.clientY - y0
-    vel = vel * 0.6 + ((e.clientY - lastY) / Math.max(1, now - lastT)) * 0.4; lastY = e.clientY; lastT = now
+  const scroller = () => $(".npscroll", el)
+  const start = y => {
+    on = true; y0 = lastY = y; lastT = performance.now(); vel = 0; dy = 0
+    el.style.transition = "none"; el.style.animation = "none"; el.classList.add("risen")
+  }
+  const move = y => {
+    const now = performance.now(), raw = y - y0
+    vel = vel * 0.5 + ((y - lastY) / Math.max(1, now - lastT)) * 0.5; lastY = y; lastT = now
     dy = raw > 0 ? raw : raw / 6
-    el.style.transform = `translateY(${dy}px)`
+    el.style.transform = `translate3d(0,${dy}px,0)`
     const p = Math.min(1, Math.max(0, dy) / innerHeight)
     const s = scrim(); if (s) { s.style.transition = "none"; s.style.opacity = 1 - p * 1.3 }
     const a = app(); if (a && !RM()) { a.style.transition = "none"; a.style.transform = `translateY(calc(var(--st) * ${1 - p})) scale(${0.94 + 0.06 * Math.min(1, p * 1.6)})` }
-  })
+  }
   const end = () => {
     if (!on) return; on = false
-    const a = app(); if (a) { a.style.transition = ""; a.style.transform = "" }
-    if (dy > innerHeight * 0.28 || (vel > 0.45 && dy > 16)) closeNP()
-    else {
-      el.style.transition = "transform .55s var(--ease-drawer)"; el.style.transform = ""
-      const s = scrim(); if (s) { s.style.transition = "opacity .4s ease"; s.style.opacity = "" }
-    }
+    if (performance.now() - lastT > 90) vel = 0 // dito fermo prima di lasciare: conta solo la distanza
+    if (dy > innerHeight * 0.25 || (vel > 0.4 && dy > 12)) return closeNP(false, vel)
+    el.style.transition = "transform .5s cubic-bezier(.32,.72,0,1)"; el.style.transform = ""
+    const a = app(); if (a) { a.style.transition = "transform .5s cubic-bezier(.32,.72,0,1)"; a.style.transform = "" }
+    const s = scrim(); if (s) { s.style.transition = "opacity .4s ease"; s.style.opacity = "" }
     dy = 0
   }
-  el.addEventListener("pointerup", end); el.addEventListener("pointercancel", end)
+
+  // Dito (telefono): si decide al primo movimento se è un trascinamento della card o uno scorrimento
+  let tY = 0, tX = 0, mode = null
+  el.addEventListener("touchstart", e => {
+    if (e.touches.length !== 1 || el.classList.contains("bento-on") || el.classList.contains("out")) { mode = "no"; return }
+    const t = e.touches[0]; tY = t.clientY; tX = t.clientX
+    mode = e.target.closest("canvas,input,.menu") ? "no" : null
+  }, {passive: true})
+  el.addEventListener("touchmove", e => {
+    if (mode === "no" || mode === "scroll") return
+    const t = e.touches[0], ddy = t.clientY - tY, ddx = t.clientX - tX
+    if (mode === null) {
+      if (Math.abs(ddy) < 6 && Math.abs(ddx) < 6) return
+      const atTop = (scroller()?.scrollTop || 0) <= 0
+      const grab = !!e.target.closest(".grab-zone")
+      if (Math.abs(ddx) > Math.abs(ddy) || !(grab || (atTop && ddy > 0))) { mode = "scroll"; return }
+      mode = "drag"; start(tY)
+    }
+    e.preventDefault(); move(t.clientY)
+  }, {passive: false})
+  const tend = () => { if (mode === "drag") end(); mode = null }
+  el.addEventListener("touchend", tend); el.addEventListener("touchcancel", tend)
+
+  // Mouse (finestra stretta sul computer): solo dalla maniglia, dal disco o dalla barra in alto
+  el.addEventListener("pointerdown", e => {
+    if (e.pointerType !== "mouse" || e.target.closest("button,canvas,a") || el.classList.contains("bento-on") || !e.target.closest(".grab-zone")) return
+    el.setPointerCapture(e.pointerId); start(e.clientY)
+  })
+  el.addEventListener("pointermove", e => { if (on && e.pointerType === "mouse") move(e.clientY) })
+  el.addEventListener("pointerup", e => { if (e.pointerType === "mouse") end() })
 }
 
 // ---- Animazione: disco, punti a tempo con i BPM, avanzamento ----
@@ -362,14 +415,14 @@ function loop(n) {
     ci.style.opacity = (0.4 + e * 0.6).toFixed(3)
   }
 
-  if (n - lastWave > 80) {
+  if (n - lastWave > 80 && !scrub) {
     lastWave = n
     const pr = audio.duration ? audio.currentTime / audio.duration : 0
     drawWave($("#pwave"), cur.peaks, pr); drawWave($("#npwave"), cur.peaks, pr)
     const rc = document.querySelector(`canvas[data-wave="${cur.id}"]`); if (rc && rc.clientWidth) drawWave(rc, cur.peaks, pr)
     for (const el of document.querySelectorAll(".mprog i")) el.style.width = pr * 100 + "%"
   }
-  if (n - lastText > 250) {
+  if (n - lastText > 250 && !scrub) {
     lastText = n
     const txt = fmt(audio.currentTime)
     for (const el of document.querySelectorAll("[data-cur]")) if (el.textContent !== txt) el.textContent = txt
@@ -397,12 +450,37 @@ document.addEventListener("click", e => {
   else if ("np" in b.dataset) openNP()
   else if ("closenp" in b.dataset) closeNP()
 })
+// Scorrere sull'onda senza staccare il dito: il punto segue il dito, i minuti si aggiornano,
+// e il brano salta lì quando lasci (come SoundCloud). Un tocco secco salta subito.
+let scrub = null
 document.addEventListener("pointerdown", e => {
-  const c = e.target.closest("canvas[data-seek]"); if (!c || !cur) return
+  const c = e.target.closest("canvas[data-seek]"); if (!c || !cur || e.button > 0) return
   if (c.dataset.wave && c.dataset.wave !== cur.id) return
-  const r = c.getBoundingClientRect()
-  seek(Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)))
+  e.preventDefault()
+  try { c.setPointerCapture(e.pointerId) } catch (_) {}
+  scrub = {c, id: e.pointerId, f: 0}
+  document.body.classList.add("scrubbing"); c.classList.add("scrub")
+  moveScrub(e)
 })
+function moveScrub(e) {
+  if (!scrub || e.pointerId !== scrub.id) return
+  const r = scrub.c.getBoundingClientRect()
+  scrub.f = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width))
+  const t = scrub.f * (audio.duration || cur.dur || 0)
+  for (const cv of waveCanvases()) drawWave(cv, cur.peaks, 0, scrub.f)
+  for (const el of document.querySelectorAll("[data-cur]")) el.textContent = fmt(t)
+}
+function endScrub(e) {
+  if (!scrub || e.pointerId !== scrub.id) return
+  const f = scrub.f; scrub.c.classList.remove("scrub"); scrub = null
+  document.body.classList.remove("scrubbing")
+  seek(f)
+  for (const cv of waveCanvases()) drawWave(cv, cur.peaks, f)
+}
+const waveCanvases = () => [$("#pwave"), $("#npwave"), cur && document.querySelector(`canvas[data-wave="${cur.id}"]`)].filter(c => c && c.clientWidth)
+document.addEventListener("pointermove", moveScrub)
+document.addEventListener("pointerup", endScrub)
+document.addEventListener("pointercancel", endScrub)
 // Tastiera: spazio play/pausa, ← → brano precedente/successivo, F lettore grande, / cerca, Esc chiude
 document.addEventListener("keydown", e => {
   if (e.key === "Escape" && $("#np") && !document.querySelector(".menu,.sheet,.modal")) closeNP()

@@ -99,7 +99,8 @@ defmodule A2NWeb.Present do
       added: ago(Map.get(track, :shared_at) || Map.get(track, :inserted_at)),
       left: A2N.Library.Lifecycle.left_label(Map.get(track, :expires_at)),
       hot: A2N.Library.Lifecycle.hot?(Map.get(track, :expires_at)),
-      inCrate: MapSet.member?(Map.get(ctx, :in_crates, MapSet.new()), track.id)
+      inCrate: MapSet.member?(Map.get(ctx, :in_crates, MapSet.new()), track.id),
+      mine: not is_nil(Map.get(track, :owner_id)) and Map.get(Map.get(ctx, :me) || %{}, :id) == Map.get(track, :owner_id)
     }
   end
 

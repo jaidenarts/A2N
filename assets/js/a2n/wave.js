@@ -1,16 +1,27 @@
-// Forma d'onda a barre, come nel prototipo: parte fatta piena, resto al 30%.
-export function drawWave(cv, peaks, prog) {
+// Forma d'onda a barre sottili, come SoundCloud: sopra la linea l'onda, sotto il riflesso più basso.
+// Ogni barra prende il massimo dei valori che copre (con pochi valori si interpola): nessun dettaglio perso.
+// La parte già ascoltata è piena; mentre scorri col dito c'è una linea sottile sul punto preciso.
+export function drawWave(cv, peaks, prog, scrub) {
   if (!cv || !peaks || !peaks.length) return
   const dpr = devicePixelRatio || 1, w = cv.clientWidth, h = cv.clientHeight; if (!w) return
-  if (cv.width !== Math.round(w * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr) }
+  if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr) }
   const x = cv.getContext("2d"); x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, w, h)
-  const bw = 2, gap = 1.5, n = Math.floor(w / (bw + gap)), mid = h * 0.64
-  for (let i = 0; i < n; i++) {
-    const v = (peaks[Math.floor(i / n * peaks.length)] || 0) / 100, X = i * (bw + gap)
-    const up = Math.max(1, v * (mid - 2)), dn = Math.max(1, v * (h - mid - 1) * 0.85), done = i / n < (prog || 0)
-    x.fillStyle = done ? "#f7f4ef" : "rgba(247,244,239,.30)"; x.fillRect(X, mid - up, bw, up)
-    x.fillStyle = done ? "rgba(247,244,239,.45)" : "rgba(247,244,239,.12)"; x.fillRect(X, mid + 1.5, bw, dn)
+  const bw = w > 520 ? 2.5 : 2, gap = 1, n = Math.max(1, Math.floor((w + gap) / (bw + gap))), mid = Math.round(h * 0.7)
+  const L = peaks.length, at = f => {
+    // valore alla posizione f (0–1): massimo sul tratto, interpolato se la barra è più fine dei dati
+    const a = f * L, b = (f + 1 / n) * L
+    if (b - a >= 1) { let m = 0; for (let k = Math.floor(a); k < Math.min(L, Math.ceil(b)); k++) m = Math.max(m, peaks[k] || 0); return m / 100 }
+    const i = Math.min(L - 1, Math.floor(a)), t = a - i
+    return ((peaks[i] || 0) * (1 - t) + (peaks[Math.min(L - 1, i + 1)] || 0) * t) / 100
   }
+  const p = Math.max(0, Math.min(1, scrub != null ? scrub : prog || 0))
+  for (let i = 0; i < n; i++) {
+    const f = i / n, v = Math.pow(at(f), 0.9), X = i * (bw + gap), done = f < p
+    const up = Math.max(1, v * (mid - 1)), dn = Math.max(1, v * (h - mid - 2))
+    x.fillStyle = done ? "#f7f4ef" : "rgba(247,244,239,.32)"; x.fillRect(X, mid - up, bw, up)
+    x.fillStyle = done ? "rgba(247,244,239,.38)" : "rgba(247,244,239,.12)"; x.fillRect(X, mid + 1, bw, dn)
+  }
+  if (scrub != null) { x.fillStyle = "#fff"; x.fillRect(Math.round(p * w) - 1, 0, 2, h) }
 }
 
 // Ridisegna solo le onde cambiate (dati, larghezza, o tela azzerata da un aggiornamento della pagina):

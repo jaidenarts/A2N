@@ -22,7 +22,7 @@ defmodule A2NWeb.A2NComponents do
   def type_plural(t), do: @types |> List.keyfind(t, 0, {t, "Originale", "Originali", "var(--t-original)"}) |> elem(2)
   def type_color(t), do: @types |> List.keyfind(t, 0, {t, "", "", "var(--t-original)"}) |> elem(3)
 
-  @doc "Icona dello sprite (Lucide, griglia 24 px)."
+  @doc "Icona dello sprite (Phosphor, griglia 256)."
   attr :name, :string, required: true
   attr :class, :string, default: nil
 
@@ -104,7 +104,7 @@ defmodule A2NWeb.A2NComponents do
     ~H"""
     <div class="chips" role="tablist" aria-label="Filtra per tipo">
       <button type="button" role="tab" aria-selected="true" class="chip on" data-ftype="">
-        Tutti <span class="n">{length(@tracks)}</span>
+        Tutti<span class="n">{length(@tracks)}</span>
       </button>
       <button
         :for={{id, _label, plural, color} <- types()}
@@ -116,7 +116,7 @@ defmodule A2NWeb.A2NComponents do
         data-ftype={id}
         style={"--tc:#{color}"}
       >
-        <i></i>{plural} <span class="n">{Enum.count(@tracks, &(&1.type == id))}</span>
+        {plural}<span class="n">{Enum.count(@tracks, &(&1.type == id))}</span>
       </button>
     </div>
     """
@@ -137,16 +137,14 @@ defmodule A2NWeb.A2NComponents do
   attr :sort, :string, default: "recent"
 
   def list_tools(assigns) do
-    assigns = assign(assigns, :opts, [{"recent", "Recenti"}, {"bpm", "BPM"}, {"key", "Tonalità"}, {"title", "A–Z"}])
-
     ~H"""
     <div class="ltools">
-      <div class="seg" role="group" aria-label="Ordina">
-        <button :for={{v, l} <- @opts} type="button" class={v == "recent" && "on"} aria-pressed={to_string(v == "recent")} data-sortby={v}>{l}</button>
-      </div>
-      <div class="seg vw" role="group" aria-label="Vista">
-        <button data-viewmode="list" aria-label="Vista lista" title="Lista"><.ic name="list" /></button>
-        <button data-viewmode="cards" aria-label="Vista card" title="Card"><.ic name="grid" /></button>
+      <button type="button" class="sortbtn" data-sortmenu aria-haspopup="menu" aria-label="Ordina">
+        <.ic name="sort" /><span data-sortlabel>Recenti</span>
+      </button>
+      <div class="vw" role="group" aria-label="Vista">
+        <button type="button" data-viewmode="list" aria-label="Vista lista" title="Lista"><.ic name="list" /></button>
+        <button type="button" data-viewmode="cards" aria-label="Vista card" title="Card"><.ic name="grid" /></button>
       </div>
     </div>
     """
@@ -225,7 +223,7 @@ defmodule A2NWeb.A2NComponents do
         <div class="tt">{@track.title}</div>
         <div class="ar">{@track.artist}</div>
         <div class="mmeta">
-          <span class="tp" style={"--tc:#{type_color(@track.type)}"}><i></i>{type_label(@track.type)}</span>
+          <span class="tp" style={"--tc:#{type_color(@track.type)}"}>{type_label(@track.type)}</span>
           <span :if={@track.bpm} class="num">{@track.bpm} BPM</span>
           <span :if={@track.key} style={"color:#{key_color(@track.key)};font-weight:600"}>{@track.key}</span>
           <span :if={@left} class="num" style={"color:#{if @hot, do: "#ff8a4c", else: "var(--ink-3)"}"}>· {@left}</span>
@@ -237,7 +235,7 @@ defmodule A2NWeb.A2NComponents do
       </div>
       <div class="c-type">
         <button class="tp" data-type-menu style={"--tc:#{type_color(@track.type)}"} aria-haspopup="menu" aria-expanded="false" aria-label={"Tipo: #{type_label(@track.type)}. Cambia"}>
-          <i></i>{type_label(@track.type)}<.ic name="down" />
+          {type_label(@track.type)}<.ic name="down" />
         </button>
       </div>
       <div class="c-bpm bpm num">{@track.bpm}<small>{fmt(@track.duration_s)}</small></div>

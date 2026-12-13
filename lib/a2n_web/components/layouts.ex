@@ -88,7 +88,7 @@ defmodule A2NWeb.Layouts do
   defp nav_link(assigns) do
     ~H"""
     <.link navigate={@to} class={@active == @id && "on"} aria-current={@active == @id && "page"}>
-      <.ic name={@icon} /><span>{@label}</span>
+      <.ic name={@icon} class="o" /><.ic :if={@icon != "up"} name={@icon <> "-on"} class="f" /><span>{@label}</span>
       <span :if={@badge && @badge > 0} class="badge">{@badge}</span>
       <span :if={@count} class="count">{@count}</span>
     </.link>
@@ -108,7 +108,7 @@ defmodule A2NWeb.Layouts do
 
     ~H"""
     <.link navigate={@to} class={@on && "on"} aria-current={@on && "page"}>
-      <span class="ic"><.ic name={@icon} /></span>{@label}<span :if={@badge && @badge > 0} class="b">{@badge}</span>
+      <span class="ic"><.ic name={@icon} class="o" /><.ic name={@icon <> "-on"} class="f" /></span>{@label}<span :if={@badge && @badge > 0} class="b">{@badge}</span>
     </.link>
     """
   end
