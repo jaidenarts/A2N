@@ -24,7 +24,9 @@ export function setUrlFetcher(fn) { fetchUrl = fn }
 // brano partono subito, senza aspettare il server.
 const urls = new Map()
 const URL_FRESH = 20 * 60 * 1000
-function urlFor(id) {
+function urlFor(id, track) {
+  // Indirizzo già nella pagina (firmato da meno di 30 minuti): si parte subito
+  if (track && track.url && track.urlAt && Date.now() / 1000 - track.urlAt < 30 * 60) return Promise.resolve(track.url)
   const hit = urls.get(id)
   if (hit && Date.now() - hit.at < URL_FRESH) return hit.p
   const p = fetchUrl(id).catch(e => { urls.delete(id); throw e })
@@ -36,7 +38,7 @@ function prefetchAround(id) {
   const i = queue.findIndex(t => t.id === id); if (i < 0) return
   for (const d of [1, -1]) {
     const t = queue[(i + d + queue.length) % queue.length]
-    if (t && t.id !== id) urlFor(t.id).catch(() => {})
+    if (t && t.id !== id) urlFor(t.id, t).catch(() => {})
   }
 }
 
@@ -95,7 +97,7 @@ export async function play(track, list, opts = {}) {
   renderPlayer()
   if ($("#np")) fillNP()
   try {
-    const url = await urlFor(track.id)
+    const url = await urlFor(track.id, track)
     if (!cur || cur.id !== track.id) return
     switching = false
     // Partenza da un punto preciso (drop): il frammento #t lo capiscono Safari e Chrome
@@ -574,7 +576,7 @@ async function tryMix(id, btn) {
   btn && btn.classList.add("busy")
   try {
     m.peaks = latestPeaks(m.id, m.peaks)
-    const [urlA, urlB] = await Promise.all([urlFor(t.id), urlFor(m.id)])
+    const [urlA, urlB] = await Promise.all([urlFor(t.id, t), urlFor(m.id, m)])
     const drop = dropPoint(m.peaks) * (m.dur || 0)
     const res = await previewTransition({ctx, a: t, b: m, urlA, urlB, dropB: drop,
       onTick: (s, total, dropAt) => bar.tick(s, total, dropAt),

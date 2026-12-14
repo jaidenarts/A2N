@@ -114,6 +114,9 @@ defmodule A2NWeb.Present do
       left: A2N.Library.Lifecycle.left_label(Map.get(track, :expires_at)),
       hot: A2N.Library.Lifecycle.hot?(Map.get(track, :expires_at)),
       inCrate: MapSet.member?(Map.get(ctx, :in_crates, MapSet.new()), track.id),
+      # Indirizzo del file già firmato: il brano parte al tocco senza chiedere niente al server
+      url: if(Map.get(track, :file_key), do: Storage.url(track.file_key, stable: true)),
+      urlAt: Storage.window_start(),
       mine: not is_nil(Map.get(track, :owner_id)) and Map.get(Map.get(ctx, :me) || %{}, :id) == Map.get(track, :owner_id)
     }
   end

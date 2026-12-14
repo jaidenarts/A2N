@@ -42,21 +42,25 @@ function bars(peaks, n) {
 export function drawWave(cv, peaks, prog, scrub) {
   if (!cv || !peaks || !peaks.length) return
   const dpr = devicePixelRatio || 1, w = cv.clientWidth, h = cv.clientHeight; if (!w || !h) return
-  const bw = w > 520 ? 2.5 : 2, gap = 1, n = Math.max(1, Math.floor((w + gap) / (bw + gap))), mid = Math.round(h * 0.7)
+  // Tutto in pixel veri dello schermo: barre e spazi di larghezza intera, così su ogni monitor
+  // (1x, 1,5x, 2x…) le barre sono nette e tutte uguali, senza bordi sfumati che "tremano"
+  const W = Math.round(w * dpr), H = Math.round(h * dpr)
+  const bw = Math.max(1, Math.round((w > 520 ? 2.5 : 2) * dpr)), gap = Math.max(1, Math.round(dpr)), step = bw + gap
+  const n = Math.max(1, Math.floor((W + gap) / step)), mid = Math.round(H * 0.7)
   const p = Math.max(0, Math.min(1, scrub != null ? scrub : prog || 0)), played = Math.floor(p * n)
   // niente da cambiare? (stessa onda, stessa misura, stessa barra raggiunta)
-  const sig = `${w}x${h}@${dpr}|${n}|${played}|${scrub != null ? Math.round(p * w) : "-"}`
-  if (cv._wave === peaks && cv._drawn === sig && cv.width === Math.round(w * dpr)) return
-  if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr) }
-  const x = cv.getContext("2d"); x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, w, h)
-  const hs = bars(peaks, n), px = v => Math.round(v * dpr) / dpr
+  const sig = `${W}x${H}|${n}|${played}|${scrub != null ? Math.round(p * W) : "-"}`
+  if (cv._wave === peaks && cv._drawn === sig && cv.width === W) return
+  if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H }
+  const x = cv.getContext("2d"); x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, W, H)
+  const hs = bars(peaks, n)
   for (let i = 0; i < n; i++) {
-    const X = px(i * (bw + gap)), done = i < played
-    const up = Math.max(1, px(hs[i] * (mid - 1))), dn = Math.max(1, px(hs[i] * (h - mid - 2)))
+    const X = i * step, done = i < played
+    const up = Math.max(1, Math.round(hs[i] * (mid - 1))), dn = Math.max(1, Math.round(hs[i] * (H - mid - 2)))
     x.fillStyle = done ? "#f7f4ef" : "rgba(247,244,239,.32)"; x.fillRect(X, mid - up, bw, up)
-    x.fillStyle = done ? "rgba(247,244,239,.38)" : "rgba(247,244,239,.12)"; x.fillRect(X, mid + 1, bw, dn)
+    x.fillStyle = done ? "rgba(247,244,239,.38)" : "rgba(247,244,239,.12)"; x.fillRect(X, mid + Math.max(1, Math.round(dpr)), bw, dn)
   }
-  if (scrub != null) { x.fillStyle = "#fff"; x.fillRect(Math.round(p * w) - 1, 0, 2, h) }
+  if (scrub != null) { x.fillStyle = "#fff"; x.fillRect(Math.round(p * W) - Math.round(dpr), 0, Math.max(2, Math.round(2 * dpr)), H) }
   cv._wave = peaks; cv._drawn = sig
 }
 

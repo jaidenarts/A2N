@@ -42,6 +42,9 @@ defmodule A2N.Storage do
   def url(key, opts \\ []) do
     disposition = Keyword.get(opts, :disposition, :inline)
     filename = Keyword.get(opts, :filename, Path.basename(key))
+    # stable: firmato all'inizio della finestra di 20 minuti → stesso indirizzo per 20 minuti
+    # (la pagina non cambia a ogni aggiornamento) e valido almeno altri 40
+    signed_at = if opts[:stable], do: window_start(), else: System.system_time(:second)
 
     case adapter() do
       :s3 ->
@@ -53,16 +56,21 @@ defmodule A2N.Storage do
         {:ok, url} =
           ExAws.S3.presigned_url(ExAws.Config.new(:s3), :get, bucket(), key,
             expires_in: @url_ttl,
-            query_params: query
+            query_params: query,
+            start_datetime: signed_at |> DateTime.from_unix!() |> DateTime.to_naive()
           )
 
         url
 
       :local ->
-        token = Phoenix.Token.sign(A2NWeb.Endpoint, "file", %{k: key, d: disposition, f: filename})
+        token = Phoenix.Token.sign(A2NWeb.Endpoint, "file", %{k: key, d: disposition, f: filename}, signed_at: signed_at)
         "/files/#{token}"
     end
   end
+
+  @window 20 * 60
+  @doc "Inizio (secondi Unix) della finestra in cui sono firmati gli indirizzi `stable`."
+  def window_start, do: div(System.system_time(:second), @window) * @window
 
   def verify_local_token(token) do
     Phoenix.Token.verify(A2NWeb.Endpoint, "file", token, max_age: @url_ttl)
