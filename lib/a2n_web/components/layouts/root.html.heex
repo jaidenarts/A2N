@@ -70,14 +70,8 @@
       href={~p"/images/avvio-750x1334.png"}
       media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2)"
     />
-    <%!-- Il font sta nell'app: si scarica subito, insieme al CSS, invece di aspettare che il CSS lo chieda --%>
-    <link
-      rel="preload"
-      href="/fonts/instrument-sans-latin.woff2"
-      as="font"
-      type="font/woff2"
-      crossorigin
-    />
+    <%!-- Niente preload del font: in produzione phx.digest riscrive l'indirizzo nel CSS (con l'hash) e un preload
+         verso un indirizzo diverso farebbe scaricare il font due volte. Lo chiede il CSS, dallo stesso server. --%>
     <link phx-track-static rel="stylesheet" href={~p"/assets/css/app.css"} />
     <script defer phx-track-static type="text/javascript" src={~p"/assets/js/app.js"}>
     </script>
