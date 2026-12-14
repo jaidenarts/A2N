@@ -1,13 +1,12 @@
 // Hook di pagina: collega l'interfaccia (portata dal prototipo) alla LiveView.
 // Le azioni partono dal browser con pushEvent; il server salva e ridisegna.
-import {$, $$, esc, use, isPhone, RM, toast, modal, openMenu, closeMenu, TYPES, T, coverHtml, sheetHead, trackOf} from "./ui"
+import {$, $$, esc, use, isPhone, RM, toast, modal, openMenu, closeMenu, afterMenu as later, TYPES, T, coverHtml, sheetHead, trackOf} from "./ui"
 import * as Player from "./player"
 import {drawAll} from "./wave"
 import {readTags, audioShape, guessType} from "./tags"
 import {crateFeedback} from "./crate_motion"
 import {expiryLabel} from "./expiry"
 
-const later = f => () => setTimeout(f, isPhone() ? 320 : 10)
 const jsonAttr = (el, name, fallback) => { try { return JSON.parse(el.getAttribute(name) || "") } catch (_) { return fallback } }
 
 export const Page = {
@@ -213,7 +212,7 @@ export const Page = {
           if (c.personal || c.ids.includes(t.id) || t.scope === "shared") return toggle(e)
           later(() => this.confirmAccess(t, c, toggle))()
         }})),
-      "-", {label: "Nuova serata", icon: "plus", run: () => setTimeout(() => this.newCrate(t), 200)}], isPhone() ? sheetHead(t) : "")
+      "-", {label: "Nuova serata", icon: "plus", run: later(() => this.newCrate(t))}], isPhone() ? sheetHead(t) : "")
   },
 
   confirmAccess(t, c, confirm) {
@@ -830,15 +829,17 @@ function setList(patch, event) {
       line.animate([{transform: `translateX(${from.x - to.x}px) scaleX(${from.width / to.width})`}, {transform: "none"}],
         {duration: 210, easing: "cubic-bezier(.23,1,.32,1)"})
     }
-    const list = $("#list[data-filterable]")
-    if (list && $("#cempty")?.hidden) {
-      list.getAnimations().filter(a => a.id === "filter").forEach(a => a.cancel())
-      list.animate([{opacity: .6, transform: "translateY(4px)"}, {opacity: 1, transform: "none"}],
-        {id: "filter", duration: 170, easing: "cubic-bezier(.23,1,.32,1)"})
-    }
+    revealList($("#list[data-filterable]"))
   }
   const page = window.A2N_PAGE
   requestAnimationFrame(() => { if (page) drawAll(page.el); Player.syncButtons() })
+}
+
+function revealList(list) {
+  if (!list?.animate || RM() || !$("#cempty")?.hidden) return
+  list.getAnimations().filter(a => a.id === "filter").forEach(a => a.cancel())
+  list.animate([{opacity: .65, transform: "translateY(4px)"}, {opacity: 1, transform: "none"}],
+    {id: "filter", duration: 170, easing: "cubic-bezier(.23,1,.32,1)"})
 }
 
 function applyListState() {
@@ -932,19 +933,42 @@ function markPushLinks() {
 }
 
 const VIEW_KEY = "a2n-view"
+let viewMode = "list"
+try { viewMode = localStorage.getItem(VIEW_KEY) || "list" } catch (_) {}
+function viewButtons() {
+  $$("[data-viewmode]").forEach(b => {
+    const on = b.dataset.viewmode === viewMode
+    b.classList.toggle("on", on)
+    b.setAttribute("aria-pressed", String(on))
+  })
+}
 export function applyViewMode() {
-  let mode = "list"
-  try { mode = localStorage.getItem(VIEW_KEY) || "list" } catch (_) {}
-  document.body.classList.toggle("cards", mode === "cards" && !!$("#list[data-filterable]"))
-  $$("[data-viewmode]").forEach(b => { const on = b.dataset.viewmode === mode; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)) })
+  document.body.classList.toggle("cards", viewMode === "cards" && !!$("#list[data-filterable]"))
+  viewButtons()
 }
 document.addEventListener("click", e => {
-  const b = e.target.closest("[data-viewmode]"); if (!b) return
-  try { localStorage.setItem(VIEW_KEY, b.dataset.viewmode) } catch (_) {}
-  // Le onde nascoste nella vista card vanno ridisegnate quando tornano visibili
-  const flip = () => { applyViewMode(); requestAnimationFrame(() => { const p = window.A2N_PAGE; if (p) drawAll(p.el) }) }
-  // Passaggio animato tra le due viste dove il browser lo permette
-  if (document.startViewTransition && !RM()) document.startViewTransition(flip); else flip()
+  const b = e.target.closest("[data-viewmode]")
+  if (!b || b.dataset.viewmode === viewMode) return
+  viewMode = b.dataset.viewmode
+  try { localStorage.setItem(VIEW_KEY, viewMode) } catch (_) {}
+  viewButtons()
+  const list = $("#list[data-filterable]")
+  if (!list) return
+  const swap = () => {
+    if (!list.isConnected) return
+    applyViewMode()
+    if (viewMode === "list") drawAll(list)
+  }
+  if (!list.animate || RM() || !$("#cempty")?.hidden) return swap()
+
+  // Fade only the catalog, and reverse from its actual opacity on rapid switches.
+  const opacity = getComputedStyle(list).opacity
+  list.getAnimations().filter(a => a.id === "view" || a.id === "filter").forEach(a => a.cancel())
+  const show = from => list.animate([{opacity: from}, {opacity: 1}],
+    {id: "view", duration: 155, easing: "cubic-bezier(.23,1,.32,1)"})
+  if (document.body.classList.contains("cards") === (viewMode === "cards")) return show(opacity)
+  const hide = list.animate([{opacity}, {opacity: 0}], {id: "view", duration: 95, easing: "ease-out"})
+  hide.onfinish = () => { if (list.isConnected) { swap(); show(0) } }
 })
 
 // Foto → quadrato centrale di `size` px, JPEG. Riduce a meno di ~1,4 MB abbassando la qualità se serve.

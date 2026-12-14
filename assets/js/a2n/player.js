@@ -133,7 +133,6 @@ export async function play(track, list, opts = {}) {
   switching = true
   audio.pause()
   cur = track
-  burstFor = track.id; setTimeout(() => { if (burstFor === track.id) burstFor = null }, 60)
   setAura(track.pal)
   renderPlayer()
   if ($("#np")) fillNP()
@@ -250,7 +249,6 @@ export function step(d) {
   if (i < 0) return
   const next = queue[(i + d + queue.length) % queue.length]
   if (next) { cur = null; play(next) }
-  if ($("#np")) fillNP()
 }
 
 export function seek(frac) { if (!rehearsal && audio.duration) audio.currentTime = frac * audio.duration }
@@ -300,10 +298,33 @@ export function applyAura(root = document) {
   }
 }
 
-// Il disco gira con un'animazione CSS (la fa la scheda grafica, non il processore): "on" quando
-// suona, "burst" quando il brano è appena cambiato (un giro veloce all'indietro)
-let burstFor = null
-const discEl = t => `<div class="disc${!paused() && cur && cur.id === t.id ? " on" : ""}${burstFor === t.id && !RM() ? " burst" : ""}"><div class="spin">${coverHtml(t)}</div><div class="hole"></div></div>`
+const discEl = (t, burst = false) => `<div class="disc${!paused() && cur && cur.id === t.id ? " on" : ""}${burst && !RM() ? " burst" : ""}"><div class="spin">${coverHtml(t)}</div><div class="hole"></div></div>`
+
+// Keep the turntable in phase across DOM replacements. Only the artwork and credits change.
+function beforeTrackChange(root, id) {
+  const step = root.contains(document.activeElement) && document.activeElement.dataset.step
+  const changed = root.dataset.song && root.dataset.song !== String(id)
+  root.dataset.song = id
+  const motion = !RM() && Element.prototype.animate
+  const phase = motion && $(".disc .spin", root)?.getAnimations?.()[0]?.currentTime
+  const cover = () => $(".sleeve > .cover", root) || $(".disc .spin > .cover", root)
+  const old = motion && changed && cover()
+  return () => {
+    if (step) $(`[data-step="${step}"]`, root)?.focus({preventScroll: true})
+    if (phase) {
+      const spin = $(".disc .spin", root)?.getAnimations?.()[0]
+      if (spin) spin.currentTime = phase
+    }
+    if (!old) return
+    cover()?.after(old)
+    const fade = old.animate([{opacity: 1}, {opacity: 0}], {duration: 210, easing: "ease-out"})
+    fade.onfinish = fade.oncancel = () => old.remove()
+    for (const label of $$(".now .disc + div, .hero > h2, .hero > .a, .b-main > h2, .b-main > .a", root)) {
+      label.animate([{opacity: .45, transform: "translateY(4px)"}, {opacity: 1, transform: "none"}],
+        {duration: 185, easing: "cubic-bezier(.23,1,.32,1)"})
+    }
+  }
+}
 
 function vizSvg() {
   let s = `<svg class="viz" viewBox="0 0 60 60" aria-hidden="true">`
@@ -316,15 +337,18 @@ function renderPlayer() {
   const p = $("#player"); if (!p) return
   if (!cur) { p.classList.add("idle"); playerFor = null; return }
   if (playerFor !== cur.id) {
+    const reveal = beforeTrackChange(p, cur.id)
     playerFor = cur.id
     const t = cur
     p.innerHTML = `
-      <button class="now" data-np aria-label="Apri il lettore">${discEl(t)}<div><div class="t">${esc(t.title)}</div><div class="a num">${esc(t.artist || "")}${t.bpm ? " · " + t.bpm + " BPM" : ""}${t.key ? " · " + esc(t.key) : ""}</div></div></button>
+      <button class="now" data-np aria-label="Apri il lettore">${discEl(t, p.classList.contains("idle"))}<div><div class="t">${esc(t.title)}</div><div class="a num">${esc(t.artist || "")}${t.bpm ? " · " + t.bpm + " BPM" : ""}${t.key ? " · " + esc(t.key) : ""}</div></div></button>
       <div class="pmid"><div class="ctl"><button class="ib" data-step="-1" aria-label="Precedente">${use("prev")}</button><button class="playbtn" data-toggle aria-label="Riproduci o pausa">${use("pause")}</button><button class="ib" data-step="1" aria-label="Successivo">${use("next")}</button></div>
         <span class="time num" data-cur>0:00</span><canvas id="pwave" data-seek aria-label="Posizione nel brano"></canvas><span class="time num" data-dur>${fmt(t.dur)}</span></div>
       <div class="pright"><span class="d-only">${vizSvg()}</span><a class="ib d-only" href="/download/${t.id}" aria-label="Scarica">${use("dl")}</a><button class="playbtn m-only" data-toggle aria-label="Riproduci o pausa" style="width:42px;height:42px">${use("pause")}</button></div>
       <div class="mprog"><i></i></div>`
-    requestAnimationFrame(() => drawWave($("#pwave"), t.peaks, 0))
+    reveal()
+    const wave = $("#pwave", p)
+    requestAnimationFrame(() => { if (wave.isConnected) drawWave(wave, t.peaks, 0) })
   }
   p.classList.remove("idle")
   syncButtons()
@@ -360,30 +384,52 @@ export function syncButtons() {
 // ---- Lettore grande ----
 // Telefono: disco, titolo, onda e comandi in colonna. Desktop: card (bento) con tutto quello che serve
 // a un DJ sul brano in ascolto: BPM a tempo, ruota Camelot, brani che si mixano, stato, coda.
+let npExitTimer
 export function openNP() {
   const prev = $("#np"); if (!cur || (prev && !prev.classList.contains("out"))) return
-  prev?.remove(); $("#np-scrim")?.remove()
+  if (prev) {
+    // Reverse the running exit without replacing the controls or losing scroll.
+    clearTimeout(npExitTimer)
+    prev.classList.remove("out"); prev.classList.add("risen")
+    prev.style.transform = ""
+    const scrim = $("#np-scrim"), app = $("#app")
+    if (scrim) scrim.style.opacity = ""
+    if (app) app.style.transition = ""
+    document.body.classList.add("np-open")
+    $("[data-closenp]", prev)?.focus({preventScroll: true, focusVisible: false})
+    return
+  }
   const el = document.createElement("div"); el.className = "np"; el.id = "np"
   el.setAttribute("role", "dialog"); el.setAttribute("aria-modal", "true"); el.setAttribute("aria-label", "In riproduzione")
   // Velo scuro dietro: toccandolo (sul telefono resta una striscia in alto) il lettore si chiude
   const scrim = document.createElement("div"); scrim.className = "np-scrim"; scrim.id = "np-scrim"
   scrim.addEventListener("click", () => closeNP())
+  // Keep the color layer mounted so the palette can interpolate between tracks.
+  el.innerHTML = `${aura}<div class="np-content"></div>`
   document.body.append(scrim, el); fillNP(); bindNPDrag(el)
   // La card sale piano, la pagina dietro arretra (come un foglio di iOS)
   document.body.classList.add("np-open")
   el.addEventListener("animationend", e => { if (e.target === el && e.animationName === "np-rise") el.classList.add("risen") })
-  setTimeout(() => $("[data-closenp]", el)?.focus({preventScroll: true, focusVisible: false}), 700)
+  $("[data-closenp]", el)?.focus({preventScroll: true, focusVisible: false})
 }
 
 let npMode = null
 export function fillNP() {
   const el = $("#np"), t = cur; if (!el || !t) return
+  const reveal = beforeTrackChange(el, t.id)
+  const scroll = !switching && $(".npscroll", el)?.scrollTop
   npMode = isPhone() ? "phone" : "desk"
   el.classList.toggle("bento-on", npMode === "desk")
-  if (npMode === "phone") fillPhone(el, t); else fillDesk(el, t)
+  const content = $(".np-content", el)
+  if (npMode === "phone") fillPhone(content, t); else fillDesk(content, t)
   applyAura(document)
   el.classList.toggle("playing", !paused())
-  requestAnimationFrame(() => drawWave($("#npwave"), t.peaks, audio.duration ? audio.currentTime / audio.duration : 0))
+  if (scroll && isPhone()) $(".npscroll", el).scrollTop = scroll
+  reveal()
+  const wave = $("#npwave", el)
+  requestAnimationFrame(() => {
+    if (wave.isConnected) drawWave(wave, t.peaks, !switching && audio.duration ? audio.currentTime / audio.duration : 0)
+  })
 }
 // Passando da telefono a desktop (o finestra ridimensionata) il lettore si ridisegna nella forma giusta
 matchMedia("(max-width:860px)").addEventListener("change", () => { if ($("#np")) fillNP() })
@@ -397,7 +443,7 @@ const npActs = t => `<div class="npacts">${t.scope === "shared" ? `<button class
 const statsCard = t => `<section class="bc b-stats">
     <div class="st"><span class="lb">BPM</span><b class="num">${t.bpm || "—"}</b><i class="beat" aria-hidden="true"></i></div>
     <div class="st" style="--kc:${keyColor(t.key)}"><span class="lb">Tonalità</span><b class="kc">${esc(t.key || "—")}</b></div>
-    <div class="st"><span class="lb">Durata</span><b class="num">${fmt(t.dur || audio.duration)}</b></div>
+    <div class="st"><span class="lb">Durata</span><b class="num" data-dur>${fmt(t.dur || (!switching && audio.duration))}</b></div>
   </section>`
 const wheelCard = t => `<section class="bc b-wheel"><h3>Ruota Camelot</h3><div class="wheelbox">${wheel(t.key)}</div><p class="legend">${wheelLegend(t.key)}</p></section>`
 const lifeCard = t => `<section class="bc b-life">${lifeHtml(t)}</section>`
@@ -412,13 +458,12 @@ const nextCard = t => `<section class="bc b-next"><h3>In coda</h3><div class="ne
 // scorrendo arrivano le stesse card del desktop: BPM, brani che si mixano, ruota, stato, coda.
 function fillPhone(el, t) {
   const ty = T[t.type] || T.original
-  el.innerHTML = `${aura}
-    <div class="npscroll"><div class="hero">
+  el.innerHTML = `<div class="npscroll"><div class="hero">
       <div class="grabber grab-zone" aria-hidden="true"><i></i></div>
       <div class="bar1 grab-zone"><button class="ib" data-closenp aria-label="Chiudi">${use("down")}</button><span>${ty.plural}${t.by ? " · da " + esc(t.by) : ""}</span><button class="ib" data-menu-track aria-label="Altre azioni">${use("more")}</button></div>
       <div class="bigdisc grab-zone">${discEl(t)}</div>
       <h2>${esc(t.title)}</h2><div class="a num">${esc(t.artist || "")}${t.bpm ? " · " + t.bpm + " BPM" : ""}${t.key ? " · " + esc(t.key) : ""}</div>
-      <canvas id="npwave" data-seek aria-label="Posizione nel brano"></canvas><div class="tm num"><span data-cur>${fmt(audio.currentTime)}</span><span data-dur>${fmt(t.dur || audio.duration)}</span></div>
+      <canvas id="npwave" data-seek aria-label="Posizione nel brano"></canvas><div class="tm num"><span data-cur>${fmt(switching ? 0 : audio.currentTime)}</span><span data-dur>${fmt(t.dur || (!switching && audio.duration))}</span></div>
       ${ctlHtml()}
       ${npActs(t)}
       ${nextShortcut(t)}
@@ -430,8 +475,7 @@ function fillPhone(el, t) {
 function fillDesk(el, t) {
   const ty = T[t.type] || T.original
   const pos = queue.findIndex(q => q.id === t.id)
-  el.innerHTML = `${aura}
-    <div class="bar1"><button class="ib" data-closenp aria-label="Chiudi (Esc)">${use("down")}</button>
+  el.innerHTML = `<div class="bar1"><button class="ib" data-closenp aria-label="Chiudi (Esc)">${use("down")}</button>
       <span>In riproduzione${queue.length > 1 && pos >= 0 ? ` · <span class="num">${pos + 1} di ${queue.length}</span>` : ""}</span>
       <button class="ib" data-menu-track aria-label="Altre azioni">${use("more")}</button></div>
     <div class="bento"><div class="bcol c1">
@@ -446,7 +490,7 @@ function fillDesk(el, t) {
         <h2>${esc(t.title)}</h2>
         <div class="a">${esc(t.artist || "Artista sconosciuto")}${t.genre ? ` · ${esc(t.genre)}` : ""}</div>
         <div class="wv"><canvas id="npwave" data-seek aria-label="Posizione nel brano"></canvas>
-          <div class="tm num"><span data-cur>${fmt(audio.currentTime)}</span><span data-dur>${fmt(t.dur || audio.duration)}</span></div></div>
+          <div class="tm num"><span data-cur>${fmt(switching ? 0 : audio.currentTime)}</span><span data-dur>${fmt(t.dur || (!switching && audio.duration))}</span></div></div>
         <div class="row2">${ctlHtml()}
           ${npActs(t)}</div>
       </section>
@@ -560,22 +604,25 @@ export function closeNP(instant, speed = 0) {
   const el = $("#np"); if (!el || el.classList.contains("out")) return
   rehearsal?.close()
   const scrim = $("#np-scrim"), app = document.getElementById("app")
-  if (instant || RM()) { document.body.classList.remove("np-open"); el.remove(); scrim?.remove(); return }
+  if (instant || RM()) {
+    if (app) { app.style.transition = ""; app.style.transform = "" }
+    document.body.classList.remove("np-open"); el.remove(); scrim?.remove(); return
+  }
   // Scende dal punto in cui si trova (anche a metà di un trascinamento) e, dopo un gesto veloce,
   // continua alla stessa velocità del dito: niente scatti tra il trascinamento e la chiusura
   const cs = getComputedStyle(el).transform
-  const from = el.style.transform || (cs && cs !== "none" ? cs : "translateY(0)")
+  const from = cs && cs !== "none" ? cs : "translateY(0)"
   const y = new DOMMatrixReadOnly(cs && cs !== "none" ? cs : undefined).m42 || 0
   const left = Math.max(0, innerHeight - y)
-  const ms = Math.round(Math.min(460, Math.max(220, speed > 0.3 ? left / speed : left / innerHeight * 460)))
-  el.style.animation = "none"; el.style.transform = from; el.getBoundingClientRect()
+  const ms = Math.round(Math.min(320, Math.max(150, speed > 0.3 ? left / speed : left / innerHeight * 320)))
+  el.style.transition = "none"; el.style.animation = "none"; el.style.transform = from; el.getBoundingClientRect()
   el.classList.add("out")
   el.style.transition = `transform ${ms}ms cubic-bezier(.2,.6,.35,1)`
   el.style.transform = "translateY(102%)"
-  if (app) { app.style.transition = `transform ${ms + 80}ms cubic-bezier(.2,.6,.35,1)`; app.style.transform = "" }
+  if (app) { app.style.transition = `transform ${ms}ms cubic-bezier(.2,.6,.35,1)`; app.style.transform = "" }
   document.body.classList.remove("np-open")
   if (scrim) { scrim.style.transition = `opacity ${ms}ms ease`; scrim.style.opacity = "0" }
-  setTimeout(() => { el.remove(); scrim?.remove(); if (app) app.style.transition = "" }, ms + 100)
+  npExitTimer = setTimeout(() => { el.remove(); scrim?.remove(); if (app) app.style.transition = "" }, ms + 30)
 }
 
 function bindNPDrag(el) {
@@ -602,9 +649,10 @@ function bindNPDrag(el) {
     if (!on) return; on = false
     if (performance.now() - lastT > 90) vel = 0 // dito fermo prima di lasciare: conta solo la distanza
     if (dy > innerHeight * 0.25 || (vel > 0.4 && dy > 12)) return closeNP(false, vel)
-    el.style.transition = "transform .5s cubic-bezier(.32,.72,0,1)"; el.style.transform = ""
-    const a = app(); if (a) { a.style.transition = "transform .5s cubic-bezier(.32,.72,0,1)"; a.style.transform = "" }
-    const s = scrim(); if (s) { s.style.transition = "opacity .4s ease"; s.style.opacity = "" }
+    const spring = RM() ? "none" : "transform .32s var(--np-ease)"
+    el.style.transition = spring; el.style.transform = ""
+    const a = app(); if (a) { a.style.transition = spring; a.style.transform = "" }
+    const s = scrim(); if (s) { s.style.transition = RM() ? "none" : "opacity .24s ease"; s.style.opacity = "" }
     dy = 0
   }
 
@@ -780,6 +828,6 @@ document.addEventListener("keydown", e => {
   if (e.code === "Space" && cur && !e.target.closest("button,a,[tabindex]")) { e.preventDefault(); toggle() }
   else if (e.key === "ArrowRight" && cur && !e.target.closest("[data-grip]")) { e.preventDefault(); step(1) }
   else if (e.key === "ArrowLeft" && cur && !e.target.closest("[data-grip]")) { e.preventDefault(); step(-1) }
-  else if ((e.key === "f" || e.key === "F") && cur) { e.preventDefault(); $("#np") ? closeNP() : openNP() }
+  else if ((e.key === "f" || e.key === "F") && cur && !e.repeat) { e.preventDefault(); $("#np:not(.out)") ? closeNP() : openNP() }
   else if (e.key === "/" && $("#q")) { e.preventDefault(); $("#q").focus() }
 })

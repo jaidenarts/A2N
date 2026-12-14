@@ -1,5 +1,5 @@
 import {$, esc, use, fmt, coverHtml, RM} from "./ui"
-import {audioContext, prepareTransition, stopPreview} from "./transition"
+import {audioContext, prepareTransition, stopPreview, filterPreview} from "./transition"
 import {cueTime, mixEditor} from "./mix_editor"
 
 const percent = n => (n * 100).toFixed(3) + "%"
@@ -26,9 +26,11 @@ function markup(a, b) {
       <button data-points title="Copia punti del mix" aria-label="Copia punti del mix" disabled>${use("copy")}<span>Copia punti</span></button>
       <button class="ib" data-dismiss aria-label="Chiudi la prova">${use("x")}</button>
     </div>
-    <div class="pass-note" hidden>
-      <label for="mix-note">Seleziona e copia i punti del mix</label>
-      <textarea id="mix-note" rows="4" readonly></textarea>
+    <div class="pass-note" inert>
+      <div>
+        <label for="mix-note">Seleziona e copia i punti del mix</label>
+        <textarea id="mix-note" rows="4" readonly></textarea>
+      </div>
     </div>
     <div class="pass-pair">
       ${deck(a, "A")}
@@ -41,7 +43,7 @@ function markup(a, b) {
     <div class="pass-panel">
       <div class="pass-wait" role="status"><span>Preparo il passaggio…</span></div>
       <div class="pass-scene" inert>
-        <div class="pass-status"><span class="pass-stage"></span><span class="pass-tuning num"></span></div>
+        <div class="pass-status"><span class="pass-stage"></span><span class="pass-tuning num" role="status"></span></div>
         <div class="pass-timeline">
           <span class="pass-in">Entra B</span><span class="pass-out">Esce A</span>
           <div class="pass-handle num" data-edit="exit" role="slider" aria-label="Uscita di A" tabindex="0">
@@ -59,14 +61,26 @@ function markup(a, b) {
           <input type="range" min="0" step="0.01" value="0" aria-label="Posizione nella prova" />
         </div>
         <div class="pass-stamps num"><span data-time>0:00</span><span class="pass-source"></span><span data-length></span></div>
-        <div class="pass-tools">
-          <span class="pass-hint">Trascina B<span> per allinearla ad A</span></span>
-          <div class="pass-nudge">
-            <button data-nudge="-1" aria-label="Anticipa B di 10 millisecondi" title="Anticipa B di 10 ms">−</button>
-            <span class="pass-offset num" aria-live="polite"></span>
-            <button data-nudge="1" aria-label="Ritarda B di 10 millisecondi" title="Ritarda B di 10 ms">+</button>
+        <div class="pass-adjustments" inert>
+          <div>
+            <div class="pass-tools">
+              <span class="pass-hint">Trascina B<span> per allinearla ad A</span></span>
+              <div class="pass-nudge">
+                <button data-nudge="-1" aria-label="Anticipa B di 10 millisecondi" title="Anticipa B di 10 ms">−</button>
+                <span class="pass-offset num" aria-live="polite"></span>
+                <button data-nudge="1" aria-label="Ritarda B di 10 millisecondi" title="Ritarda B di 10 ms">+</button>
+              </div>
+              <button data-reset title="Ripristina i punti automatici" aria-label="Ripristina il passaggio automatico">${use("undo")}<span>Ripristina</span></button>
+            </div>
+            <div class="pass-effects">
+              <button data-sync aria-pressed="false" aria-busy="false" title="Adatta il tempo di B ad A mantenendo la tonalità">
+                <span>Sync BPM<small></small></span><i aria-hidden="true"></i>
+              </button>
+              <button data-filter aria-pressed="false" title="Toglie i bassi ad A e apre il suono di B">
+                <span>Filtri IN/OUT<small>A perde i bassi, B si apre</small></span><i aria-hidden="true"></i>
+              </button>
+            </div>
           </div>
-          <button data-reset title="Ripristina i punti automatici" aria-label="Ripristina il passaggio automatico">${use("undo")}<span>Ripristina</span></button>
         </div>
         <div class="pass-controls">
           <button data-repeat aria-pressed="false" title="Ripeti la parte in cui i brani si sovrappongono">${repeatIcon}<span>Loop mix</span></button>
@@ -76,6 +90,19 @@ function markup(a, b) {
       </div>
     </div>
   </div>`
+}
+
+// Dissolve the old peaks without interpolating time or delaying any drag gestures.
+function fadeLanes(canvas) {
+  if (RM() || !canvas.width || !canvas.height) return
+  const plot = canvas.parentElement
+  $(".pass-trace", plot)?.remove()
+  const previous = canvas.cloneNode(false)
+  previous.className = "pass-trace"
+  previous.getContext("2d").drawImage(canvas, 0, 0)
+  canvas.after(previous)
+  const fade = previous.animate([{opacity: 1}, {opacity: 0}], {duration: 210, easing: "ease-out"})
+  fade.onfinish = fade.oncancel = () => previous.remove()
 }
 
 // Paint the audio once per size. Only the playhead and the two sleeves follow the audio clock.
@@ -149,7 +176,7 @@ function bindCopy(el) {
     button.setAttribute("aria-label", "Copia punti del mix")
   }
   button.onclick = async () => {
-    if (!note.hidden) { note.hidden = true; return }
+    if (!note.inert) { note.inert = true; return }
     const text = area.value
     try {
       await navigator.clipboard.writeText(text)
@@ -160,7 +187,7 @@ function bindCopy(el) {
       timer = setTimeout(restore, 1800)
     } catch (_) {
       if (!el.open || area.value !== text) return
-      note.hidden = false
+      note.inert = false
       area.focus()
       area.select()
     }
@@ -168,7 +195,7 @@ function bindCopy(el) {
   return text => {
     if (area.value === text) return
     if (timer) { restore(); timer = null }
-    note.hidden = true
+    note.inert = true
     area.value = text
   }
 }
@@ -192,25 +219,34 @@ function timeline(el, plan, source, first, second, renderArt) {
   const at = sel => $(sel, el)
   const slider = at("input"), canvas = at("canvas")
   const cursor = at(".pass-cursor"), stamp = at("[data-time]"), stage = at(".pass-stage")
-  const {total, rate} = plan
-  slider.max = total
-  at("[data-length]").textContent = fmt(Math.ceil(total))
-  const tuning = rate !== 1
-    ? `Velocità B ${rate > 1 ? "+" : "−"}${Math.abs(100 * (rate - 1)).toFixed(1).replace(".", ",")}%` : "Velocità originale"
-  const different = rate === 1 && first.bpm && second.bpm && first.bpm !== second.bpm
-  at(".pass-tuning").textContent = different ? "BPM diversi" : tuning
+  const different = first.bpm && second.bpm && first.bpm !== second.bpm
+  const tuning = at(".pass-tuning")
   const setCopy = bindCopy(el)
   let editing = false
   const paint = () => paintLanes(canvas, plan, editing)
   const observer = new ResizeObserver(paint)
   observer.observe(canvas)
-  function update(next, edit, modified) {
+  function update(next, edit, modified, filtered = false) {
+    const changed = editing !== edit || next.rate !== plan.rate
+    if (changed) fadeLanes(canvas)
     plan = next
     editing = edit
-    const {enter, exit} = plan
+    const {enter, exit, total, rate} = plan
+    slider.max = total
+    write(at("[data-length]"), fmt(Math.ceil(total)))
+    const speed = rate !== 1 ? `Sync ${+(second.bpm * rate).toFixed(1)} BPM` : different ? "BPM diversi" : "Velocità originale"
+    const summary = [speed, filtered && "Filtri"].filter(Boolean).join(" · ")
+    if (tuning.textContent !== summary) {
+      write(tuning, summary)
+      if (!RM()) tuning.animate([{opacity: .3, transform: "translateY(3px)"}, {opacity: 1, transform: "none"}], {duration: 180})
+    }
+    const settings = [
+      rate !== 1 ? `${speed}, tonalità originale di B` : "Velocità originale",
+      filtered && "Filtri IN/OUT · passa-alto su A e passa-basso su B"
+    ].filter(Boolean).join("\n")
     el.style.setProperty("--enter", percent(enter / total))
     el.style.setProperty("--exit", percent(exit / total))
-    const notes = mixNotes(first, second, plan, source, tuning, modified)
+    const notes = mixNotes(first, second, plan, source, settings, modified)
     setCopy(notes.text)
     at(".pass-source").textContent = editing ? `Mix di ${(exit - enter).toFixed(2).replace(".", ",")} s`
       : [notes.entry, modified ? null : notes.cue].filter(Boolean).join("  ·  ")
@@ -219,7 +255,7 @@ function timeline(el, plan, source, first, second, renderArt) {
   update(plan, false, false)
   let lastSecond = -1
   const render = (time, force = false) => {
-    const {enter, exit} = plan
+    const {enter, exit, total} = plan
     const second = Math.floor(time)
     const reduce = RM()
     if (!force && reduce && lastSecond === second) return
@@ -253,7 +289,7 @@ export function openRehearsal({a, b, source, urls, finish}) {
   const renderArt = artwork(el)
   const controller = new AbortController()
   let ctx, plan, view, time = 0, playing = false, loop = false, drag = null
-  let loopStart, loopEnd
+  let loopStart, loopEnd, filtered = false
   function loopBounds(exact) {
     const pad = exact ? 0 : 1.5
     loopStart = Math.max(0, plan.enter - pad)
@@ -264,13 +300,22 @@ export function openRehearsal({a, b, source, urls, finish}) {
     controller.abort()
     stopPreview()
     view?.destroy()
-    el.close()
-    el.remove()
+    const remove = () => { el.close(); el.remove() }
+    if (RM() || mode === "switch" || !el.open) remove()
+    else {
+      el.inert = true
+      const {opacity, transform} = getComputedStyle(el)
+      el.classList.add("closing")
+      const exit = el.animate([{opacity, transform}, {opacity: 0, transform: "translateY(12px) scale(.99)"}],
+        {duration: 160, easing: "ease-in", fill: "forwards"})
+      exit.onfinish = exit.oncancel = remove
+    }
+    // Keep audio resumption in the original gesture even as the dialog fades out.
     finish(mode, plan?.continueAt(time))
   }
   function status(on) {
     playing = on
-    play.innerHTML = use(on ? "pause" : "play")
+    if ($("use", play).getAttribute("href") !== (on ? "#pause" : "#play")) play.innerHTML = use(on ? "pause" : "play")
     play.setAttribute("aria-label", on ? "Pausa" : time >= plan.total ? "Riascolta" : "Riproduci")
   }
   function pause() {
@@ -279,7 +324,7 @@ export function openRehearsal({a, b, source, urls, finish}) {
     status(false)
     view.render(time, true)
   }
-  function start(from = time) {
+  function start(from = time, blend = false) {
     if (!plan || controller.signal.aborted) return
     if (loop && (from < loopStart || from >= loopEnd)) from = loopStart
     if (from >= plan.total) from = 0
@@ -289,7 +334,7 @@ export function openRehearsal({a, b, source, urls, finish}) {
     status(true)
     try {
       plan.play({
-        from, until: loop ? loopEnd : plan.total, loopStart: loop ? loopStart : undefined,
+        from, blend, filtered, until: loop ? loopEnd : plan.total, loopStart: loop ? loopStart : undefined,
         onTick(t) { time = t; view.render(time) },
         onEnd() {
           if (controller.signal.aborted) return
@@ -380,13 +425,19 @@ export function openRehearsal({a, b, source, urls, finish}) {
           pause()
           return resume
         },
-        apply(next, {editing, modified, resume}) {
+        signal,
+        apply(next, {editing, modified, resume, filters}) {
+          const retimed = plan.rate !== next.rate
+          if (filtered !== filters) filterPreview(filters)
+          filtered = filters
           plan = next
+          time = Math.min(time, plan.total)
           const previousStart = loopStart, previousEnd = loopEnd
           loopBounds(editing || modified)
           if (loop && (time < loopStart || time >= loopEnd)) time = loopStart
-          view.update(plan, editing, modified)
-          if (resume || (loop && playing && (loopStart !== previousStart || loopEnd !== previousEnd))) start(time)
+          view.update(plan, editing, modified, filtered)
+          const reschedule = retimed || (loop && (loopStart !== previousStart || loopEnd !== previousEnd))
+          if (resume || (playing && reschedule)) start(time, retimed && playing)
           else view.render(time, true)
         }
       })

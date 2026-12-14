@@ -22,26 +22,50 @@ export function toast(m) {
 }
 function dismiss(el) { el.classList.add("out"); setTimeout(() => el.remove(), 260) }
 
+// A fast dismissal can happen halfway through entry. Start at the visible frame.
+function exitLayer(panel, scrim, done) {
+  if (panel.classList.contains("out")) return
+  const remove = () => { panel.remove(); scrim?.remove(); done?.() }
+  if (RM() || !panel.getAnimations) return remove()
+  const layers = scrim ? [panel, scrim] : [panel]
+  for (const layer of layers) {
+    const {opacity, transform} = getComputedStyle(layer)
+    layer.style.setProperty("--exit-opacity", opacity)
+    layer.style.setProperty("--exit-transform", transform)
+    layer.classList.add("out")
+  }
+  panel.inert = true
+  return Promise.allSettled(layers.flatMap(layer => layer.getAnimations().map(a => a.finished))).then(remove)
+}
+
 export function modal(html, onReady) {
   const prev = document.activeElement
   const scrim = document.createElement("div"); scrim.className = "scrim"
   const m = document.createElement("div"); m.className = "modal"; m.setAttribute("role", "dialog"); m.setAttribute("aria-modal", "true"); m.innerHTML = html
   document.body.append(scrim, m)
-  const close = () => { m.classList.add("out"); scrim.classList.add("out"); setTimeout(() => { m.remove(); scrim.remove(); prev && prev.focus && prev.focus({preventScroll: true}) }, 200) }
+  const close = () => exitLayer(m, scrim, () => {
+    if (prev?.isConnected && document.activeElement === document.body) prev.focus({preventScroll: true})
+  })
   scrim.onclick = close
   m.addEventListener("keydown", e => { if (e.key === "Escape") { e.stopPropagation(); close() } })
   onReady(m, close)
 }
 
-let openMenuEl = null, menuAnchor = null
+let openMenuEl = null, menuAnchor = null, leavingSheet = null
+export const afterMenu = action => () => {
+  const pending = leavingSheet
+  if (!pending) return action()
+  pending.then(() => { if (pending === leavingSheet && !openMenuEl) action() })
+}
 export function closeMenu(instant) {
+  if (instant) leavingSheet = null
   const m = openMenuEl; if (!m) return
   openMenuEl = null; document.removeEventListener("pointerdown", outside, true)
   if (menuAnchor) { menuAnchor.setAttribute("aria-expanded", "false"); menuAnchor.closest(".row")?.classList.remove("menu-open"); menuAnchor = null }
   const scrim = m._scrim
-  if (instant || RM()) { m.remove(); scrim && scrim.remove(); return }
-  m.classList.add("out"); scrim && scrim.classList.add("out")
-  setTimeout(() => { m.remove(); scrim && scrim.remove() }, m.classList.contains("sheet") ? 300 : 130)
+  if (instant) { m.remove(); scrim?.remove(); return }
+  const exit = exitLayer(m, scrim)
+  leavingSheet = scrim ? exit : null
 }
 function outside(e) { if (openMenuEl && !openMenuEl.contains(e.target) && !(menuAnchor && menuAnchor.contains(e.target))) closeMenu() }
 
@@ -72,11 +96,11 @@ export function openMenu(anchor, items, head = "") {
     const i = btns.indexOf(document.activeElement)
     if (e.key === "ArrowDown") { e.preventDefault(); btns[(i + 1) % btns.length].focus() }
     if (e.key === "ArrowUp") { e.preventDefault(); btns[(i - 1 + btns.length) % btns.length].focus() }
-    if (e.key === "Escape") { closeMenu(); anchor.focus() }
+    if (e.key === "Escape") { e.stopPropagation(); closeMenu(); anchor.focus({preventScroll: true}) }
     if (e.key === "Tab") closeMenu()
   })
   openMenuEl = m; menuAnchor = anchor; anchor.setAttribute("aria-expanded", "true"); anchor.closest(".row")?.classList.add("menu-open")
-  setTimeout(() => document.addEventListener("pointerdown", outside, true))
+  document.addEventListener("pointerdown", outside, true)
   btns[0] && btns[0].focus({preventScroll: true})
 }
 export const menuIsOpen = () => !!openMenuEl
