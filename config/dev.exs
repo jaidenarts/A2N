@@ -27,7 +27,7 @@ config :a2n, A2NWeb.Endpoint,
   secret_key_base: "Rrb9BQiEi2/sd8/0Yt92CzlksNiW5ZwtxXP1vt3a1QR7BQg443R2sDMCMHKNX3H8",
   watchers: [
     esbuild: {Esbuild, :install_and_run, [:a2n, ~w(--sourcemap=inline --watch)]},
-    tailwind: {Tailwind, :install_and_run, [:a2n, ~w(--watch)]}
+    esbuild_css: {Esbuild, :install_and_run, [:a2n_css, ~w(--watch)]}
   ]
 
 # ## SSL Support

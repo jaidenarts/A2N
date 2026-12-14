@@ -90,18 +90,12 @@ config :esbuild,
       ~w(js/app.js --bundle --target=es2022 --outdir=../priv/static/assets/js --external:/fonts/* --external:/images/* --alias:@=.),
     cd: Path.expand("../assets", __DIR__),
     env: %{"NODE_PATH" => [Path.expand("../deps", __DIR__), Mix.Project.build_path()]}
-  ]
-
-# Configure tailwind (the version is required)
-config :tailwind,
-  version: "4.3.3",
-  a2n: [
-    args: ~w(
-      --input=assets/css/app.css
-      --output=priv/static/assets/css/app.css
-    ),
-    cd: Path.expand("..", __DIR__),
-    env: %{"NODE_PATH" => [Path.expand("../deps", __DIR__), Mix.Project.build_path()]}
+  ],
+  # Il CSS: esbuild unisce reset.css e a2n.css e aggiunge i prefissi che servono a Safari 16 e Chrome recenti
+  a2n_css: [
+    args:
+      ~w(css/app.css --bundle --target=safari16,chrome111 --outdir=../priv/static/assets/css --external:/fonts/* --external:/images/*),
+    cd: Path.expand("../assets", __DIR__)
   ]
 
 # Configure Elixir's Logger

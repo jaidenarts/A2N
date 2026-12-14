@@ -40,8 +40,6 @@ defmodule A2NWeb do
     quote do
       use Phoenix.Controller, formats: [:html, :json]
 
-      use Gettext, backend: A2NWeb.Gettext
-
       import Plug.Conn
 
       unquote(verified_routes())
@@ -79,13 +77,8 @@ defmodule A2NWeb do
 
   defp html_helpers do
     quote do
-      # Translation
-      use Gettext, backend: A2NWeb.Gettext
-
       # HTML escaping functionality
       import Phoenix.HTML
-      # Core UI components
-      import A2NWeb.CoreComponents
 
       # Common modules used in templates
       alias Phoenix.LiveView.JS

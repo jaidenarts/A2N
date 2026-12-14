@@ -1,5 +1,17 @@
 This is a web application written using the Phoenix web framework.
 
+## A2N specifics (these override the generic Phoenix guidelines below)
+
+- **No Tailwind, no `core_components.ex`, no heroicons, no gettext.** They were removed: the app never used them.
+  Ignore every guideline below about Tailwind classes, `<.input>`, `<.icon>`, `<.button>`, `<.flash_group>`,
+  daisyUI and `gettext`.
+- **Styling**: plain CSS in `assets/css/a2n.css`, on top of `assets/css/reset.css` (Tailwind's preflight, copied
+  verbatim). esbuild bundles both (`config :esbuild, a2n_css: ...`).
+- **Icons**: the Phosphor SVG sprite in `lib/a2n_web/components/layouts/root.html.heex`, used with
+  `<.ic name="..." />` from `A2NWeb.A2NComponents`.
+- **UI components**: `A2NWeb.A2NComponents` and `A2NWeb.Layouts`. User-facing copy is Italian.
+- Project docs (setup, deploy, backups) are in `LEGGIMI.md`.
+
 ## Project guidelines
 
 - Use `mix precommit` alias when you are done with all changes and fix any pending issues
