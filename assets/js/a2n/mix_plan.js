@@ -3,36 +3,49 @@ const tempo = bpm => Number.isFinite(bpm) && bpm > 0 ? bpm : 0
 const clamp = (n, min, max) => Math.max(min, Math.min(max, n))
 const value = (n, fallback) => Number.isFinite(n) ? n : fallback
 
-function playbackRate(a, b) {
-  if (!a || !b) return 1
+export function syncRate(a, b) {
+  if (!tempo(a) || !tempo(b)) return null
   let ratio = a / b
-  if (ratio > 1.5) ratio /= 2
-  else if (ratio < 0.67) ratio *= 2
-  return ratio >= 0.88 && ratio <= 1.12 ? ratio : 1
+  // For half-time and double-time tags, match the nearest musical pulse.
+  if (ratio > Math.SQRT2) ratio /= 2
+  else if (ratio < Math.SQRT1_2) ratio *= 2
+  return ratio >= Math.SQRT1_2 && ratio <= Math.SQRT2 ? ratio : null
 }
 
-export function mixPlan(a, b, dropB) {
+export function mixPlan(a, b, dropB, reference = null) {
   if (![a.duration, b.duration].every(n => Number.isFinite(n) && n > 0)) throw new Error("Audio vuoto")
-  const rate = playbackRate(tempo(a.bpm), tempo(b.bpm))
+  const rate = reference ? syncRate(a.bpm, b.bpm) : 1
+  if (!rate) throw new Error("BPM non compatibili")
   const bpm = tempo(a.bpm) || tempo(b.bpm) * rate
   const originA = a.from || 0, originB = b.from || 0
   const hasCue = Number.isFinite(dropB) && dropB >= originB && dropB < originB + b.duration
   const target = hasCue ? dropB - originB : b.duration * (originB > 0 ? 0.5 : 0.3)
 
   // Leave both a solo intro and a tail even for very short edits.
-  const overlap = Math.min(8, a.duration * 0.6, b.duration / rate * 0.6)
-  const offsetB = Math.max(0, Math.min(target - overlap * rate, b.duration - 2 * overlap * rate))
+  const overlap = Math.min(8, a.duration * 0.6, b.duration / rate * 0.6,
+    reference ? reference.exit - reference.enter : Infinity)
+  let offsetB = Math.max(0, Math.min(target - overlap * rate, b.duration - 2 * overlap * rate))
   let entryA = a.duration - overlap
-  if (tempo(a.bpm) && tempo(b.bpm)) {
+  if (reference) {
+    // Switching Sync must not move deck A. Choose the closest beat of B near the cue.
+    entryA = reference.fromA - originA + reference.enter
+    const periodA = 60 / a.bpm, periodB = 60 / b.bpm
+    const phaseA = a.phase || 0
+    const nearest = phaseA + Math.round((entryA - phaseA) / periodA) * periodA
+    const aligned = (b.phase || 0) + (entryA - nearest) * rate
+    const first = Math.ceil(-aligned / periodB)
+    const last = Math.floor((b.duration - overlap * rate - aligned) / periodB)
+    if (first <= last) offsetB = aligned + clamp(Math.round((offsetB - aligned) / periodB), first, last) * periodB
+  } else if (tempo(a.bpm) && tempo(b.bpm)) {
     // Move the entire window on A, not just B's start. A must still reach the end of the fade.
     const period = 60 / bpm
     const aligned = (a.phase || 0) - ((b.phase || 0) - offsetB) / rate
     const beat = aligned + Math.floor((entryA - aligned) / period) * period
     if (beat >= Math.min(1, entryA / 2)) entryA = Math.min(beat, entryA)
   }
-  const autoEnter = Math.min(6, entryA), autoExit = autoEnter + overlap
+  const autoEnter = reference?.enter ?? Math.min(6, entryA), autoExit = autoEnter + overlap
   const total = autoEnter + Math.min(overlap + 8, (b.duration - offsetB) / rate)
-  const fromA = originA + (entryA - autoEnter)
+  const fromA = reference?.fromA ?? originA + (entryA - autoEnter)
   const autoDrop = autoEnter + (target - offsetB) / rate
   const minimum = Math.min(0.5, overlap)
   const tail = Math.min(0.25, total - autoExit)

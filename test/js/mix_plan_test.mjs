@@ -2,16 +2,20 @@ import assert from "node:assert/strict"
 import {test} from "node:test"
 import {mixPlan, timelinePeaks} from "../../assets/js/a2n/mix_plan.js"
 import {prepareTransition, previewing, stopPreview} from "../../assets/js/a2n/transition.js"
+import {stretchChannels} from "../../assets/js/a2n/time_stretch.js"
 
 const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-7, `${a} ≠ ${b}`)
 
 test("the outro overlaps B at the cue, with file origins and half-tempo beat matching", () => {
   const a = {duration: 34, from: 146, bpm: 126, phase: 0.21}
   const b = {duration: 34, from: 36, bpm: 60, phase: 0.06}
-  const p = mixPlan(a, b, 60)
+  const original = mixPlan(a, b, 60)
+  near(original.rate, 1)
+  const p = mixPlan(a, b, 60, original)
   near(p.rate, 1.05)
+  near(p.fromA, original.fromA)
   near(p.fromB + (p.dropAt - p.enter) * p.rate, 60)
-  near(p.dropAt, p.exit)
+  assert.ok(Math.abs(p.dropAt - p.exit) <= 30 / (b.bpm * p.rate))
   const cycles = (p.fromA - a.from + p.enter - a.phase + (b.phase - p.fromB + b.from) / p.rate) * p.bpm / 60
   near(cycles, Math.round(cycles))
   assert.deepEqual(p.gains(0), [1, 0])
@@ -19,6 +23,26 @@ test("the outro overlaps B at the cue, with file origins and half-tempo beat mat
   assert.deepEqual(p.gains(p.exit), [0, 1])
   assert.deepEqual(p.gains(p.total), [0, 0])
   assert.equal(mixPlan(a, {...b, bpm: 160}, null).rate, 1)
+})
+
+test("sync anchors A and matches beat phase even for 100 and 120 BPM or a faster master", () => {
+  for (const [aBpm, bBpm] of [[100, 120], [120, 100], [125, 128], [130, 130]]) {
+    const a = {duration: 34, from: 67, bpm: aBpm, phase: .13}
+    const b = {duration: 34, from: 12, bpm: bBpm, phase: .21}
+    const original = mixPlan(a, b, 29)
+    const sync = mixPlan(a, b, 29, original)
+    near(original.rate, 1)
+    near(sync.rate * bBpm, aBpm)
+    near(sync.fromA, original.fromA)
+    const [one, two] = sync.beats
+    near(one.period, two.period)
+    const cycles = (one.origin - two.origin) / one.period
+    near(cycles, Math.round(cycles))
+    const edited = sync.adjust({enter: 7, exit: 12, shift: -.38})
+    near(edited.fromA, original.fromA)
+    near(edited.continueAt(9), edited.fromB + 2 * sync.rate)
+    near(edited.fromB + (edited.dropAt - edited.enter) * sync.rate, 29)
+  }
 })
 
 test("continuing on B keeps the playhead except at the end of a short edit", () => {
@@ -172,6 +196,67 @@ function engine(t, responses) {
   }
   return {ctx, requests, sources, frame, decodes: () => decodes}
 }
+
+function trackWorkers(t) {
+  const workers = []
+  const {Worker, document} = globalThis
+  t.after(() => Object.assign(globalThis, {Worker, document}))
+  globalThis.document = {body: {dataset: {stretchWorker: "/worker-version.js"}}}
+  globalThis.Worker = class {
+    constructor(url) {
+      assert.equal(url, "/worker-version.js")
+      workers.push(this)
+    }
+    postMessage(data, transfer) { this.data = structuredClone(data, {transfer}) }
+    finish() {
+      const {channels, sampleRate, rate} = this.data
+      this.onmessage({data: stretchChannels(channels, sampleRate, rate)})
+    }
+    terminate() { this.stopped = true }
+  }
+  return workers
+}
+
+test("Sync renders once, plays the locked buffer at unity and keeps original file times", async t => {
+  const {ctx, sources, requests} = engine(t, {A: [34], B: [34]})
+  const workers = trackWorkers(t)
+  const auto = await prepareTransition({ctx, a: {bpm: 100}, b: {bpm: 120}, urlA: "A", urlB: "B", dropB: 17})
+  assert.equal(workers.length, 0)
+  const pending = auto.synchronize()
+  near(workers[0].data.rate, 100 / 120)
+  auto.play()
+  const original = sources[1].buffer
+  assert.ok(original.getChannelData(0).length > 0)
+  workers[0].finish()
+  const locked = await pending
+  assert.equal(await auto.synchronize(), locked)
+  assert.equal(workers.length, 1)
+  assert.ok(workers[0].stopped)
+  const edited = locked.adjust({shift: .16, enter: 7})
+  edited.play({from: 8})
+  const b = sources[3]
+  assert.equal(b.playbackRate.value, 1)
+  near(b.buffer.duration, original.duration / edited.rate)
+  near(b.offset * edited.rate, edited.continueAt(8))
+  auto.play()
+  assert.equal(sources[5].buffer, original)
+  assert.equal(requests.length, 2)
+})
+
+test("a failed worker can retry, and dismissing the rehearsal terminates it", async t => {
+  const {ctx} = engine(t, {A: [34], B: [34]})
+  const workers = trackWorkers(t)
+  const controller = new AbortController()
+  const auto = await prepareTransition({ctx, a: {bpm: 124}, b: {bpm: 126}, urlA: "A", urlB: "B", signal: controller.signal})
+  const first = auto.synchronize()
+  workers[0].onerror()
+  await assert.rejects(first, /Sync non disponibile/)
+  const retry = auto.synchronize()
+  controller.abort()
+  await assert.rejects(retry, {name: "AbortError"})
+  assert.equal(workers.length, 2)
+  assert.ok(workers.every(w => w.stopped))
+})
 
 test("whole-file responses, seeking, bounded loops and replay reuse the actual PCM windows", async t => {
   const {ctx, sources, frame, requests, decodes} = engine(t, {A: [180], B: [120]})

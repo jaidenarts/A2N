@@ -67,6 +67,17 @@ test("adjusted loop schedules the next downbeat before the first frame, even aft
   assert.equal(previewing(), false)
 })
 
+test("switching tempo crossfades at the current audio sample even if the UI frame is stale", async t => {
+  const {ctx, sources, plan} = await setup(t)
+  plan.play({from: 6, loopStart: 6, until: 14})
+  const [a] = sources
+  ctx.currentTime = a.when + 2.4
+  plan.play({from: 6, loopStart: 6, until: 14, blend: true})
+  const next = sources[4]
+  near(next.offset - a.offset, next.when - a.when)
+  assert.ok(a.stopAt > next.when, "deck A should overlap its phase-aligned replacement")
+})
+
 test("automatic loop retains both margins and catches up without replaying missed rounds", async t => {
   const {ctx, sources, plan, frame} = await setup(t)
   const loopStart = plan.enter - 1.5, until = plan.exit + 1.5

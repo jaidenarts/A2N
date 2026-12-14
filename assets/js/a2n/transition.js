@@ -1,4 +1,6 @@
-import {mixPlan, peakSampler} from "./mix_plan.js"
+import {mixPlan, peakSampler, syncRate} from "./mix_plan.js"
+import {lockPitch} from "./pitch_lock.js"
+import {connectFilter} from "./mix_filters.js"
 
 const SEG = 34
 const MAX_FILE = 45e6
@@ -6,6 +8,7 @@ let current = null
 
 export const previewing = () => current !== null
 export function stopPreview() { current?.stop() }
+export function filterPreview(enabled) { current?.setFilter(enabled) }
 
 // Called from a user gesture, including resume on mobile.
 export function audioContext() {
@@ -41,59 +44,94 @@ export async function prepareTransition({ctx, a, b, urlA, urlB, dropB = null, si
   const describe = ({buf, from}, bpm) => ({
     from, duration: buf.duration, bpm, phase: a.bpm && b.bpm ? beatPhase(buf, bpm) : 0
   })
-  const auto = mixPlan(describe(first, a.bpm), {...describe(second, b.bpm), trackDuration: b.dur}, dropB)
-  const {total, rate} = auto
-  const sampleA = peakSampler(first.buf, total), sampleB = peakSampler(second.buf, total, rate)
-  const offsetA = Math.max(0, auto.fromA - first.from)
-  const guideA = sampleA(0, total, offsetA)
-
-  function playable(plan) {
-    const {enter, exit, fromB} = plan
-    const offsetB = Math.max(0, fromB - second.from)
-    const tracks = [
-      {buf: first.buf, start: 0, end: exit, offset: offsetA, speed: 1},
-      {buf: second.buf, start: enter, end: total, offset: offsetB, speed: rate}
-    ]
-    return {
-      ...plan,
-      guideA, guideB: sampleB(0, total, offsetB - enter * rate),
-      peaksA: sampleA(0, exit, offsetA), peaksB: sampleB(enter, total, offsetB),
-      adjust: values => playable(plan.adjust(values)),
-      play: options => play(ctx, tracks, plan, signal, options)
+  const left = describe(first, a.bpm)
+  const right = {...describe(second, b.bpm), trackDuration: b.dur}
+  const original = mixPlan(left, right, dropB)
+  const ratio = syncRate(left.bpm, right.bpm)
+  let synced
+  async function synchronize() {
+    check(signal)
+    if (!ratio) throw new Error("BPM non disponibili")
+    if (!synced) {
+      synced = lockPitch(ctx, second.buf, ratio, signal).then(buffer => {
+        check(signal)
+        return deck(mixPlan(left, right, dropB, original), buffer)
+      }).catch(error => { synced = null; throw error })
     }
+    return synced
   }
-  return playable(auto)
+
+  function deck(base, bufferB) {
+    const {total, rate} = base
+    const sampleA = peakSampler(first.buf, total), sampleB = peakSampler(bufferB, total)
+    const offsetA = Math.max(0, base.fromA - first.from)
+    const guideA = sampleA(0, total, offsetA)
+    function playable(plan) {
+      const {enter, exit, fromB} = plan
+      // The processed buffer is already at target tempo. File cues stay in original seconds.
+      const offsetB = Math.max(0, (fromB - second.from) / rate)
+      const tracks = [
+        {buf: first.buf, start: 0, end: exit, offset: offsetA},
+        {buf: bufferB, start: enter, end: total, offset: offsetB}
+      ]
+      return {
+        ...plan, syncRate: ratio, synchronize,
+        guideA, guideB: sampleB(0, total, offsetB - enter),
+        peaksA: sampleA(0, exit, offsetA), peaksB: sampleB(enter, total, offsetB),
+        adjust: values => playable(plan.adjust(values)),
+        play: options => play(ctx, tracks, plan, signal, options)
+      }
+    }
+    return playable(base)
+  }
+  return deck(original, second.buf)
 }
 
-function play(ctx, tracks, plan, signal, {from = 0, until, loopStart, onTick, onEnd} = {}) {
+function play(ctx, tracks, plan, signal, {from = 0, until, loopStart, filtered = false, blend = false, onTick, onEnd} = {}) {
   check(signal)
-  stopPreview()
   const {enter, exit, fade, total, gains} = plan
+  const startTime = ctx.currentTime + 0.008
+  // The playhead follows animation frames. Use the audio clock to keep A in phase on Sync.
+  const overlap = blend && current ? .025 : 0
+  if (overlap) {
+    from = current.position(startTime)
+    current.replace(startTime, overlap)
+  } else stopPreview()
   until = Number.isFinite(until) ? Math.max(0, Math.min(total, until)) : total
   from = Number.isFinite(from) ? Math.max(0, from) : 0
   const period = Number.isFinite(loopStart) && loopStart >= 0 && loopStart < until ? until - loopStart : 0
   if (period && (from < loopStart || from >= until)) from = loopStart
   if (from >= until) { onTick?.(until); onEnd?.(); return }
-  const startTime = ctx.currentTime + 0.008
   const firstEnd = startTime + (until - from)
   const nodes = new Set()
   let raf, nextAt = firstEnd
-  const session = {stop: () => finish(false)}
-  function finish(natural) {
+  const session = {
+    stop: () => finish(false),
+    replace: (at, duration) => finish(false, at, duration),
+    position: now => now < firstEnd ? from + Math.max(0, now - startTime)
+      : period ? loopStart + (now - firstEnd) % period : until,
+    setFilter(enabled) {
+      filtered = enabled
+      for (const node of nodes) node.filter.set(enabled)
+    }
+  }
+  function finish(natural, at = 0, duration = .005) {
     if (current !== session) return
     current = null
     signal?.removeEventListener("abort", session.stop)
     cancelAnimationFrame(raf)
-    for (const {source, gain, start, end} of nodes) {
+    for (const {source, gain, filter, start, end} of nodes) {
       source.onended = null
-      const release = () => { source.disconnect(); gain.disconnect() }
+      const release = () => { source.disconnect(); filter?.disconnect(); gain.disconnect() }
       const now = ctx.currentTime
       // Silence the previous slice just before the new one starts when seeking mid-beat.
       if (!natural && ctx.state === "running" && now > start && now < end) {
-        const stop = Math.min(now + 0.005, end)
+        const hold = Math.min(end, Math.max(at, now))
+        const stop = Math.min(hold + duration, end)
         const level = gain.gain.value
         gain.gain.cancelScheduledValues(now)
         gain.gain.setValueAtTime(level, now)
+        if (hold > now) gain.gain.setValueAtTime(level, hold)
         gain.gain.linearRampToValueAtTime(0, stop)
         source.onended = release
         source.stop(stop)
@@ -108,7 +146,7 @@ function play(ctx, tracks, plan, signal, {from = 0, until, loopStart, onTick, on
     if (current !== session) return
     const now = ctx.currentTime
     if (!period && now >= firstEnd) return finish(true)
-    onTick?.(now < firstEnd ? from + Math.max(0, now - startTime) : loopStart + (now - firstEnd) % period)
+    onTick?.(session.position(now))
     if (current === session) raf = requestAnimationFrame(tick)
   }
 
@@ -123,7 +161,7 @@ function play(ctx, tracks, plan, signal, {from = 0, until, loopStart, onTick, on
   function schedule(begin, when) {
     const clock = t => when + (t - begin)
     const pass = []
-    tracks.forEach(({buf, start, end, offset, speed}, i) => {
+    tracks.forEach(({buf, start, end, offset}, i) => {
       if (begin >= end || until <= start) return
       // Only source nodes are single-use. Pause, seek and replay all reuse the decoded buffers.
       const source = ctx.createBufferSource(), gain = ctx.createGain()
@@ -132,12 +170,13 @@ function play(ctx, tracks, plan, signal, {from = 0, until, loopStart, onTick, on
       pass.push(node)
       nodes.add(node)
       source.buffer = buf
-      source.playbackRate.value = speed
-      source.connect(gain)
+      source.playbackRate.value = 1
+      node.filter = connectFilter(ctx, source, gain, {lane: i, at, stop, enter, exit, clock, enabled: filtered})
       gain.connect(ctx.destination)
       // Short ramps avoid clicks when a seek or a loop cuts through a non-zero waveform.
       const edge = Math.min(0.005, (stop - at) / 3)
-      const first = at + edge, last = stop - edge
+      const attack = overlap && when === startTime && begin === at ? Math.min(overlap, (stop - at) / 3) : edge
+      const first = at + attack, last = stop - edge
       gain.gain.setValueAtTime(0, clock(at))
       gain.gain.linearRampToValueAtTime(gains(first)[i], clock(first))
       for (const t of [enter, exit, fade]) {
@@ -151,11 +190,12 @@ function play(ctx, tracks, plan, signal, {from = 0, until, loopStart, onTick, on
         for (const n of pass) {
           nodes.delete(n)
           n.source.disconnect()
+          n.filter.disconnect()
           n.gain.disconnect()
         }
         queueNext()
       }
-      source.start(clock(at), offset + (at - start) * speed)
+      source.start(clock(at), offset + (at - start))
       source.stop(clock(stop))
     })
   }
