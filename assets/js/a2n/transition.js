@@ -1,4 +1,4 @@
-import {mixPlan, timelinePeaks} from "./mix_plan.js"
+import {mixPlan, peakSampler} from "./mix_plan.js"
 
 const SEG = 34
 const MAX_FILE = 45e6
@@ -41,29 +41,43 @@ export async function prepareTransition({ctx, a, b, urlA, urlB, dropB = null, si
   const describe = ({buf, from}, bpm) => ({
     from, duration: buf.duration, bpm, phase: a.bpm && b.bpm ? beatPhase(buf, bpm) : 0
   })
-  const plan = mixPlan(describe(first, a.bpm), {...describe(second, b.bpm), trackDuration: b.dur}, dropB)
-  const {total, enter, exit, rate, fromA, fromB} = plan
-  const tracks = [
-    {buf: first.buf, start: 0, end: exit, offset: Math.max(0, fromA - first.from), speed: 1},
-    {buf: second.buf, start: enter, end: total, offset: Math.max(0, fromB - second.from), speed: rate}
-  ]
-  const [peaksA, peaksB] = tracks.map(({buf, start, end, offset, speed}) =>
-    timelinePeaks(buf, total, start, end, offset, speed))
-  return {...plan, peaksA, peaksB, play: options => play(ctx, tracks, plan, signal, options)}
+  const auto = mixPlan(describe(first, a.bpm), {...describe(second, b.bpm), trackDuration: b.dur}, dropB)
+  const {total, rate} = auto
+  const sampleA = peakSampler(first.buf, total), sampleB = peakSampler(second.buf, total, rate)
+  const offsetA = Math.max(0, auto.fromA - first.from)
+  const guideA = sampleA(0, total, offsetA)
+
+  function playable(plan) {
+    const {enter, exit, fromB} = plan
+    const offsetB = Math.max(0, fromB - second.from)
+    const tracks = [
+      {buf: first.buf, start: 0, end: exit, offset: offsetA, speed: 1},
+      {buf: second.buf, start: enter, end: total, offset: offsetB, speed: rate}
+    ]
+    return {
+      ...plan,
+      guideA, guideB: sampleB(0, total, offsetB - enter * rate),
+      peaksA: sampleA(0, exit, offsetA), peaksB: sampleB(enter, total, offsetB),
+      adjust: values => playable(plan.adjust(values)),
+      play: options => play(ctx, tracks, plan, signal, options)
+    }
+  }
+  return playable(auto)
 }
 
-function play(ctx, tracks, plan, signal, {from = 0, until, onTick, onEnd} = {}) {
+function play(ctx, tracks, plan, signal, {from = 0, until, loopStart, onTick, onEnd} = {}) {
   check(signal)
   stopPreview()
   const {enter, exit, fade, total, gains} = plan
   until = Number.isFinite(until) ? Math.max(0, Math.min(total, until)) : total
   from = Number.isFinite(from) ? Math.max(0, from) : 0
+  const period = Number.isFinite(loopStart) && loopStart >= 0 && loopStart < until ? until - loopStart : 0
+  if (period && (from < loopStart || from >= until)) from = loopStart
   if (from >= until) { onTick?.(until); onEnd?.(); return }
   const startTime = ctx.currentTime + 0.008
-  const clock = t => startTime + (t - from)
-  const position = () => Math.min(until, from + Math.max(0, ctx.currentTime - startTime))
-  const nodes = []
-  let raf
+  const firstEnd = startTime + (until - from)
+  const nodes = new Set()
+  let raf, nextAt = firstEnd
   const session = {stop: () => finish(false)}
   function finish(natural) {
     if (current !== session) return
@@ -92,21 +106,31 @@ function play(ctx, tracks, plan, signal, {from = 0, until, onTick, onEnd} = {}) 
   }
   function tick() {
     if (current !== session) return
-    const t = position()
-    if (t >= until) return finish(true)
-    onTick?.(t)
+    const now = ctx.currentTime
+    if (!period && now >= firstEnd) return finish(true)
+    onTick?.(now < firstEnd ? from + Math.max(0, now - startTime) : loopStart + (now - firstEnd) % period)
     if (current === session) raf = requestAnimationFrame(tick)
   }
 
-  current = session
-  signal?.addEventListener("abort", session.stop, {once: true})
-  try {
+  // Keep one full pass queued. If JS stalls longer than that, rejoin the audio clock in phase.
+  function queueNext() {
+    const when = Math.max(nextAt, ctx.currentTime)
+    const skipped = (when - nextAt) % period
+    nextAt = when + (period - skipped)
+    schedule(loopStart + skipped, when)
+  }
+
+  function schedule(begin, when) {
+    const clock = t => when + (t - begin)
+    const pass = []
     tracks.forEach(({buf, start, end, offset, speed}, i) => {
-      if (from >= end || until <= start) return
+      if (begin >= end || until <= start) return
       // Only source nodes are single-use. Pause, seek and replay all reuse the decoded buffers.
       const source = ctx.createBufferSource(), gain = ctx.createGain()
-      const at = Math.max(start, from), stop = Math.min(end, until)
-      nodes.push({source, gain, start: clock(at), end: clock(stop)})
+      const at = Math.max(start, begin), stop = Math.min(end, until)
+      const node = {source, gain, start: clock(at), end: clock(stop)}
+      pass.push(node)
+      nodes.add(node)
       source.buffer = buf
       source.playbackRate.value = speed
       source.connect(gain)
@@ -121,11 +145,26 @@ function play(ctx, tracks, plan, signal, {from = 0, until, onTick, onEnd} = {}) 
       }
       gain.gain.linearRampToValueAtTime(gains(last)[i], clock(last))
       gain.gain.linearRampToValueAtTime(0, clock(stop))
-      // End on the audio clock even if the browser suspends animation frames.
-      if (i === 1 || until <= enter) source.onended = () => finish(true)
+      if (i === 1 || until <= enter) source.onended = () => {
+        if (current !== session || !nodes.has(node)) return
+        if (!period) return finish(true)
+        for (const n of pass) {
+          nodes.delete(n)
+          n.source.disconnect()
+          n.gain.disconnect()
+        }
+        queueNext()
+      }
       source.start(clock(at), offset + (at - start) * speed)
       source.stop(clock(stop))
     })
+  }
+
+  current = session
+  signal?.addEventListener("abort", session.stop, {once: true})
+  try {
+    schedule(from, startTime)
+    if (period) queueNext()
     raf = requestAnimationFrame(tick)
   } catch (error) {
     session.stop()
@@ -138,7 +177,7 @@ function windowStart(duration, tail, cue) {
   const last = Math.max(0, duration - SEG)
   if (tail) return last
   const target = Number.isFinite(cue) && cue >= 0 && cue < duration ? cue : duration * 0.3
-  return Math.min(last, Math.max(0, target - (SEG - 10)))
+  return Math.min(last, Math.max(0, target - SEG / 2))
 }
 
 async function segment(ctx, url, track, tail, cue, signal) {

@@ -1,5 +1,6 @@
 import {$, esc, use, fmt, coverHtml, RM} from "./ui"
 import {audioContext, prepareTransition, stopPreview} from "./transition"
+import {cueTime, mixEditor} from "./mix_editor"
 
 const percent = n => (n * 100).toFixed(3) + "%"
 const write = (node, text) => { if (node.textContent !== text) node.textContent = text }
@@ -21,6 +22,7 @@ function markup(a, b) {
     <div class="pass-light glow-a" aria-hidden="true">${coverHtml(a)}</div>
     <div class="pass-light glow-b" aria-hidden="true">${coverHtml(b)}</div>
     <div class="pass-head"><h2 id="pass-title">Prova il passaggio</h2>
+      <button data-adjust aria-expanded="false" disabled>${use("edit")}<span>Regola</span></button>
       <button data-points title="Copia punti del mix" aria-label="Copia punti del mix" disabled>${use("copy")}<span>Copia punti</span></button>
       <button class="ib" data-dismiss aria-label="Chiudi la prova">${use("x")}</button>
     </div>
@@ -42,14 +44,30 @@ function markup(a, b) {
         <div class="pass-status"><span class="pass-stage"></span><span class="pass-tuning num"></span></div>
         <div class="pass-timeline">
           <span class="pass-in">Entra B</span><span class="pass-out">Esce A</span>
-          <div class="pass-plot" aria-hidden="true">
+          <div class="pass-handle num" data-edit="exit" role="slider" aria-label="Uscita di A" tabindex="0">
+            <b>${use("grip")}OUT A <span></span></b>
+          </div>
+          <div class="pass-plot">
             <div class="pass-cross"></div>
-            <canvas></canvas>
+            <canvas aria-hidden="true"></canvas>
+            <div data-edit="shift" role="slider" aria-label="Sposta B rispetto ad A" tabindex="0"></div>
             <span class="pass-cursor"></span>
+          </div>
+          <div class="pass-handle num" data-edit="enter" role="slider" aria-label="Ingresso di B" tabindex="0">
+            <b>${use("grip")}IN B <span></span></b>
           </div>
           <input type="range" min="0" step="0.01" value="0" aria-label="Posizione nella prova" />
         </div>
         <div class="pass-stamps num"><span data-time>0:00</span><span class="pass-source"></span><span data-length></span></div>
+        <div class="pass-tools">
+          <span class="pass-hint">Trascina B<span> per allinearla ad A</span></span>
+          <div class="pass-nudge">
+            <button data-nudge="-1" aria-label="Anticipa B di 10 millisecondi" title="Anticipa B di 10 ms">−</button>
+            <span class="pass-offset num" aria-live="polite"></span>
+            <button data-nudge="1" aria-label="Ritarda B di 10 millisecondi" title="Ritarda B di 10 ms">+</button>
+          </div>
+          <button data-reset title="Ripristina i punti automatici" aria-label="Ripristina il passaggio automatico">${use("undo")}<span>Ripristina</span></button>
+        </div>
         <div class="pass-controls">
           <button data-repeat aria-pressed="false" title="Ripeti la parte in cui i brani si sovrappongono">${repeatIcon}<span>Loop mix</span></button>
           <button class="pass-play" data-listen aria-label="Pausa" autofocus>${use("pause")}</button>
@@ -61,74 +79,97 @@ function markup(a, b) {
 }
 
 // Paint the audio once per size. Only the playhead and the two sleeves follow the audio clock.
-function paintLanes(canvas, plan) {
+function paintLanes(canvas, plan, editing) {
   const scale = Math.min(devicePixelRatio || 1, 2)
   const w = canvas.clientWidth, h = canvas.clientHeight
   if (!w || !h) return
-  canvas.width = Math.round(w * scale)
-  canvas.height = Math.round(h * scale)
+  const width = Math.round(w * scale), height = Math.round(h * scale)
+  if (canvas.width !== width) canvas.width = width
+  if (canvas.height !== height) canvas.height = height
   const c = canvas.getContext("2d")
-  c.scale(scale, scale)
+  c.setTransform(scale, 0, 0, scale, 0, 0)
+  c.clearRect(0, 0, w, h)
   const colors = getComputedStyle(canvas)
   const n = Math.min(plan.peaksA.length, Math.round(w / (w < 430 ? 2.45 : 3.2)))
   const dx = w / n
-  const max = Math.max(.25, ...plan.peaksA, ...plan.peaksB)
-  for (const [lane, peaks] of [plan.peaksA, plan.peaksB].entries()) {
+  const lanes = editing ? [plan.guideA, plan.guideB] : [plan.peaksA, plan.peaksB]
+  const max = Math.max(.25, ...lanes[0], ...lanes[1])
+  for (const [lane, peaks] of lanes.entries()) {
     const mid = h * (lane ? .75 : .25)
     c.fillStyle = colors.getPropertyValue(lane ? "--pass-b" : "--pass-a").trim()
     c.globalAlpha = .24
     c.fillRect(0, mid, w, 1)
+    if (editing && plan.beats) {
+      const {period, origin} = plan.beats[lane]
+      const first = origin - Math.floor(origin / period) * period
+      c.globalAlpha = .85
+      // The short ticks meet at the seam when the estimated beats line up.
+      if (period * w / plan.total > 2) {
+        for (let t = first; t < plan.total; t += period) {
+          c.fillRect(Math.round(t * w / plan.total), h / 2 + (lane ? 1 : -8), 1.5, 7)
+        }
+      }
+    }
     for (let i = 0; i < n; i++) {
       const t = (i + .5) / n * plan.total
       let level = 0
       for (let j = Math.floor(i * peaks.length / n); j < Math.floor((i + 1) * peaks.length / n); j++) level = Math.max(level, peaks[j])
       if (level <= 0) continue
       const gain = Math.min(1, plan.gains(t)[lane])
-      const bar = Math.max(2, (level / max) * h * .44 * (.24 + .76 * gain))
-      c.globalAlpha = .38 + .62 * gain
+      const bar = Math.max(2, (level / max) * (editing ? h * .5 - 20 : h * .44) * (editing ? 1 : .24 + .76 * gain))
+      const outside = lane ? t < plan.enter : t >= plan.exit
+      c.globalAlpha = editing && outside ? .2 : .38 + .62 * gain
       c.fillRect(i * dx, mid - bar / 2, dx * .68, bar)
     }
   }
 }
 
-function mixNotes(a, b, plan, source, speed) {
+function mixNotes(a, b, plan, source, speed, modified) {
   const song = t => [t.artist, t.title].filter(Boolean).join(" – ")
-  const stamp = t => fmt(Math.round(t))
+  const stamp = modified ? cueTime : t => fmt(Math.round(t))
   const entry = `A ${stamp(plan.fromA + plan.enter)} → B ${stamp(plan.fromB)}`
   const cue = plan.dropAt != null && source ? `${source.label} ${stamp(source.seconds)}` : ""
   const text = [
     `A · ${song(a)}`, `B · ${song(b)}`,
-    `Ingresso indicativo: ${entry}`,
+    `${modified ? "IN B" : "Ingresso indicativo"}: ${entry}`,
     `Uscita A: ${stamp(plan.fromA + plan.exit)}`, speed, cue
   ].filter(Boolean).join("\n")
   return {entry, cue, text}
 }
 
-function bindCopy(el, text) {
+function bindCopy(el) {
   const button = $("[data-points]", el)
   const note = $(".pass-note", el)
   const area = $("textarea", note)
-  area.value = text
   button.disabled = false
   let timer
+  function restore() {
+    clearTimeout(timer)
+    button.innerHTML = use("copy") + "<span>Copia punti</span>"
+    button.setAttribute("aria-label", "Copia punti del mix")
+  }
   button.onclick = async () => {
     if (!note.hidden) { note.hidden = true; return }
+    const text = area.value
     try {
       await navigator.clipboard.writeText(text)
-      if (!el.open) return
+      if (!el.open || area.value !== text) return
       button.innerHTML = use("check") + "<span>Copiati</span>"
       button.setAttribute("aria-label", "Punti copiati")
       clearTimeout(timer)
-      timer = setTimeout(() => {
-        button.innerHTML = use("copy") + "<span>Copia punti</span>"
-        button.setAttribute("aria-label", "Copia punti del mix")
-      }, 1800)
+      timer = setTimeout(restore, 1800)
     } catch (_) {
-      if (!el.open) return
+      if (!el.open || area.value !== text) return
       note.hidden = false
       area.focus()
       area.select()
     }
+  }
+  return text => {
+    if (area.value === text) return
+    if (timer) { restore(); timer = null }
+    note.hidden = true
+    area.value = text
   }
 }
 
@@ -151,24 +192,34 @@ function timeline(el, plan, source, first, second, renderArt) {
   const at = sel => $(sel, el)
   const slider = at("input"), canvas = at("canvas")
   const cursor = at(".pass-cursor"), stamp = at("[data-time]"), stage = at(".pass-stage")
-  const {enter, exit, total, rate} = plan
+  const {total, rate} = plan
   slider.max = total
-  el.style.setProperty("--enter", percent(enter / total))
-  el.style.setProperty("--exit", percent(exit / total))
-  at(".pass-timeline").classList.toggle("tight", (exit - enter) / total < .28)
   at("[data-length]").textContent = fmt(Math.ceil(total))
   const tuning = rate !== 1
     ? `Velocità B ${rate > 1 ? "+" : "−"}${Math.abs(100 * (rate - 1)).toFixed(1).replace(".", ",")}%` : "Velocità originale"
-  at(".pass-tuning").textContent = tuning
-  const notes = mixNotes(first, second, plan, source, tuning)
-  bindCopy(el, notes.text)
-  at(".pass-source").textContent = [notes.entry, notes.cue].filter(Boolean).join("  ·  ")
-  at(".pass-source").title = "Punti indicativi nei brani originali"
-  const observer = new ResizeObserver(() => paintLanes(canvas, plan))
+  const different = rate === 1 && first.bpm && second.bpm && first.bpm !== second.bpm
+  at(".pass-tuning").textContent = different ? "BPM diversi" : tuning
+  const setCopy = bindCopy(el)
+  let editing = false
+  const paint = () => paintLanes(canvas, plan, editing)
+  const observer = new ResizeObserver(paint)
   observer.observe(canvas)
-  paintLanes(canvas, plan)
+  function update(next, edit, modified) {
+    plan = next
+    editing = edit
+    const {enter, exit} = plan
+    el.style.setProperty("--enter", percent(enter / total))
+    el.style.setProperty("--exit", percent(exit / total))
+    const notes = mixNotes(first, second, plan, source, tuning, modified)
+    setCopy(notes.text)
+    at(".pass-source").textContent = editing ? `Mix di ${(exit - enter).toFixed(2).replace(".", ",")} s`
+      : [notes.entry, modified ? null : notes.cue].filter(Boolean).join("  ·  ")
+    paint()
+  }
+  update(plan, false, false)
   let lastSecond = -1
   const render = (time, force = false) => {
+    const {enter, exit} = plan
     const second = Math.floor(time)
     const reduce = RM()
     if (!force && reduce && lastSecond === second) return
@@ -185,9 +236,10 @@ function timeline(el, plan, source, first, second, renderArt) {
     if (reduce) return
     const [outgoing, incoming] = plan.gains(Math.min(time, total - .1))
     const mix = time >= exit ? 1 : incoming / Math.max(.001, outgoing + incoming)
-    renderArt(mix)
+    // Short loops would otherwise flash between both covers at every wrap.
+    renderArt(el.classList.contains("looping") && exit - enter < 2 ? .5 : mix)
   }
-  return {render, destroy: () => observer.disconnect()}
+  return {render, update, destroy: () => observer.disconnect()}
 }
 
 export function openRehearsal({a, b, source, urls, finish}) {
@@ -202,6 +254,11 @@ export function openRehearsal({a, b, source, urls, finish}) {
   const controller = new AbortController()
   let ctx, plan, view, time = 0, playing = false, loop = false, drag = null
   let loopStart, loopEnd
+  function loopBounds(exact) {
+    const pad = exact ? 0 : 1.5
+    loopStart = Math.max(0, plan.enter - pad)
+    loopEnd = Math.min(plan.total, plan.exit + pad)
+  }
   const close = (mode = "return") => {
     if (controller.signal.aborted) return
     controller.abort()
@@ -232,11 +289,10 @@ export function openRehearsal({a, b, source, urls, finish}) {
     status(true)
     try {
       plan.play({
-        from, until: loop ? loopEnd : plan.total,
+        from, until: loop ? loopEnd : plan.total, loopStart: loop ? loopStart : undefined,
         onTick(t) { time = t; view.render(time) },
         onEnd() {
           if (controller.signal.aborted) return
-          if (loop) return start(loopStart)
           time = plan.total
           status(false)
           view.render(time, true)
@@ -286,7 +342,7 @@ export function openRehearsal({a, b, source, urls, finish}) {
     seek(((e.clientX - rect.left) / rect.width) * plan.total, false)
   }
   slider.onpointerdown = e => {
-    if (e.button || drag) return
+    if (e.button || !e.isPrimary || drag) return
     e.preventDefault()
     if (e.pointerType === "mouse") slider.focus({preventScroll: true})
     slider.setPointerCapture(e.pointerId)
@@ -314,11 +370,26 @@ export function openRehearsal({a, b, source, urls, finish}) {
       const ready = await prepareTransition({ctx, a, b, urlA, urlB, dropB: source?.seconds ?? null, signal})
       if (signal.aborted) return
       plan = ready
-      loopStart = Math.max(0, plan.enter - 1.5)
-      loopEnd = Math.min(plan.total, plan.exit + 1.5)
+      loopBounds(false)
       at(".pass-wait").hidden = true
       at(".pass-scene").removeAttribute("inert")
       view = timeline(el, plan, source, a, b, renderArt)
+      mixEditor(el, plan, {
+        pause() {
+          const resume = playing
+          pause()
+          return resume
+        },
+        apply(next, {editing, modified, resume}) {
+          plan = next
+          const previousStart = loopStart, previousEnd = loopEnd
+          loopBounds(editing || modified)
+          if (loop && (time < loopStart || time >= loopEnd)) time = loopStart
+          view.update(plan, editing, modified)
+          if (resume || (loop && playing && (loopStart !== previousStart || loopEnd !== previousEnd))) start(time)
+          else view.render(time, true)
+        }
+      })
       play.focus({preventScroll: true})
       if (document.hidden) { status(false); view.render(0, true) }
       else start(0)

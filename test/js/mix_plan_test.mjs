@@ -30,6 +30,77 @@ test("continuing on B keeps the playhead except at the end of a short edit", () 
   assert.equal(long.continueAt(long.total), long.fromB + (long.total - long.enter) * long.rate)
 })
 
+test("moving B shifts its cue and beat grid while each fade handle leaves the alignment intact", () => {
+  const a = {duration: 34, from: 146, bpm: 126, phase: 0.21}
+  const b = {duration: 34, from: 43, bpm: 120, phase: 0.06}
+  const auto = mixPlan(a, b, 60)
+  const moved = auto.adjust({shift: 1.25})
+  const edited = moved.adjust({enter: 8}).adjust({exit: 12})
+  assert.equal(auto.shift, 0)
+  assert.ok(auto.limits.shift[0] < -1 && auto.limits.shift[1] > 1)
+  assert.equal(moved.enter, auto.enter)
+  assert.equal(moved.exit, auto.exit)
+  assert.deepEqual([edited.enter, edited.exit, edited.shift], [8, 12, 1.25])
+  assert.deepEqual(edited.beats, moved.beats)
+  assert.deepEqual(edited.beats[0], auto.beats[0])
+  near(auto.beats[0].origin, a.phase - (auto.fromA - a.from))
+  near(edited.beats[0].period, 60 / a.bpm)
+  near(edited.beats[1].period, 60 / (b.bpm * edited.rate))
+  near(edited.beats[1].origin - auto.beats[1].origin, 1.25)
+  near(edited.beats[1].origin, edited.enter + (b.phase - (edited.fromB - b.from)) / edited.rate)
+  near(edited.fromB, auto.fromB + (8 - auto.enter - 1.25) * auto.rate)
+  near(edited.dropAt, auto.dropAt + 1.25)
+  near(edited.continueAt(10), moved.continueAt(10))
+  near(edited.continueAt(edited.dropAt), 60)
+  assert.deepEqual(edited.gains(10), [0.5, 0.5])
+  const reset = edited.adjust(auto)
+  assert.deepEqual(reset.limits, auto.limits)
+  assert.deepEqual(reset.beats, auto.beats)
+  assert.equal(mixPlan(a, {...b, bpm: null}, 60).beats, null)
+  assert.equal(mixPlan({...a, bpm: 0}, b, 60).beats, null)
+  const different = mixPlan({...a, bpm: 100}, b, 60)
+  assert.deepEqual(different.beats.map(grid => grid.period), [0.6, 0.5])
+})
+
+test("the cue reappears after dragging B back into the audible range", () => {
+  const auto = mixPlan({duration: 34}, {duration: 34}, 17)
+  const early = auto.adjust({shift: -100})
+  const late = auto.adjust({shift: 100})
+  assert.equal(early.shift, auto.limits.shift[0])
+  assert.equal(late.shift, auto.limits.shift[1])
+  assert.equal(early.dropAt, null)
+  assert.equal(late.dropAt, null)
+  near(early.adjust({shift: 0}).dropAt, auto.dropAt)
+  near(late.adjust({shift: 0}).dropAt, auto.dropAt)
+})
+
+test("moving one control against either edge never exposes missing audio or collapses a short fade", () => {
+  for (const x of [0.2, 1.1, 3.1, 7, 34]) for (const y of [0.3, 5, 17, 34]) {
+    for (const cue of [null, 0, y / 2, y - 0.01]) {
+      const auto = mixPlan({duration: x, from: 11, bpm: 124}, {duration: y, from: 5, bpm: 130}, cue == null ? null : cue + 5)
+      let p = auto
+      for (const key of ["shift", "enter", "exit", "enter", "shift", "exit"]) {
+        for (const side of [0, 1]) {
+          const next = p.adjust({[key]: side ? 1e4 : -1e4})
+          near(next[key], p.limits[key][side])
+          for (const other of ["shift", "enter", "exit"]) {
+            if (other !== key) near(next[other], p[other])
+            const [low, high] = next.limits[other]
+            assert.ok(next[other] >= low && next[other] <= high)
+          }
+          assert.ok(next.enter >= 0 && next.exit < auto.total)
+          assert.ok(next.exit - next.enter >= Math.min(0.5, auto.exit - auto.enter) - 1e-8)
+          assert.ok(next.fromA >= 11 && next.fromA + next.exit <= 11 + x + 1e-8)
+          assert.ok(next.fromB >= 5 && next.fromB + (next.total - next.enter) * next.rate <= 5 + y + 1e-8)
+          for (const fixed of ["total", "fromA", "rate"]) assert.equal(next[fixed], auto[fixed])
+          near(next.fromB, auto.fromB + (next.enter - auto.enter - next.shift) * auto.rate)
+          p = next
+        }
+      }
+    }
+  }
+})
+
 test("short edits, missing cues and late drops stay inside the decoded sound", () => {
   for (const x of [0.2, 3, 12, 34]) for (const y of [0.4, 4, 9, 34]) {
     for (const cue of [null, 0, y / 2, y - 0.01, y, y + 1]) {
@@ -118,7 +189,8 @@ test("whole-file responses, seeking, bounded loops and replay reuse the actual P
   p.play({...events, from: 9, until: 15})
   assert.ok(previewing())
   near(sources[0].offset, 29)
-  near(sources[1].offset, 19)
+  // B's decoded window begins 17 s before the cue, at 43 s in the original file.
+  near(sources[1].offset, 12)
   near(sources[0].stopAt - sources[0].when, 5)
   near(sources[1].stopAt - sources[1].when, 6)
   ctx.currentTime = sources[1].when + 2
@@ -149,6 +221,49 @@ test("partial responses respect content ranges and align EOF using decoded durat
   near(sources[0].offset, 16)
   near(sources[1].offset, 16)
   near(sources[1].when - sources[0].when, p.enter)
+})
+
+test("the audible waveform, guide, scheduled sample and seek all follow the same shift without rereading PCM", async t => {
+  const {ctx, sources, requests, decodes} = engine(t, {A: [32], B: [28]})
+  const decode = ctx.decodeAudioData
+  let reads = 0
+  ctx.decodeAudioData = async bytes => {
+    const buf = await decode(bytes)
+    if (buf.duration === 28) buf.getChannelData(0)[14000] = 1
+    const read = buf.getChannelData
+    buf.getChannelData = i => { reads++; return read(i) }
+    return buf
+  }
+  const p = await prepareTransition({ctx, a: {}, b: {}, urlA: "A", urlB: "B", dropB: 14})
+  const initialReads = reads
+  const moved = p.adjust({shift: 2, enter: 8, exit: 12})
+  const peakAt = (plan, key) => (plan[key].indexOf(1) + 0.5) * plan.total / plan[key].length
+  near(moved.dropAt, 16)
+  assert.ok(Math.abs(peakAt(p, "peaksB") - 14) < 0.02)
+  assert.ok(Math.abs(peakAt(moved, "peaksB") - 16) < 0.02)
+  assert.equal(peakAt(moved, "peaksB"), peakAt(moved, "guideB"))
+  assert.equal(moved.guideA, p.guideA)
+  const at = t => Math.floor(t * moved.peaksA.length / moved.total)
+  assert.equal(moved.peaksB[at(4)], 0)
+  assert.equal(moved.guideB[at(4)], 0.5)
+  assert.equal(moved.peaksA[at(13)], 0)
+  assert.equal(moved.guideA[at(13)], 0.5)
+  for (let i = 0; i < 80; i++) p.adjust({shift: i / 20})
+  assert.equal(reads, initialReads)
+  assert.equal(decodes(), 2)
+  assert.equal(requests.length, 2)
+  moved.play()
+  const [a, b] = sources
+  near(b.when - a.when, 8)
+  near(a.stopAt - a.when, 12)
+  near(b.offset, 6)
+  const cueSample = Math.round((b.offset + (moved.dropAt - 8) * b.playbackRate.value) * b.buffer.sampleRate)
+  assert.equal(b.buffer.getChannelData(0)[cueSample], 1)
+  moved.play({from: moved.dropAt})
+  assert.equal(sources.length, 3)
+  assert.equal(sources[2].buffer, b.buffer)
+  near(sources[2].offset, 14)
+  assert.equal(b.buffer.getChannelData(0)[Math.round(sources[2].offset * 1000)], 1)
 })
 
 test("small files decode once and abort never signals a natural end", async t => {
