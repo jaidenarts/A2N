@@ -11,6 +11,14 @@ defmodule A2N.Library.Queries do
   def trashed(actor), do: Track |> Ash.Query.for_read(:trashed, %{}, actor: actor) |> Ash.read!()
   def sent(actor), do: Track |> Ash.Query.for_read(:sent, %{}, actor: actor) |> Ash.read!()
 
+  @doc """
+  Quanti brani ci sono in una lista (`:library`, `:mine`, `:inbox`, `:trashed`) con le stesse regole
+  di visibilità della lettura, ma con un COUNT nel database: i numeri del menu non caricano i brani.
+  """
+  def count(action, actor) when action in [:library, :mine, :inbox, :trashed] do
+    Track |> Ash.Query.for_read(action, %{}, actor: actor) |> Ash.count!(actor: actor)
+  end
+
   def crates(actor) do
     Crate
     |> Ash.Query.for_read(:list, %{}, actor: actor)

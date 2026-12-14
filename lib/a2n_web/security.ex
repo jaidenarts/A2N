@@ -1,7 +1,7 @@
 defmodule A2NWeb.Security do
   @moduledoc """
   Intestazioni di sicurezza (CSP esplicita) e controllo d'accesso per le rotte non LiveView.
-  La CSP permette: font di Google, immagini/audio dal bucket Tigris, data: per le copertine lette dai tag.
+  La CSP permette: immagini/audio dal bucket Tigris, data: per le copertine lette dai tag. Il font è servito dall'app.
   """
 
   @behaviour Plug
@@ -19,8 +19,8 @@ defmodule A2NWeb.Security do
       [
         "default-src 'self'",
         "script-src 'self'",
-        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-        "font-src 'self' https://fonts.gstatic.com",
+        "style-src 'self' 'unsafe-inline'",
+        "font-src 'self'",
         "img-src 'self' data: blob: #{storage}",
         "media-src 'self' blob: #{storage}",
         "connect-src 'self' #{storage} wss:",

@@ -55,10 +55,10 @@ defmodule A2NWeb.Nav do
       |> MapSet.new()
 
     nav = %{
-      pending: length(Queries.inbox(user)),
-      library: length(Queries.library(user)),
-      mine: length(Queries.mine(user)),
-      trash: length(Queries.trashed(user)),
+      pending: Queries.count(:inbox, user),
+      library: Queries.count(:library, user),
+      mine: Queries.count(:mine, user),
+      trash: Queries.count(:trashed, user),
       crates: crates,
       crates_json: Present.crates_json(crates),
       vapid: A2N.WebPush.public_key()
