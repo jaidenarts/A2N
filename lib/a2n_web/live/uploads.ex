@@ -255,8 +255,11 @@ defmodule A2NWeb.Uploads do
     "#{artist} - #{title}" |> String.downcase() |> String.replace(~r/\s+/u, " ") |> String.trim()
   end
 
+  @doc "Salva un'immagine (data URL jpeg/png, max 1,5 MB) nel bucket sotto covers/. Ritorna la chiave o nil."
+  def store_image(data), do: store_cover(data)
+
   defp store_cover("data:image/" <> rest) do
-    with [mime, b64] <- String.split(rest, ";base64,", parts: 2),
+    with [mime, b64] when mime in ["jpeg", "png"] <- String.split(rest, ";base64,", parts: 2),
          {:ok, bin} <- Base.decode64(b64),
          true <- byte_size(bin) <= @max_cover do
       ext = if mime == "png", do: ".png", else: ".jpg"

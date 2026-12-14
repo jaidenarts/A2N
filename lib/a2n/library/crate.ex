@@ -30,6 +30,9 @@ defmodule A2N.Library.Crate do
       default: :shared,
       constraints: [one_of: [:shared, :personal]]
 
+    # Immagine scelta per la serata (chiave nel bucket, sotto covers/). Senza: mosaico dei brani.
+    attribute :cover_key, :string, public?: true
+
     create_timestamp :inserted_at, public?: true
     update_timestamp :updated_at
   end
@@ -58,6 +61,10 @@ defmodule A2N.Library.Crate do
 
     update :rename do
       accept [:name]
+    end
+
+    update :set_cover do
+      accept [:cover_key]
     end
 
     destroy :destroy do
@@ -94,7 +101,7 @@ defmodule A2N.Library.Crate do
       authorize_if actor_present()
     end
 
-    policy action([:rename, :destroy]) do
+    policy action([:rename, :set_cover, :destroy]) do
       authorize_if expr(scope == :shared)
       authorize_if expr(owner_id == ^actor(:id))
     end

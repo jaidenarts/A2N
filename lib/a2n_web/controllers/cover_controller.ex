@@ -12,12 +12,17 @@ defmodule A2NWeb.CoverController do
   # Il tipo è solo image/png o image/jpeg (scelto qui, non dall'utente), con nosniff; il contenuto
   # è la copertina salvata dal server sotto una chiave generata dal server.
   # sobelow_skip ["XSS.ContentType", "XSS.SendResp"]
-  def show(conn, %{"id" => id}) do
+  def show(conn, %{"id" => id}), do: serve(conn, A2N.Library.Track, id)
+
+  @doc "`/crate-cover/:id`: l'immagine scelta per una serata, con gli stessi controlli."
+  def crate(conn, %{"id" => id}), do: serve(conn, A2N.Library.Crate, id)
+
+  defp serve(conn, resource, id) do
     user = conn.assigns.current_user
 
     with {:ok, id} <- Ecto.UUID.cast(id),
          {:ok, %{cover_key: key}} when is_binary(key) and key != "" <-
-           Ash.get(A2N.Library.Track, id, actor: user),
+           Ash.get(resource, id, actor: user),
          {:ok, bin} <- A2N.Storage.get_binary(key) do
       conn
       |> put_resp_content_type(

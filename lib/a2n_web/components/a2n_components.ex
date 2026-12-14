@@ -79,6 +79,17 @@ defmodule A2NWeb.A2NComponents do
     """
   end
 
+  @doc "Immagine scelta per la serata, a tutta superficie. Va mostrata solo se c'è (`crate_cover_url` non nil)."
+  attr :crate, :map, required: true
+
+  def crate_cover(assigns) do
+    assigns = assign(assigns, :url, Present.crate_cover_url(assigns.crate))
+
+    ~H"""
+    <span class="cover" style={"--cover:url('#{@url}') center/cover no-repeat"}></span>
+    """
+  end
+
   attr :user, :map, required: true
   attr :size, :string, default: "sm"
 
@@ -271,7 +282,7 @@ defmodule A2NWeb.A2NComponents do
           <span class="m-bpm num">{@track.bpm}<small :if={@track.bpm}>BPM</small></span>
           <span class="m-key" style={@track.key && "color:#{key_color(@track.key)}"}>{@track.key}</span>
           <span :if={@left} class={["m-st num", @hot && "hot"]}>{@left}</span>
-          <span :if={!@left && @track.in_set} class="m-st">In set</span>
+          <span :if={!@left && @track.in_set && !@crate} class="m-st">In set</span>
         </div>
       </div>
       <div class="c-wave">
@@ -299,7 +310,6 @@ defmodule A2NWeb.A2NComponents do
       <div class="c-who"><.avatar user={Present.owner(@track, @ctx)} /></div>
       <div class="c-life">
         <span :if={@track.scope != :shared} class="life safe">Non scade</span>
-        <span :if={@track.scope == :shared && @track.in_set} class="life safe"><.ic name="pin" />In set</span>
         <span :if={@track.scope == :shared && !@track.in_set && @in_crate} class="life safe"><.ic name="crate" />In una serata</span>
         <span
           :if={@track.scope == :shared && !@track.in_set && !@in_crate && @left}
@@ -359,12 +369,14 @@ defmodule A2NWeb.A2NComponents do
 
   attr :title, :string, required: true
   slot :inner_block
+  slot :action, doc: "pulsante sotto il testo (es. \"Carica un brano\")"
 
   def empty(assigns) do
     ~H"""
     <div class="empty">
       <h3>{@title}</h3>
       <p>{render_slot(@inner_block)}</p>
+      <div :if={@action != []} class="row-b">{render_slot(@action)}</div>
     </div>
     """
   end

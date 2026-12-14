@@ -31,6 +31,12 @@ defmodule A2NWeb.Present do
   def cover_url(%{cover_key: key}) when is_binary(key) and key != "", do: Storage.url(key)
   def cover_url(_), do: nil
 
+  @doc "Immagine scelta per la serata (stesso schema delle copertine: indirizzo fisso + ?v=)."
+  def crate_cover_url(%{id: id, cover_key: key}) when is_binary(key) and key != "",
+    do: "/crate-cover/#{id}?v=#{:erlang.phash2(key)}"
+
+  def crate_cover_url(_), do: nil
+
   def fallback_pos(track) do
     x =
       to_string(Map.get(track, :id) || Map.get(track, :title) || "")

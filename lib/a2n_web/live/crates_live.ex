@@ -25,7 +25,8 @@ defmodule A2NWeb.CratesLive do
         <div class="cgrid">
           <.link :for={c <- @nav.crates} class="ccard" navigate={~p"/crate/#{c.id}"}>
             <div class="artwork">
-              <div class="stack">
+              <.crate_cover :if={Present.crate_cover_url(c)} crate={c} />
+              <div :if={!Present.crate_cover_url(c)} class="stack">
                 <div :for={t <- mosaic(c)}><.cover track={t} /></div>
               </div>
               <div :if={c.scope == :personal} class="badges"><span class="gp">Solo tua</span></div>

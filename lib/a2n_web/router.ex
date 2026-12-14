@@ -35,6 +35,7 @@ defmodule A2NWeb.Router do
     get "/crate/:id/playlist.m3u8", ExportController, :m3u
     get "/crate/:id/export.zip", ExportController, :zip
     get "/cover/:id", CoverController, :show
+    get "/crate-cover/:id", CoverController, :crate
   end
 
   scope "/", A2NWeb do

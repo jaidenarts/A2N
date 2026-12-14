@@ -1,0 +1,14 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "overused-font",
+        "value": "instrument sans",
+        "createdAt": "2026-12-14T10:45:15.619Z",
+        "reason": "Font scelto dal brand book di A2N (una sola famiglia, OFL): ora è solo servito dall'app invece che da Google"
+      }
+    ]
+  }
+}

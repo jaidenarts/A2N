@@ -246,6 +246,29 @@ defmodule A2NWeb.TrackActions do
     end
   end
 
+  # Immagine della serata: arriva già ritagliata e compressa dal browser (JPEG quadrato)
+  def handle("crate_cover", %{"id" => id, "data" => data}, socket) when is_binary(data) do
+    with {:ok, crate} <- Ash.get(Crate, id, actor: me(socket)),
+         key when is_binary(key) <- A2NWeb.Uploads.store_image(data),
+         {:ok, _} <- Ash.update(crate, %{cover_key: key}, action: :set_cover, actor: me(socket)) do
+      {:reply, %{ok: true}, toast(socket, "Immagine della serata aggiornata")}
+    else
+      _ ->
+        {:reply, %{ok: false},
+         toast(socket, "Non riesco a salvare l'immagine: prova con un'altra")}
+    end
+  end
+
+  # Torna il mosaico dei brani. Il file vecchio lo toglie la pulizia notturna (non è più usato).
+  def handle("crate_cover_clear", %{"id" => id}, socket) do
+    with {:ok, crate} <- Ash.get(Crate, id, actor: me(socket)),
+         {:ok, _} <- Ash.update(crate, %{cover_key: nil}, action: :set_cover, actor: me(socket)) do
+      {:noreply, toast(socket, "Immagine tolta")}
+    else
+      _ -> {:noreply, toast(socket, "Non riesco a toglierla")}
+    end
+  end
+
   def handle("delete_crate", %{"id" => id}, socket) do
     with {:ok, crate} <- Ash.get(Crate, id, actor: me(socket)),
          :ok <- Library.destroy_crate(crate, actor: me(socket)) do

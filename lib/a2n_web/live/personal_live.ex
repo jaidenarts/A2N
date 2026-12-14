@@ -35,7 +35,7 @@ defmodule A2NWeb.PersonalLive do
         <.link :if={@nav.trash > 0} navigate={~p"/cestino"} class="minilink m-only"><.ic name="trash" />Cestino ({@nav.trash})</.link>
         <div>
           <div class="sec-row">
-            <h2 class="h-sec">
+            <h2 :if={@tracks != []} class="h-sec">
               {length(@tracks)} {if length(@tracks) == 1, do: "brano", else: "brani"}
             </h2><.list_tools :if={@tracks != []} />
           </div>
@@ -44,6 +44,9 @@ defmodule A2NWeb.PersonalLive do
             <.track_row :for={t <- @shown} :key={t.id} track={t} ctx={@ctx} rank={@ranks[t.id]} />
             <.empty :if={@shown == []} title="Ancora niente">
               Carica un brano con “Solo per me”, o qui finiscono le proposte che l’altro DJ passa.
+              <:action>
+                <.link navigate={~p"/carica"} class="cta"><.ic name="up" />Carica un brano</.link>
+              </:action>
             </.empty>
           </div>
           <.empty_filtered />

@@ -54,7 +54,12 @@ defmodule A2N.Workers.Orphans do
   end
 
   defp known_keys do
-    %{rows: rows} = A2N.Repo.query!("SELECT file_key, cover_key FROM tracks")
+    # Anche le immagini delle serate sono in uso (stanno sotto covers/ come le copertine)
+    %{rows: rows} =
+      A2N.Repo.query!(
+        "SELECT file_key, cover_key FROM tracks UNION ALL SELECT cover_key, NULL FROM crates"
+      )
+
     rows |> List.flatten() |> Enum.reject(&(&1 in [nil, ""])) |> MapSet.new()
   end
 end

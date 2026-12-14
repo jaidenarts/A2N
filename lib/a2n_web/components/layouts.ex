@@ -76,7 +76,10 @@ defmodule A2NWeb.Layouts do
             class={@active == "crate-#{c.id}" && "on"}
             data-crate-link={c.id}
           >
-            <i><.cover track={first_track(c)} tag="span" /></i><span>{c.name}</span><span class="count">{c.items_count}</span>
+            <i>
+              <.crate_cover :if={A2NWeb.Present.crate_cover_url(c)} crate={c} />
+              <.cover :if={!A2NWeb.Present.crate_cover_url(c)} track={first_track(c)} tag="span" />
+            </i><span>{c.name}</span><span class="count">{c.items_count}</span>
           </.link>
           <button type="button" data-newcrate><.ic name="plus" /><span>Nuova serata</span></button>
         </div>

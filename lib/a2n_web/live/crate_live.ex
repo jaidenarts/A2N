@@ -77,13 +77,33 @@ defmodule A2NWeb.CrateLive do
         }
       >
         <.top_bar user={@me} search={false} />
-        <h1 class="h-display">{@crate.name}</h1>
-        <p class="lede num">
-          {length(@tracks)} {if length(@tracks) == 1, do: "brano", else: "brani"} · {if @length,
-            do: "#{@length} · "}{if @crate.scope == :personal,
-            do: "solo tua",
-            else: "condivisa con #{@other}"}
-        </p>
+        <%!-- Immagine della serata: tocchi e ne scegli un'altra. Senza immagine, il mosaico dei primi brani --%>
+        <div class="chead">
+          <button
+            type="button"
+            class="ccover"
+            id="crate-cover"
+            data-cratepic={@crate.id}
+            data-hascover={Present.crate_cover_url(@crate) && "1"}
+            aria-label="Cambia l'immagine della serata"
+            title="Cambia immagine"
+          >
+            <.crate_cover :if={Present.crate_cover_url(@crate)} crate={@crate} />
+            <span :if={!Present.crate_cover_url(@crate)} class="stack">
+              <span :for={t <- mosaic(@tracks, @crate)}><.cover track={t} tag="span" /></span>
+            </span>
+            <span class="ccover-ed" aria-hidden="true"><.ic name="image" /></span>
+          </button>
+          <div class="chead-t">
+            <h1 class="h-display">{@crate.name}</h1>
+            <p class="lede num">
+              {length(@tracks)} {if length(@tracks) == 1, do: "brano", else: "brani"} · {if @length,
+                do: "#{@length} · "}{if @crate.scope == :personal,
+                do: "solo tua",
+                else: "condivisa con #{@other}"}
+            </p>
+          </div>
+        </div>
         <div class="crate-acts">
           <a
             :if={@tracks != []}
@@ -249,5 +269,13 @@ defmodule A2NWeb.CrateLive do
           )
         end
     end
+  end
+
+  # Quattro riquadri: i primi brani (ripetendo il primo se sono meno di quattro)
+  defp mosaic(tracks, crate) do
+    first = List.first(tracks) || %{id: crate.id}
+
+    for i <- 0..3,
+        do: Enum.at(tracks, i) || if(tracks == [], do: %{id: "#{crate.id}#{i}"}, else: first)
   end
 end

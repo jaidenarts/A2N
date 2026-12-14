@@ -99,6 +99,7 @@ export const Page = {
     else if (d.addto) this.picker(d.addto, d.cratename, d.cratescope)
     else if ("upcrate" in d) $("#pick", this.el)?.click()
     else if (d.cratemore) this.crateMenu(b, d.cratemore, d.cratename)
+    else if (d.cratepic) this.pickCrateCover(d.cratepic)
     else if ("copy" in d) this.copyTracklist(d.cratename)
     else if ("zip" in d) this.downloadAll()
     else if ("enablepush" in d) this.enablePush(d.vapid)
@@ -243,8 +244,28 @@ export const Page = {
       {label: "Copia tracklist", icon: "copy", run: () => this.copyTracklist(name)},
       {label: "Scarica playlist per rekordbox o Serato (M3U)", icon: "dl", run: () => { window.location.href = `/crate/${id}/playlist.m3u8` }},
       {label: "Rinomina", icon: "tag", run: later(() => this.renameCrate(id, name))},
+      {label: "Cambia immagine", icon: "image", run: () => this.pickCrateCover(id)},
+      ...($("#crate-cover")?.dataset.hascover ? [{label: "Togli immagine", icon: "x", run: () => this.pushEvent("crate_cover_clear", {id})}] : []),
       "-", {label: "Elimina serata", icon: "trash", danger: true, run: later(() => this.confirmDeleteCrate(id, name))},
     ])
+  },
+
+  // Immagine della serata: scegli una foto, il browser la ritaglia quadrata (centro) e la comprime
+  // in JPEG da 900 px prima di mandarla. Anche le foto HEIC dell'iPhone arrivano già come JPEG.
+  pickCrateCover(id) {
+    const inp = document.createElement("input")
+    inp.type = "file"; inp.accept = "image/*"
+    inp.onchange = async () => {
+      const f = inp.files && inp.files[0]; if (!f) return
+      const box = $("#crate-cover"); box?.classList.add("busy")
+      try {
+        const data = await squareJpeg(f, 900)
+        await new Promise(res => this.pushEvent("crate_cover", {id, data}, res))
+      } catch (_) {
+        toast("Non riesco a leggere questa immagine: prova con un'altra")
+      } finally { box?.classList.remove("busy") }
+    }
+    inp.click()
   },
 
   renameCrate(id, name) {
@@ -558,8 +579,10 @@ export const Search = {
 // lascia la pagina "spostata" e la barra in basso resta sollevata con una fascia nera sotto.
 // Apple l'ha corretto in iOS 26.1; qui, appena la tastiera si chiude, si rimette a posto la pagina.
 const typing = () => !!document.activeElement?.matches?.("input,textarea,select,[contenteditable]")
+// Pagina ingrandita (pizzico): non si tocca niente, altrimenti la correzione combatte lo zoom e l'app si blocca
+const zoomed = () => (window.visualViewport?.scale || 1) > 1.01
 function resetViewport() {
-  if (typing()) return
+  if (typing() || zoomed()) return
   if (window.scrollY || (window.visualViewport && window.visualViewport.offsetTop)) window.scrollTo(0, 0)
   const h = document.documentElement.style
   h.minHeight = "calc(100% + 1px)"
@@ -573,10 +596,15 @@ function resetViewport() {
 // Solo iPhone/iPad: sulle app installate su computer la finestra non coincide con lo schermo
 const inApp = navigator.standalone === true && /iP(hone|ad|od)/.test(navigator.userAgent + (navigator.maxTouchPoints > 1 ? " iPad" : ""))
 function screenH() { return innerWidth < innerHeight ? Math.max(screen.width, screen.height) : Math.min(screen.width, screen.height) }
+let lastFix = 0
 export function fixShrink() {
-  if (!inApp || typing()) return false
+  if (!inApp || typing() || zoomed()) return false
   const gap = screenH() - innerHeight
   if (gap < 3 || gap > 140) return false
+  // Al massimo una volta al secondo: se iOS non si corregge, non si insiste in un ciclo
+  const now = performance.now()
+  if (now - lastFix < 1000) return false
+  lastFix = now
   const app = document.querySelector(".app"), main = document.getElementById("main")
   if (!app) return false
   const top = main ? main.scrollTop : 0
@@ -591,6 +619,11 @@ if (inApp) {
   for (const ms of [0, 250, 700, 1500, 3000]) setTimeout(fixShrink, ms)
   window.addEventListener("resize", () => setTimeout(fixShrink, 150))
   window.addEventListener("orientationchange", () => setTimeout(fixShrink, 300))
+}
+// Niente zoom col pizzico né col doppio tocco. iOS ignora user-scalable=no nel meta viewport,
+// ma i suoi eventi "gesture" si possono annullare; il doppio tocco lo ferma il CSS (touch-action).
+if (/iP(hone|ad|od)/.test(navigator.userAgent) || navigator.maxTouchPoints > 1) {
+  for (const ev of ["gesturestart", "gesturechange", "gestureend"]) document.addEventListener(ev, e => e.preventDefault(), {passive: false})
 }
 document.addEventListener("focusout", () => setTimeout(resetViewport, 80))
 window.visualViewport?.addEventListener("resize", () => setTimeout(resetViewport, 120))
@@ -740,3 +773,29 @@ document.addEventListener("click", e => {
   // Passaggio animato tra le due viste dove il browser lo permette
   if (document.startViewTransition && !RM()) document.startViewTransition(flip); else flip()
 })
+
+// Foto → quadrato centrale di `size` px, JPEG. Riduce a meno di ~1,4 MB abbassando la qualità se serve.
+async function squareJpeg(file, size) {
+  let img
+  try { img = await createImageBitmap(file, {imageOrientation: "from-image"}) }
+  catch (_) {
+    img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = URL.createObjectURL(file) })
+  }
+  const w = img.width, h = img.height, s = Math.min(w, h)
+  if (!s) throw new Error("vuota")
+  const out = Math.min(size, s)
+  const c = document.createElement("canvas"); c.width = c.height = out
+  const g = c.getContext("2d"); g.imageSmoothingQuality = "high"
+  g.drawImage(img, (w - s) / 2, (h - s) / 2, s, s, 0, 0, out, out)
+  img.close?.()
+  for (const q of [0.86, 0.75, 0.6]) {
+    const url = c.toDataURL("image/jpeg", q)
+    if (url.length < 1_800_000) return url
+  }
+  throw new Error("troppo grande")
+}
+
+// Finestra ridimensionata (o ruotata): le onde nascoste su telefono e mostrate su desktop
+// non erano mai state disegnate. Si ridisegnano quando il ridimensionamento si ferma.
+let waveResize = 0
+window.addEventListener("resize", () => { clearTimeout(waveResize); waveResize = setTimeout(() => drawAll(), 200) })
