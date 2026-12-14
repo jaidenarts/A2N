@@ -59,15 +59,20 @@ export const Page = {
     document.body.classList.toggle("v-carica", this.el.dataset.view === "carica")
     requestAnimationFrame(() => drawAll(this.el))
     Player.syncButtons()
+    Player.applyAura(this.el)
+    // Indirizzi dei file di tutti i brani della pagina, in una richiesta sola (al tocco si parte subito)
+    Player.warmUrls($$("[data-track]", this.el).map(r => r.dataset.id || r.dataset.card || trackOf(r)?.id), ids => new Promise(res => this.pushEvent("urls", {ids}, res)))
     this.bindDeck()
     this.bindSort()
   },
 
   crates() { return jsonAttr(this.el, "data-crates", []) },
   // Coda nell'ordine che vedi: solo i brani visibili coi filtri attivi, nell'ordinamento scelto
+  // Senza chiedere al telefono di misurare la pagina: visibilità dai filtri, ordine dalle posizioni nelle righe
   queue() {
-    const rows = $$("#list [data-track]", this.el).filter(r => r.offsetParent !== null)
-    rows.sort((a, b) => (+getComputedStyle(a).order || 0) - (+getComputedStyle(b).order || 0))
+    const rows = $$("#list [data-track]", this.el).filter(rowVisible)
+    const ord = {bpm: "--ob", key: "--ok", title: "--ot"}[listState.sort]
+    if (ord && $("#list[data-filterable]", this.el)) rows.sort((a, b) => (+a.style.getPropertyValue(ord) || 0) - (+b.style.getPropertyValue(ord) || 0))
     return rows.map(r => { try { return JSON.parse(r.dataset.track) } catch (_) { return null } }).filter(Boolean)
   },
 
@@ -111,7 +116,10 @@ export const Page = {
       const t = e.target.closest(".row[data-track], .card[data-track], .dcard .bigplay")
       if (!t || e.target.closest(".acts, [data-menu], [data-type-menu], canvas, .grip, input, a[data-dl]")) return
       cancel(); el = t; x0 = e.clientX; y0 = e.clientY
-      const hold = setTimeout(() => el?.classList.add("pressing"), 140)
+      // il dito è giù: se manca, si chiede subito l'indirizzo del file (arriva prima del rilascio)
+      Player.warm(t.closest("[data-track]")?.dataset.id || trackOf(t)?.id)
+      // la copertina si abbassa solo se tieni premuto davvero (un tocco normale non deve "rimbalzare")
+      const hold = setTimeout(() => el?.classList.add("pressing"), 260)
       timer = setTimeout(() => {
         clearTimeout(hold)
         const target = el; cancel()
@@ -660,8 +668,19 @@ function applyListState() {
   const list = $(L), ce = $("#cempty")
   if (list && ce) {
     const rows = list.querySelectorAll(".row")
-    ce.hidden = !rows.length || [...rows].some(r => r.offsetParent !== null)
+    ce.hidden = !rows.length || !filtering() || [...rows].some(rowVisible)
   }
+}
+
+// Una riga passa i filtri attivi? (stesse regole del foglio di stile, senza misurare niente)
+const filtering = () => !!(listState.type || listState.focus || listState.q.trim())
+function rowVisible(r) {
+  if (!r.closest(".list[data-filterable]")) return true
+  const st = listState
+  if (st.type && r.dataset.type !== st.type) return false
+  if (st.focus && !(st.focus in r.dataset)) return false
+  const words = st.q.trim().toLowerCase().split(/\s+/).filter(Boolean)
+  return !words.length || words.every(w => (r.dataset.s || "").includes(w))
 }
 
 // ---- Installazione e notifiche ----

@@ -13,30 +13,39 @@ defmodule A2NWeb.LibraryLive do
     {:ok, socket |> assign(page_title: "Libreria") |> reload()}
   end
 
-  def reload(socket), do: assign(socket, :tracks, Queries.library(socket.assigns.current_user))
-
-  @impl true
-  def render(assigns) do
-    hot = assigns.tracks |> Enum.filter(&Lifecycle.hot?(&1.expires_at)) |> Enum.sort_by(& &1.expires_at, DateTime)
+  # Tutto quello che dipende dai brani si calcola qui, una volta per caricamento, e non a ogni
+  # disegno della pagina: così LiveView manda al telefono solo le righe che cambiano davvero.
+  def reload(socket) do
+    tracks = Queries.library(socket.assigns.current_user)
+    hot = tracks |> Enum.filter(&Lifecycle.hot?(&1.expires_at)) |> Enum.sort_by(& &1.expires_at, DateTime)
 
     {rail_title, rail_note, rail} =
       cond do
         hot != [] -> {"In scadenza", "Scadono entro 24 ore: scaricali o mettili in set per tenerli.", hot}
-        length(assigns.tracks) > 8 -> {"Ultimi arrivati", "Gli ultimi brani entrati in libreria.", assigns.tracks |> sort("recent") |> Enum.take(10)}
+        length(tracks) > 8 -> {"Ultimi arrivati", "Gli ultimi brani entrati in libreria.", tracks |> sort("recent") |> Enum.take(10)}
         true -> {nil, nil, []}
       end
 
+    assign(socket,
+      tracks: tracks,
+      rail_title: rail_title,
+      rail_note: rail_note,
+      rail: rail,
+      glance: [
+        {"new", Enum.count(tracks, &Present.new?/1), "Nuovi", "Ultime 48 ore"},
+        {"hot", length(hot), "In scadenza", "Entro 24 ore"},
+        {"set", Enum.count(tracks, & &1.in_set), "In set", "Non scadono"}
+      ],
+      # Tutti i brani, dal più recente: filtri, ricerca e ordinamento li fa il browser (risposta immediata)
+      shown: sort(tracks, "recent"),
+      ranks: Present.ranks(tracks)
+    )
+  end
+
+  @impl true
+  def render(assigns) do
     assigns =
       assigns
-      |> assign(rail_title: rail_title, rail_note: rail_note, rail: rail)
-      |> assign(:glance, [
-        {"new", Enum.count(assigns.tracks, &Present.new?/1), "Nuovi", "Ultime 48 ore"},
-        {"hot", length(hot), "In scadenza", "Entro 24 ore"},
-        {"set", Enum.count(assigns.tracks, & &1.in_set), "In set", "Non scadono"}
-      ])
-      # Tutti i brani, dal più recente: filtri, ricerca e ordinamento li fa il browser (risposta immediata)
-      |> assign(:shown, sort(assigns.tracks, "recent"))
-      |> assign(:ranks, Present.ranks(assigns.tracks))
       |> assign(:me, Present.owner(%{owner_id: assigns.current_user.id}, assigns.ctx))
       |> assign(:other, other_name(assigns.ctx, assigns.current_user))
 
@@ -69,14 +78,14 @@ defmodule A2NWeb.LibraryLive do
             </div>
           </div>
           <div class="rail">
-            <.card :for={t <- @rail} track={t} ctx={@ctx} />
+            <.card :for={t <- @rail} :key={t.id} track={t} ctx={@ctx} />
           </div>
         </div>
         <div>
           <div class="sec-row"><h2 class="h-sec">Tutti i brani</h2><.list_tools /></div>
           <.chips tracks={@tracks} />
           <div class="list" id="list" data-filterable>
-            <.track_row :for={t <- @shown} track={t} ctx={@ctx} rank={@ranks[t.id]} />
+            <.track_row :for={t <- @shown} :key={t.id} track={t} ctx={@ctx} rank={@ranks[t.id]} />
             <.empty :if={@shown == []} title="Libreria vuota">Carica il primo brano: lo vedrete entrambi.</.empty>
           </div>
           <.empty_filtered />

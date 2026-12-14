@@ -143,7 +143,7 @@ defmodule A2NWeb.A2NComponents do
         <.ic name="sort" /><span data-sortlabel>Recenti</span>
       </button>
       <div class="vw" role="group" aria-label="Vista">
-        <button type="button" data-viewmode="list" aria-label="Vista lista" title="Lista"><.ic name="list" /></button>
+        <button type="button" data-viewmode="list" aria-label="Vista lista" title="Lista"><.ic name="rows" /></button>
         <button type="button" data-viewmode="cards" aria-label="Vista card" title="Card"><.ic name="grid" /></button>
       </div>
     </div>

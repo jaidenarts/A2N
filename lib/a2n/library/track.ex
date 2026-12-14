@@ -290,7 +290,8 @@ defmodule A2N.Library.Track do
     module A2NWeb.Endpoint
     prefix "library"
     publish_all :create, "changed"
-    publish_all :update, "changed"
+    # L'onda ricalcolata (set_peaks) non cambia niente di quello che si vede: nessuna ricarica
+    publish_all :update, "changed", except: [:set_peaks]
     publish_all :destroy, "changed"
   end
 end

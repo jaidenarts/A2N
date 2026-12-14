@@ -2,6 +2,8 @@ defmodule A2NWeb.ExportCoverTest do
   @moduledoc "ZIP della serata e copertine: chi può scaricarli e cosa c'è dentro."
   use A2NWeb.ConnCase, async: false
   import A2N.Fixtures
+  # assert_reply è una macro: serve il require (lega urls e at qui sotto)
+  require Phoenix.LiveViewTest
   alias A2N.{Library, Storage}
 
   # Un MP3 finto: un frame vuoto ripetuto (basta per i tag e per lo ZIP)
@@ -66,6 +68,22 @@ defmodule A2NWeb.ExportCoverTest do
   test "senza accesso niente ZIP né copertine", %{conn: conn} do
     assert conn |> get("/crate/#{Ecto.UUID.generate()}/export.zip") |> redirected_to() =~ "/sign-in"
     assert build_conn() |> get("/cover/#{Ecto.UUID.generate()}") |> redirected_to() =~ "/sign-in"
+  end
+
+  test "indirizzi dei file in blocco: solo per i brani che l'utente può vedere", %{conn: conn} do
+    nico = dj("Nico")
+    andrea = dj("Andrea")
+    visibile = track(nico, :shared)
+    privato = track(nico, :personal)
+
+    {:ok, view, _html} = Phoenix.LiveViewTest.live(log_in(conn, andrea), ~p"/")
+    Phoenix.LiveViewTest.render_hook(view, "urls", %{"ids" => [visibile.id, privato.id, "non-un-id"]})
+    Phoenix.LiveViewTest.assert_reply(view, %{urls: urls, at: at})
+
+    assert Map.keys(urls) == [visibile.id]
+    assert is_integer(at)
+    # stesso indirizzo per tutta la finestra di 20 minuti (la pagina non cambia a ogni aggiornamento)
+    assert urls[visibile.id] == A2N.Storage.url(visibile.file_key, stable: true)
   end
 
   test "la copertina ha un indirizzo fisso e resta in cache; quella di un brano privato dell'altro no", %{conn: conn} do

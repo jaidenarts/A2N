@@ -6,8 +6,10 @@ export const $$ = (s, r = document) => [...r.querySelectorAll(s)]
 export const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]))
 export const use = (id, cls = "") => `<svg class="${cls}" aria-hidden="true"><use href="#${id}"/></svg>`
 export const fmt = s => { s = Math.max(0, s || 0); return Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0") }
-export const isPhone = () => matchMedia("(max-width:860px)").matches
-export const RM = () => matchMedia("(prefers-reduced-motion: reduce)").matches
+// Una sola MediaQueryList per tipo (prima se ne creava una nuova a ogni chiamata, anche 60 volte al secondo)
+const mqPhone = matchMedia("(max-width:860px)"), mqRM = matchMedia("(prefers-reduced-motion: reduce)")
+export const isPhone = () => mqPhone.matches
+export const RM = () => mqRM.matches
 
 export function toast(m) {
   const box = $("#toasts"); if (!box) return

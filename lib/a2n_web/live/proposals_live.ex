@@ -16,7 +16,16 @@ defmodule A2NWeb.ProposalsLive do
 
   def reload(socket) do
     user = socket.assigns.current_user
-    assign(socket, inbox: Queries.inbox(user), sent: Queries.sent(user))
+    inbox = Queries.inbox(user)
+    sent = Queries.sent(user)
+
+    assign(socket,
+      inbox: inbox,
+      sent: sent,
+      top: Enum.take(inbox, 3),
+      pending: Enum.filter(sent, &(&1.proposal_state == :pending)),
+      decided: Enum.reject(sent, &(&1.proposal_state == :pending))
+    )
   end
 
   @impl true
@@ -24,9 +33,6 @@ defmodule A2NWeb.ProposalsLive do
     assigns =
       assigns
       |> assign(:me, Present.owner(%{owner_id: assigns.current_user.id}, assigns.ctx))
-      |> assign(:top, Enum.take(assigns.inbox, 3))
-      |> assign(:pending, Enum.filter(assigns.sent, &(&1.proposal_state == :pending)))
-      |> assign(:decided, Enum.reject(assigns.sent, &(&1.proposal_state == :pending)))
       |> assign(:other, A2NWeb.LibraryLive.other_name(assigns.ctx, assigns.current_user))
 
     ~H"""
@@ -47,7 +53,7 @@ defmodule A2NWeb.ProposalsLive do
               aria-roledescription="mazzo"
               aria-label="Proposte da decidere. Frecce sinistra e destra per decidere, Backspace per annullare."
             >
-              <.dcard :for={{t, i} <- @top |> Enum.with_index() |> Enum.reverse()} track={t} depth={i} ctx={@ctx} />
+              <.dcard :for={{t, i} <- @top |> Enum.with_index() |> Enum.reverse()} :key={t.id} track={t} depth={i} ctx={@ctx} />
             </div>
             <div class="decide">
               <button class="ghost left" data-decide="left"><.ic name="x" />Passa</button>
@@ -71,13 +77,13 @@ defmodule A2NWeb.ProposalsLive do
               <h2 class="h-sec">In attesa</h2>
               <p class="psub">Le hai proposte a {@other}: deve ancora decidere.</p>
               <div class="plist">
-                <.pitem :for={t <- @pending} track={t} />
+                <.pitem :for={t <- @pending} :key={t.id} track={t} />
               </div>
             </div>
             <div :if={@decided != []}>
               <h2 class="h-sec">Decise da {@other}</h2>
               <div class="plist">
-                <.pitem :for={t <- @decided} track={t} />
+                <.pitem :for={t <- @decided} :key={t.id} track={t} />
               </div>
             </div>
             <p :if={@sent == []} class="psub">Le tue proposte compaiono qui. Da Carica scegli “Proponi” per mandargli un brano.</p>

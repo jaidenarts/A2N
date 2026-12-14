@@ -10,15 +10,15 @@ defmodule A2NWeb.PersonalLive do
     {:ok, socket |> assign(page_title: "La mia lista") |> reload()}
   end
 
-  def reload(socket), do: assign(socket, :tracks, Queries.mine(socket.assigns.current_user))
+  # Righe e ordinamenti calcolati al caricamento, non a ogni disegno: viaggiano solo le righe cambiate
+  def reload(socket) do
+    tracks = Queries.mine(socket.assigns.current_user)
+    assign(socket, tracks: tracks, shown: LibraryLive.sort(tracks, "recent"), ranks: Present.ranks(tracks))
+  end
 
   @impl true
   def render(assigns) do
-    assigns =
-      assigns
-      |> assign(:shown, LibraryLive.sort(assigns.tracks, "recent"))
-      |> assign(:ranks, Present.ranks(assigns.tracks))
-      |> assign(:me, Present.owner(%{owner_id: assigns.current_user.id}, assigns.ctx))
+    assigns = assign(assigns, :me, Present.owner(%{owner_id: assigns.current_user.id}, assigns.ctx))
 
     ~H"""
     <Layouts.app flash={@flash} current_user={@current_user} nav={@nav} ctx={@ctx} active="personale">
@@ -31,7 +31,7 @@ defmodule A2NWeb.PersonalLive do
           <div class="sec-row"><h2 class="h-sec">{length(@tracks)} {if length(@tracks) == 1, do: "brano", else: "brani"}</h2><.list_tools :if={@tracks != []} /></div>
           <.chips :if={@tracks != []} tracks={@tracks} />
           <div class="list" id="list" data-filterable>
-            <.track_row :for={t <- @shown} track={t} ctx={@ctx} rank={@ranks[t.id]} />
+            <.track_row :for={t <- @shown} :key={t.id} track={t} ctx={@ctx} rank={@ranks[t.id]} />
             <.empty :if={@shown == []} title="Ancora niente">
               Carica un brano con “Solo per me”, o qui finiscono le proposte che l’altro DJ passa.
             </.empty>

@@ -8,12 +8,22 @@
 //   poco segnale. Se la copia è più vecchia di 3 giorni si aspetta la rete.
 // - Uscendo (Esci) la memoria delle pagine e delle copertine si svuota.
 // Non passano di qui: audio, download, ZIP, caricamenti e la connessione in tempo reale.
-const V = "v2"
+const V = "v3"
 const STATIC = `a2n-static-${V}`, COVERS = `a2n-covers-${V}`, PAGES = `a2n-pages-${V}`
 const KEEP = [STATIC, COVERS, PAGES]
 const MAX_COVERS = 400, MAX_PAGES = 30, PAGE_MAX_AGE = 3 * 24 * 3600 * 1000
 
-self.addEventListener("install", () => self.skipWaiting())
+self.addEventListener("install", event => {
+  // Dove il browser lo permette (Chrome), l'audio e i file del bucket vanno dritti in rete senza
+  // nemmeno passare di qui: nessun ritardo sullo streaming dei brani
+  try {
+    if (event.addRoutes) event.addRoutes([
+      {condition: {requestDestination: "audio"}, source: "network"},
+      {condition: {requestDestination: "video"}, source: "network"},
+    ])
+  } catch (_) {}
+  self.skipWaiting()
+})
 self.addEventListener("activate", e => e.waitUntil((async () => {
   for (const k of await caches.keys()) if (k.startsWith("a2n-") && !KEEP.includes(k)) await caches.delete(k)
   await self.clients.claim()

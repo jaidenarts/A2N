@@ -80,7 +80,7 @@ defmodule A2NWeb.Present do
   Per le righe che hanno già l'onda nella loro tela (`data-peaks`): stessi dati senza l'onda,
   così ogni brano la porta una volta sola. Il browser la prende dalla tela quando serve.
   """
-  def track_json_light(track, ctx), do: track |> track_map(ctx) |> Map.delete(:peaks) |> Jason.encode!()
+  def track_json_light(track, ctx), do: track |> track_map(ctx) |> Map.drop([:peaks, :url, :urlAt]) |> Jason.encode!()
 
   @doc "L'onda compatta per l'attributo data-peaks: un byte per punto (0–100) in base64, un terzo del JSON."
   def peaks_attr(track) do

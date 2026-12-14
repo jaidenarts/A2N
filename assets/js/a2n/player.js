@@ -19,19 +19,33 @@ export const isPlaying = () => !!cur && !paused()
 
 export function setUrlFetcher(fn) { fetchUrl = fn }
 
-// Indirizzi firmati già pronti: valgono un'ora, si riusano per 20 minuti. Mentre ascolti si chiedono
-// in anticipo quelli del brano dopo e di quello prima, così "avanti", "indietro" e la fine del
-// brano partono subito, senza aspettare il server.
-const urls = new Map()
-const URL_FRESH = 20 * 60 * 1000
+// Indirizzi firmati già pronti, così al tocco il brano parte senza chiedere niente al server:
+// - all'apertura di una pagina arrivano in blocco quelli di tutti i brani della lista (warmUrls);
+// - appena il dito tocca una riga si chiede il suo, se manca (warm): arriva prima del rilascio;
+// - mentre ascolti si preparano il brano dopo e quello prima.
+// Gli indirizzi valgono un'ora dalla firma; si riusano per 30 minuti.
+const urls = new Map()   // id → {p: Promise<url>, at: ms della firma}
+const URL_FRESH = 30 * 60 * 1000
+const freshUrl = id => { const hit = urls.get(id); return hit && Date.now() - hit.at < URL_FRESH ? hit : null }
 function urlFor(id, track) {
-  // Indirizzo già nella pagina (firmato da meno di 30 minuti): si parte subito
-  if (track && track.url && track.urlAt && Date.now() / 1000 - track.urlAt < 30 * 60) return Promise.resolve(track.url)
-  const hit = urls.get(id)
-  if (hit && Date.now() - hit.at < URL_FRESH) return hit.p
+  const hit = freshUrl(id); if (hit) return hit.p
+  if (track && track.url && track.urlAt && Date.now() - track.urlAt * 1000 < URL_FRESH) {
+    urls.set(id, {p: Promise.resolve(track.url), at: track.urlAt * 1000}); return urls.get(id).p
+  }
   const p = fetchUrl(id).catch(e => { urls.delete(id); throw e })
   urls.set(id, {p, at: Date.now()})
   return p
+}
+export function warm(id) { if (id && fetchUrl && !freshUrl(id)) urlFor(id).catch(() => {}) }
+let warming = null
+export function warmUrls(ids, ask) {
+  const missing = [...new Set(ids)].filter(id => id && !freshUrl(id))
+  if (!missing.length || warming) return
+  const timeout = new Promise((_, no) => setTimeout(() => no(new Error("timeout")), 8000))
+  warming = Promise.race([ask(missing.slice(0, 500)), timeout]).then(r => {
+    const at = (r && r.at ? r.at * 1000 : Date.now())
+    for (const [id, url] of Object.entries((r && r.urls) || {})) urls.set(id, {p: Promise.resolve(url), at})
+  }).catch(() => {}).finally(() => { warming = null })
 }
 function prefetchAround(id) {
   if (!queue.length || !fetchUrl) return
@@ -92,7 +106,7 @@ export async function play(track, list, opts = {}) {
   switching = true
   audio.pause()
   cur = track
-  burst = 1
+  burstFor = track.id; setTimeout(() => { if (burstFor === track.id) burstFor = null }, 60)
   setAura(track.pal)
   renderPlayer()
   if ($("#np")) fillNP()
@@ -121,8 +135,12 @@ function lockScreen(t) {
   if (!MS || !t) return
   try {
     const art = t.cover ? [{src: new URL(t.cover, location.href).href, sizes: "600x600", type: "image/jpeg"}] : []
-    const gen = generatedArt(t); if (gen) art.push({src: gen, sizes: "512x512", type: "image/png"})
     art.push({src: new URL("/images/icon-512.png", location.href).href, sizes: "512x512", type: "image/png"})
+    // Senza copertina: quella coi colori del brano si disegna dopo, a telefono libero (non al tocco)
+    if (!t.cover && !artCache.has(t.id)) {
+      const idle = window.requestIdleCallback || (f => setTimeout(f, 600))
+      idle(() => { const gen = generatedArt(t); if (gen && cur && cur.id === t.id) lockScreen(t) })
+    } else if (!t.cover) art.unshift({src: artCache.get(t.id), sizes: "320x320", type: "image/jpeg"})
     const ty = T[t.type] || T.original
     MS.metadata = new MediaMetadata({title: t.title, artist: [t.artist, t.bpm && `${t.bpm} BPM`, t.key].filter(Boolean).join(" · "), album: `A2N · ${ty.label}`, artwork: art})
   } catch (_) {}
@@ -146,15 +164,15 @@ function generatedArt(t) {
   if (t.cover) return null
   if (artCache.has(t.id)) return artCache.get(t.id)
   try {
-    const c = document.createElement("canvas"); c.width = c.height = 512
+    const S = 320, k = S / 512, c = document.createElement("canvas"); c.width = c.height = S
     const x = c.getContext("2d"), [a, b, d] = t.pal && t.pal.length >= 3 ? t.pal : ["#244be8", "#6d5bd0", "#4e7ce5"]
-    x.fillStyle = "#101012"; x.fillRect(0, 0, 512, 512)
+    x.fillStyle = "#101012"; x.fillRect(0, 0, S, S)
     for (const [col, cx, cy, r] of [[a, 150, 170, 330], [b, 380, 120, 300], [d, 330, 420, 320]]) {
-      const g = x.createRadialGradient(cx, cy, 0, cx, cy, r); g.addColorStop(0, col); g.addColorStop(1, "rgba(16,16,18,0)")
-      x.globalAlpha = 0.85; x.fillStyle = g; x.fillRect(0, 0, 512, 512)
+      const g = x.createRadialGradient(cx * k, cy * k, 0, cx * k, cy * k, r * k); g.addColorStop(0, col); g.addColorStop(1, "rgba(16,16,18,0)")
+      x.globalAlpha = 0.85; x.fillStyle = g; x.fillRect(0, 0, S, S)
     }
-    x.globalAlpha = 1; x.fillStyle = "#101012"; x.beginPath(); x.arc(256, 256, 46, 0, Math.PI * 2); x.fill()
-    const url = c.toDataURL("image/png"); artCache.set(t.id, url); return url
+    x.globalAlpha = 1; x.fillStyle = "#101012"; x.beginPath(); x.arc(S / 2, S / 2, 46 * k, 0, Math.PI * 2); x.fill()
+    const url = c.toDataURL("image/jpeg", 0.85); artCache.set(t.id, url); return url
   } catch (_) { return null }
 }
 
@@ -163,11 +181,14 @@ function generatedArt(t) {
 // Sul telefono solo per file fino a 25 MB, e qualche secondo dopo l'avvio, per non farlo scattare.
 const upgraded = new Set()
 function upgradeWave(track, url) {
-  if ((track.peaks || []).length >= 300 || upgraded.has(track.id)) return
-  if (isPhone() && (track.size || 0) > 25e6) return
+  // Sul telefono mai: scaricare e decodificare il file intero rubava rete e processore al brano
+  // che stai ascoltando (e a quello che scegli dopo). Lo fa il computer, e vale per tutti e due.
+  if (isPhone() || (track.peaks || []).length >= 300 || upgraded.has(track.id) || (track.size || 0) > 60e6) return
   upgraded.add(track.id)
   const idle = window.requestIdleCallback || (f => setTimeout(f, 1))
   setTimeout(() => idle(async () => {
+    // cambiato brano o prova del passaggio in corso? niente scaricamenti in più adesso
+    if (!cur || cur.id !== track.id || previewing()) { upgraded.delete(track.id); return }
     try {
       const res = await fetch(url); if (!res.ok) return
       const peaks = peaksOf(await decodeAudio(await res.arrayBuffer()))
@@ -178,7 +199,7 @@ function upgradeWave(track, url) {
       const row = document.querySelector(`canvas[data-wave="${track.id}"]`); if (row) { row.dataset.peaks = JSON.stringify(peaks); row._sig = null; row._parsed = null }
       if (cur && cur.id === track.id) { cur.peaks = peaks; for (const cv of waveCanvases()) drawWave(cv, peaks, audio.duration ? audio.currentTime / audio.duration : 0) }
     } catch (_) {}
-  }), isPhone() ? 8000 : 4000)
+  }), 4000)
 }
 
 export function toggle() { if (cur) audio.paused ? audio.play() : audio.pause() }
@@ -206,13 +227,27 @@ export function refresh(track) {
   }
 }
 
+// I colori del brano vanno solo sugli sfondi colorati (e sul lettore grande), non su tutta la pagina:
+// una variabile sulla radice costringeva il telefono a ricalcolare lo stile di ogni elemento.
+let auraPal = null
 function setAura(p) {
   if (!p || p.length < 3) return
-  const r = document.documentElement.style
-  r.setProperty("--a1", p[0]); r.setProperty("--a2", p[1]); r.setProperty("--a3", p[2])
+  auraPal = p
+  applyAura()
+}
+export function applyAura(root = document) {
+  if (!auraPal) return
+  for (const el of root.querySelectorAll(".aura, #np")) {
+    if (el._pal === auraPal) continue
+    el._pal = auraPal
+    el.style.setProperty("--a1", auraPal[0]); el.style.setProperty("--a2", auraPal[1]); el.style.setProperty("--a3", auraPal[2])
+  }
 }
 
-const discEl = t => `<div class="disc"><div class="spin">${coverHtml(t)}</div><div class="hole"></div></div>`
+// Il disco gira con un'animazione CSS (la fa la scheda grafica, non il processore): "on" quando
+// suona, "burst" quando il brano è appena cambiato (un giro veloce all'indietro)
+let burstFor = null
+const discEl = t => `<div class="disc${!paused() && cur && cur.id === t.id ? " on" : ""}${burstFor === t.id && !RM() ? " burst" : ""}"><div class="spin">${coverHtml(t)}</div><div class="hole"></div></div>`
 
 function vizSvg() {
   let s = `<svg class="viz" viewBox="0 0 60 60" aria-hidden="true">`
@@ -239,18 +274,27 @@ function renderPlayer() {
   syncButtons()
 }
 
+// Icone play/pausa, righe accese e dischi: si tocca il DOM solo dove qualcosa cambia davvero
+// (prima ogni chiamata riscriveva tutte le righe e il telefono ricalcolava la lista intera)
+const setHref = (u, v) => { if (u && u.getAttribute("href") !== v) u.setAttribute("href", v) }
+const mixMemo = new Map()
 export function syncButtons() {
-  const on = id => cur && cur.id === id && !paused()
-  $$("[data-play]").forEach(b => { const u = b.querySelector("use"); if (u) u.setAttribute("href", on(b.dataset.play) ? "#pause" : "#play") })
-  $$("[data-toggle] use").forEach(u => u.setAttribute("href", paused() ? "#play" : "#pause"))
-  $$(".row[data-id]").forEach(r => {
-    r.classList.toggle("playing", !!cur && r.dataset.id === cur.id)
+  const pl = !paused(), curId = cur && cur.id
+  for (const b of document.querySelectorAll("[data-play]")) setHref(b.querySelector("use"), curId === b.dataset.play && pl ? "#pause" : "#play")
+  for (const u of document.querySelectorAll("[data-toggle] use")) setHref(u, pl ? "#pause" : "#play")
+  if (mixMemo.get("_cur") !== curId) { mixMemo.clear(); mixMemo.set("_cur", curId) }
+  for (const r of document.querySelectorAll(".row[data-id]")) {
+    const id = r.dataset.id
+    r.classList.toggle("playing", curId === id)
     // Mentre ascolti, le righe che si mixano col brano in ascolto si accendono sulla tonalità
-    const ok = !!cur && mixes(cur, {id: r.dataset.id, key: r.dataset.key, bpm: r.dataset.bpm})
+    let ok = mixMemo.get(id)
+    if (ok === undefined) { ok = !!cur && mixes(cur, {id, key: r.dataset.key, bpm: r.dataset.bpm}); mixMemo.set(id, ok) }
     r.classList.toggle("mixok", ok)
-    if (ok) r.title = `Si mixa con “${cur.title}”`; else r.removeAttribute("title")
-  })
-  const np = $("#np"); if (np) np.classList.toggle("playing", !!cur && !paused())
+    const title = ok ? `Si mixa con “${cur.title}”` : null
+    if (r.getAttribute("title") !== title) { if (title) r.setAttribute("title", title); else r.removeAttribute("title") }
+  }
+  for (const d of document.querySelectorAll(".disc")) d.classList.toggle("on", pl)
+  const np = document.getElementById("np"); if (np) np.classList.toggle("playing", !!cur && pl)
 }
 
 // ---- Lettore grande ----
@@ -277,6 +321,7 @@ export function fillNP() {
   npMode = isPhone() ? "phone" : "desk"
   el.classList.toggle("bento-on", npMode === "desk")
   if (npMode === "phone") fillPhone(el, t); else fillDesk(el, t)
+  applyAura(document)
   el.classList.toggle("playing", !paused())
   requestAnimationFrame(() => drawWave($("#npwave"), t.peaks, audio.duration ? audio.currentTime / audio.duration : 0))
 }
@@ -510,26 +555,21 @@ function bindNPDrag(el) {
 // Leggera per il telefono: da fermo non fa niente; le onde si ridisegnano 12 volte al secondo
 // (si spostano di un pixel ogni tanto, non serve di più) e i minuti 4 volte al secondo.
 // Così il processore resta libero per i tocchi.
-let rot = 0, vel = 0, burst = 0, last = performance.now(), lastWave = 0, lastText = 0, resting = false
+let lastWave = 0, lastText = 0, resting = false
 function loop(n) {
   requestAnimationFrame(loop)
-  const dt = Math.min(64, n - last); last = n
-  const playing = !audio.paused && !switching && !!cur, reduce = RM()
-  if (!playing && vel < 0.003 && burst <= 0) { if (!resting) { rest(); resting = true } return }
+  const playing = !audio.paused && !switching && !!cur
+  if (!playing) { if (!resting) { rest(); resting = true } return }
   resting = false
-  vel = playing && !reduce ? vel + (0.4375 - vel) * 0.2 : vel * 0.96
-  rot += vel * dt / 16.7
-  if (burst > 0) burst = Math.max(0, burst - dt / 620)
-  const b = burst > 0 && !reduce ? -360 * Math.pow(burst, 3) : 0
-  for (const el of document.querySelectorAll(".disc .spin")) el.style.transform = `rotate(${rot + b}deg)`
-  if (!playing) return
+  const reduce = RM(), np = document.getElementById("np")
 
   // I punti pulsano a tempo: niente analisi dell'audio, così funziona anche con i file nel bucket
   const beat = cur.bpm ? 60 / cur.bpm : 0.5, t = audio.currentTime || 0
   const phase = 1 - ((t % beat) / beat)
-  // Solo sul puntino: una variabile sul lettore intero ricalcolerebbe gli stili di tutta la pagina a ogni fotogramma
-  for (const el of document.querySelectorAll("#np .beat")) el.style.setProperty("--beat", reduce ? 0 : Math.pow(phase, 4).toFixed(3))
-  if (!reduce) for (const svg of document.querySelectorAll(".viz")) for (const ci of svg.children) {
+  // Solo sul puntino del lettore grande, e solo se è aperto
+  if (np) for (const el of np.querySelectorAll(".beat")) el.style.setProperty("--beat", reduce ? 0 : Math.pow(phase, 4).toFixed(3))
+  // I puntini del mini lettore si vedono solo sul computer
+  if (!reduce && !isPhone()) for (const svg of document.querySelectorAll(".viz")) for (const ci of svg.children) {
     const c = +ci.dataset.c, r = +ci.dataset.r
     const wave = 0.5 + 0.5 * Math.sin(t * 3.2 - c * 0.7 + r * 0.5)
     const e = Math.pow(phase, 3) * (1 - c / 9)
@@ -540,9 +580,11 @@ function loop(n) {
   if (n - lastWave > 80 && !scrub) {
     lastWave = n
     const pr = audio.duration ? audio.currentTime / audio.duration : 0
-    drawWave($("#pwave"), cur.peaks, pr); drawWave($("#npwave"), cur.peaks, pr)
+    drawWave(document.getElementById("pwave"), cur.peaks, pr)
+    if (np) drawWave(document.getElementById("npwave"), cur.peaks, pr)
     const rc = document.querySelector(`canvas[data-wave="${cur.id}"]`); if (rc && rc.clientWidth) { rc._prog = pr; drawWave(rc, cur.peaks, pr) }
-    for (const el of document.querySelectorAll(".mprog i")) el.style.width = pr * 100 + "%"
+    // barretta del mini lettore su telefono: scala (scheda grafica) invece della larghezza (ricalcolo)
+    for (const el of document.querySelectorAll(".mprog i")) el.style.transform = `scaleX(${pr.toFixed(4)})`
   }
   if (n - lastText > 250 && !scrub) {
     lastText = n

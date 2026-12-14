@@ -44,6 +44,25 @@ defmodule A2NWeb.TrackActions do
     {:reply, %{total: u.total, free: u.free, trash: u.trash, other: u.other, cost: u.cost, people: people}, socket}
   end
 
+  # Indirizzi dei file di tutti i brani della pagina, in una richiesta sola: il brano parte al tocco.
+  # Firmati sulla finestra di 20 minuti (sempre uguali, validi almeno 40 minuti); solo brani visibili.
+  def handle("urls", %{"ids" => ids}, socket) when is_list(ids) do
+    ids = for id <- Enum.take(ids, 500), {:ok, uuid} <- [Ecto.UUID.cast(id)], do: uuid
+
+    urls =
+      if ids == [] do
+        %{}
+      else
+        Track
+        |> Ash.Query.filter(id in ^ids)
+        |> Ash.Query.select([:id, :file_key])
+        |> Ash.read!(actor: me(socket))
+        |> Map.new(&{&1.id, A2N.Storage.url(&1.file_key, stable: true)})
+      end
+
+    {:reply, %{urls: urls, at: A2N.Storage.window_start()}, socket}
+  end
+
   # Brani che si mixano con quello in ascolto (lettore grande): libreria e lista personale
   def handle("mixable", %{"id" => id}, socket) do
     user = me(socket)

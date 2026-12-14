@@ -78,8 +78,8 @@ defmodule A2NWeb.CrateLive do
           <.live_file_input upload={@uploads.audio} class="upload-input" />
         </form>
         <div class="list sortable" id="list" data-crate={@crate.id} style="margin-top:28px" aria-describedby="sorthelp">
-          <.track_row :for={t <- @tracks} track={t} ctx={@ctx} crate={@crate} />
-          <div :for={e <- @uploading} class="row pending">
+          <.track_row :for={t <- @tracks} :key={t.id} track={t} ctx={@ctx} crate={@crate} />
+          <div :for={e <- @uploading} :key={e.ref} class="row pending">
             <span class="art"><span class="cover fb"></span></span>
             <div>
               <div class="tt">{e.client_name}</div>

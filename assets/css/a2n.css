@@ -27,8 +27,11 @@
   --font:'Instrument Sans',ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif;
   --ease-out:cubic-bezier(.23,1,.32,1);--ease-io:cubic-bezier(.77,0,.175,1);--ease-drawer:cubic-bezier(.32,.72,0,1);
   --side:248px;--bar:84px;--sb:env(safe-area-inset-bottom,0px);--st:env(safe-area-inset-top,0px);
-  transition:--a1 1.6s ease,--a2 1.6s ease,--a3 1.6s ease;
 }
+/* I colori del brano cambiano solo sugli sfondi colorati. Sul computer sfumano piano; sul telefono
+   cambiano di colpo: la sfumatura sulla radice ricalcolava tutta la pagina a ogni fotogramma per
+   quasi due secondi dopo ogni tocco su un brano (era il rallentamento principale). */
+@media (min-width:861px) and (prefers-reduced-motion:no-preference){.aura{transition:--a1 1.4s ease,--a2 1.4s ease,--a3 1.4s ease}}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0;height:100%;background:var(--bg)}
 body{color:var(--ink);font:400 15px/1.45 var(--font);-webkit-font-smoothing:antialiased;overscroll-behavior:none;-webkit-tap-highlight-color:transparent}
@@ -994,3 +997,28 @@ body.scrubbing{user-select:none;-webkit-user-select:none}
 .trybar .tb-p i{position:absolute;inset:0 auto 0 0;width:0;border-radius:4px;background:var(--ink)}
 .trybar .tb-p em{display:none;position:absolute;top:-4px;width:2px;height:12px;border-radius:2px;background:#ff8a4c;translate:-1px 0}
 @media (prefers-reduced-motion:reduce){.tryx.busy svg{animation:none}}
+
+/* ---- Prestazioni: il disco gira sulla scheda grafica, non nel processore ---- */
+.disc .spin{animation:disc-spin 13.7s linear infinite paused;will-change:transform}
+.disc.on .spin{animation-play-state:running}
+@keyframes disc-spin{to{transform:rotate(360deg)}}
+.disc.burst{animation:disc-burst .62s cubic-bezier(.16,.8,.3,1)}
+@keyframes disc-burst{from{transform:rotate(-360deg)}}
+.mprog i{width:100%;transform-origin:left center;transform:scaleX(0);will-change:transform}
+@media (prefers-reduced-motion:reduce){.disc .spin,.disc.burst{animation:none}}
+
+/* ---- Prestazioni su telefono: niente vetro sfocato (si ricalcola a ogni scorrimento) ----
+   Gli sfondi diventano quasi pieni: a occhio la differenza è minima, la fluidità molto maggiore. */
+@media (max-width:860px){
+  *,*::before,*::after{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+  .tabs{background:rgba(16,16,18,.97)}
+  .player{background:rgba(26,26,30,.97)}
+  .upbar{background:rgba(24,24,27,.97)}
+  .gp{background:rgba(12,12,14,.72)}
+  .bigplay,.dropbtn{background:rgba(0,0,0,.6)}
+  body.cards .row .acts .ib{background:rgba(16,16,18,.8)}
+  .gl{background:rgba(30,30,34,.7)}
+  /* lo sfondo colorato senza filtro di sfocatura: i gradienti sono già morbidi */
+  .aura .blob{filter:none;opacity:.34}
+  .np .aura .blob{opacity:.4}
+}
