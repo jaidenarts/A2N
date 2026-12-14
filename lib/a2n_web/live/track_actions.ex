@@ -124,8 +124,7 @@ defmodule A2NWeb.TrackActions do
        |> push_event("track-updated", %{
          id: t.id,
          inSet: t.in_set,
-         left: Library.Lifecycle.left_label(t.expires_at),
-         hot: Library.Lifecycle.hot?(t.expires_at)
+         expiresAt: t.expires_at
        })}
     else
       _ -> {:noreply, toast(socket, "Non riesco a cambiare il set")}
@@ -214,8 +213,11 @@ defmodule A2NWeb.TrackActions do
     case find_item(crate_id, id, socket) do
       nil ->
         case Library.add_to_crate(crate_id, id, actor: me(socket)) do
-          {:ok, _} -> {:noreply, toast(socket, "Aggiunto a " <> crate_name(crate_id, socket))}
-          _ -> {:noreply, toast(socket, "Non riesco ad aggiungerlo")}
+          {:ok, _} ->
+            {:reply, %{added: id}, toast(socket, "Aggiunto a " <> crate_name(crate_id, socket))}
+
+          _ ->
+            {:noreply, toast(socket, "Non riesco ad aggiungerlo")}
         end
 
       item ->
@@ -315,16 +317,21 @@ defmodule A2NWeb.TrackActions do
   end
 
   def handle("add_tracks", %{"crate_id" => crate_id, "ids" => ids}, socket) when is_list(ids) do
-    added =
-      Enum.count(ids, fn id ->
+    saved =
+      Enum.filter(Enum.uniq(ids), fn id ->
         match?({:ok, _}, Library.add_to_crate(crate_id, id, actor: me(socket)))
       end)
 
-    {:noreply,
-     toast(
-       socket,
-       "#{added} #{if added == 1, do: "brano aggiunto", else: "brani aggiunti"} a “#{crate_name(crate_id, socket)}”"
-     )}
+    added = length(saved)
+
+    msg =
+      case added do
+        0 -> "Non riesco ad aggiungere i brani. Riprova."
+        1 -> "1 brano aggiunto a “#{crate_name(crate_id, socket)}”"
+        n -> "#{n} brani aggiunti a “#{crate_name(crate_id, socket)}”"
+      end
+
+    {:reply, %{added: List.first(saved)}, toast(socket, msg)}
   end
 
   def handle("picker_data", %{"crate_id" => crate_id}, socket) do

@@ -4,6 +4,7 @@
 import {$, $$, esc, use, fmt, isPhone, RM, T, coverHtml, toast, parseKey, keyScore, keyColor, bpmDelta, mixes} from "./ui"
 import {drawWave, peaksStore, latestPeaks, decodePeaks} from "./wave"
 import {decodeAudio, peaksOf} from "./tags"
+import {expiryLabel} from "./expiry"
 import {previewTransition, stopPreview, previewing, audioContext} from "./transition"
 
 const audio = new Audio()
@@ -469,7 +470,8 @@ function wheelLegend(key) {
 }
 
 function lifeHtml(t) {
-  let head, cls = "safe"
+  let head, title = "Stato", cls = "safe"
+  const expiry = expiryLabel(t.expiresAt)
   const crates = (window.A2N_PAGE?.crates() || []).filter(c => c.ids.includes(t.id))
   const shared = crates.filter(c => !c.personal).map(c => esc(c.name))
   if (t.scope === "proposal") head = ["In proposta", "Visibile a entrambi in Proposte."]
@@ -477,9 +479,13 @@ function lifeHtml(t) {
   else if (t.scope === "personal") head = t.mine ? ["Nella tua lista", "Solo per te. Non scade."] : ["Brano personale", "La disponibilità dipende dalla serata condivisa."]
   else if (t.inSet) head = ["In set", "Non scade finché resta spuntato."]
   else if (crates.length) head = ["In una serata", "Non scade finché resta in una serata."]
-  else if (t.left) { head = [`Scade tra ${t.left}`, "Scaricalo o mettilo in set per tenerlo."]; cls = t.hot ? "hot" : "warn" }
+  else if (expiry) {
+    title = expiry.expired ? "Scaduto" : "Scadenza"
+    head = [expiry.date, expiry.expired ? "Controlla se è già nel cestino." : "Mettilo in set per conservarlo o scaricalo per rinnovare la scadenza."]
+    if (expiry.hot) cls = "hot"
+  }
   else head = ["In libreria", "Si tiene se qualcuno lo usa."]
-  return `<h3>Stato</h3><div class="lstate ${cls}"><b>${esc(head[0])}</b><span>${esc(head[1])}</span></div>
+  return `<h3>${title}</h3><div class="lstate ${cls}"><b>${esc(head[0])}</b><span>${esc(head[1])}</span></div>
     ${t.note ? `<p class="proposal-note">${esc(t.note)}</p>` : ""}
     <dl><div><dt>Caricato da</dt><dd>${esc(t.by || "—")}${t.added ? ` · ${esc(t.added)}` : ""}</dd></div>
     <div><dt>Scaricato</dt><dd class="num">${t.dl ? `${t.dl} ${t.dl === 1 ? "volta" : "volte"}` : "mai"}</dd></div></dl>`

@@ -51,10 +51,35 @@ defmodule A2NWeb.ListeningTest do
     {:ok, view, _} = live(conn, "/")
     assert has_element?(view, "[data-focus=set][aria-controls=list]")
     assert has_element?(view, "#list .row[data-s*='128']")
-    assert has_element?(view, "[data-list-title][aria-live=polite]")
+    assert has_element?(view, "[data-list-title][aria-live=polite]", "Tutti i brani")
+    assert has_element?(view, ".list-header [data-resetfilters][aria-label][hidden]")
+    assert has_element?(view, "#list .c-life time[datetime] [data-expiry]")
+    assert has_element?(view, "#list .artist-line time[datetime] [data-expiry]")
+    refute has_element?(view, ".lifering")
     {:ok, mine, _} = live(conn, "/personale")
     assert has_element?(mine, "a[href='/carica?dest=personal']")
     refute has_element?(mine, "a[href='/carica']")
+  end
+
+  test "the arrival animation is acknowledged with the track actually added", %{conn: conn} do
+    me = dj("Nico")
+    dj("Andrea")
+    song = track(me, :shared)
+    other = track(me, :shared)
+    {:ok, crate} = A2N.Library.create_crate("Molo", %{scope: :shared}, actor: me)
+    {:ok, view, _} = conn |> log_in(me) |> live("/")
+    assert has_element?(view, "#t-#{song.id} time[datetime]")
+
+    render_hook(view, "toggle_crate", %{crate_id: crate.id, id: song.id})
+    assert_reply(view, %{added: id})
+    assert id == song.id
+
+    render_hook(view, "add_tracks", %{crate_id: crate.id, ids: [other.id, other.id]})
+    assert_reply(view, %{added: other_id})
+    assert other_id == other.id
+    {:ok, refreshed, _} = conn |> log_in(me) |> live("/")
+    refute has_element?(refreshed, "#t-#{song.id} time")
+    refute has_element?(refreshed, "#t-#{other.id} time")
   end
 
   test "the personal list distinguishes shared access from a private crate", %{conn: conn} do
@@ -67,6 +92,8 @@ defmodule A2NWeb.ListeningTest do
     {:ok, _} = A2N.Library.add_to_crate(set.id, shared.id, actor: me)
     {:ok, _} = A2N.Library.add_to_crate(rehearsal.id, private.id, actor: me)
     {:ok, mine, _} = conn |> log_in(me) |> live("/personale")
+    assert has_element?(mine, "[data-list-title][aria-live=polite]", "2 brani")
+    refute has_element?(mine, ".row time[datetime]")
     assert has_element?(mine, "#t-#{shared.id} .m-st", "In comune")
     refute has_element?(mine, "#t-#{private.id} .m-st", "In comune")
   end

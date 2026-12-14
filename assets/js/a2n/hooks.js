@@ -4,6 +4,8 @@ import {$, $$, esc, use, isPhone, RM, toast, modal, openMenu, closeMenu, TYPES, 
 import * as Player from "./player"
 import {drawAll} from "./wave"
 import {readTags, audioShape, guessType} from "./tags"
+import {crateFeedback} from "./crate_motion"
+import {expiryLabel} from "./expiry"
 
 const later = f => () => setTimeout(f, isPhone() ? 320 : 10)
 const jsonAttr = (el, name, fallback) => { try { return JSON.parse(el.getAttribute(name) || "") } catch (_) { return fallback } }
@@ -39,9 +41,24 @@ export const Page = {
       this.el.classList.add(cls); setTimeout(() => this.el.classList.remove(cls), cls === "enter" ? 900 : 260)
     }
     this.after()
+    this.updateDates = () => {
+      if (document.hidden) return
+      if (syncDates(this.el)) {
+        applyListState()
+        drawAll(this.el)
+      }
+      if ($("#np .b-life")) Player.syncDetails(this.el)
+    }
+    this.clock = setInterval(this.updateDates, 60000)
+    document.addEventListener("visibilitychange", this.updateDates)
   },
   updated() { this.after() },
-  destroyed() { if (window.A2N_PAGE === this) window.A2N_PAGE = null; closeMenu(true) },
+  destroyed() {
+    clearInterval(this.clock)
+    document.removeEventListener("visibilitychange", this.updateDates)
+    if (window.A2N_PAGE === this) window.A2N_PAGE = null
+    closeMenu(true)
+  },
 
   after() {
     applyViewMode()
@@ -52,6 +69,7 @@ export const Page = {
       listState = {...LIST_DEF, sort, q: pendingQ}
       if (pendingQ) { const q = $("#q"); if (q) q.value = pendingQ; $("#searchBox")?.classList.add("open"); pendingQ = "" }
     }
+    syncDates(this.el)
     applyListState()
     if (pushSupported() && Notification.permission === "granted") markPushLinks()
     Player.syncDetails(this.el)
@@ -104,11 +122,15 @@ export const Page = {
       $("#dest [aria-checked=true]")?.focus({preventScroll: true})
       return $("#dest")?.scrollIntoView({block: "start", behavior: RM() ? "instant" : "smooth"})
     }
-    if ("ftype" in d) return setList({type: d.ftype})
+    if ("ftype" in d) return setList({type: d.ftype}, e)
     if (d.sortby) return setList({sort: d.sortby})
     if ("sortmenu" in d) return openMenu(b, SORTS.map(([v, l]) => ({label: l, on: listState.sort === v, run: () => setList({sort: v})})), `<div class="sh-h">Ordina per</div>`)
-    if (d.focus) return setList({focus: listState.focus === d.focus ? "" : d.focus, type: ""})
-    if ("resetfilters" in d) return setList({type: "", focus: "", q: ""})
+    if (d.focus) return setList({focus: listState.focus === d.focus ? "" : d.focus, type: ""}, e)
+    if ("resetfilters" in d) {
+      setList({type: "", focus: "", q: ""}, e)
+      $(".list-header [data-list-title]")?.focus({preventScroll: true})
+      return
+    }
     if ("clearq" in d) { const q = $("#q"); if (q) q.value = ""; return setList({q: ""}) }
     if (d.dropplay) { e.preventDefault(); return Player.playDrop(trackOf(b), this.queue()) }
     if (d.play) { e.preventDefault(); Player.play(trackOf(b) || jsonAttr(b, "data-track-json"), this.queue()) }
@@ -185,9 +207,10 @@ export const Page = {
     const crates = this.crates()
     openMenu(anchor, [{label: "Aggiungi a"},
       ...crates.map(c => ({label: c.name + (c.personal ? " · solo tua" : ""), icon: "crate", on: c.ids.includes(t.id),
-        run: () => {
-          const toggle = () => this.pushEvent("toggle_crate", {crate_id: c.id, id: t.id})
-          if (c.personal || c.ids.includes(t.id) || t.scope === "shared") return toggle()
+        run: e => {
+          const toggle = click => this.pushEvent("toggle_crate", {crate_id: c.id, id: t.id},
+            crateFeedback(click, this.el, c.id, () => t))
+          if (c.personal || c.ids.includes(t.id) || t.scope === "shared") return toggle(e)
           later(() => this.confirmAccess(t, c, toggle))()
         }})),
       "-", {label: "Nuova serata", icon: "plus", run: () => setTimeout(() => this.newCrate(t), 200)}], isPhone() ? sheetHead(t) : "")
@@ -198,7 +221,7 @@ export const Page = {
       <p>${esc(this.el.dataset.other)} potrà ascoltare e scaricare il brano in “${esc(c.name)}”.</p>
       <div class="row-b"><button class="ghost" data-x>Annulla</button><button class="cta" data-ok>Aggiungi</button></div>`, (m, close) => {
       $("[data-x]", m).onclick = close
-      $("[data-ok]", m).onclick = () => { close(); confirm() }
+      $("[data-ok]", m).onclick = e => { close(); confirm(e) }
     })
   },
 
@@ -393,7 +416,11 @@ export const Page = {
         $$("[data-tab]", m).forEach(b => { b.onclick = () => { tab = b.dataset.tab; $$("[data-tab]", m).forEach(x => x.setAttribute("aria-selected", x === b)); paint(); listEl.scrollTop = 0 } })
         $("[data-pq]", m).oninput = e => { q = e.target.value; paint() }
         $("[data-x]", m).onclick = close
-        go.onclick = () => { close(); this.pushEvent("add_tracks", {crate_id: crateId, ids: [...sel]}) }
+        go.onclick = e => {
+          close()
+          this.pushEvent("add_tracks", {crate_id: crateId, ids: [...sel]},
+            crateFeedback(e, this.el, crateId, id => data.lib.find(t => t.id === id) || data.mine.find(t => t.id === id)))
+        }
         paint(); if (!isPhone()) setTimeout(() => $("[data-pq]", m).focus(), 60)
       })
     })
@@ -742,6 +769,39 @@ function fillUsage(el, u) {
   $(".u-note", el).innerHTML = `<span class="u-rows">${rows.join("")}</span>${u.trash > 0 ? `<span class="u-trash">Nel cestino ${gb(u.trash)}: si libera da solo dopo 7 giorni.</span>` : ""}<span>${esc(note)}</span>`
 }
 
+// A track may cross the warning threshold while the library stays open.
+function syncDates(root) {
+  const now = new Date(), dates = new Map()
+  let changed = false
+  for (const label of $$("[data-expiry]", root)) {
+    const time = label.parentElement
+    if (!dates.has(time.dateTime)) dates.set(time.dateTime, expiryLabel(time.dateTime, now))
+    const expiry = dates.get(time.dateTime)
+    if (!expiry) continue
+    const text = time.classList.contains("m-st") ? expiry.label.replace(/ \d{4}$/, "") : expiry.label
+    if (label.textContent !== text) label.textContent = text
+    if (time.title !== expiry.detail) {
+      time.title = expiry.detail
+      time.setAttribute("aria-label", expiry.detail)
+    }
+    time.classList.toggle("hot", expiry.hot)
+    time.classList.toggle("expired", !!expiry.expired)
+    const row = time.closest(".row")
+    if (row && row.hasAttribute("data-hot") !== expiry.hot) {
+      row.toggleAttribute("data-hot", expiry.hot)
+      changed = true
+    }
+  }
+  const alert = $('[data-focus="hot"]', root)
+  if (alert) {
+    const count = $$("#list .row[data-hot]", root).length
+    alert.classList.toggle("alert", count > 0)
+    const number = $("b", alert)
+    if (number.textContent !== String(count)) number.textContent = count
+  }
+  return changed
+}
+
 // ---- Filtri, ricerca e ordinamento nel browser ----
 // Il server manda tutti i brani una volta; qui un foglio di stile li nasconde e li riordina.
 // Niente viaggio al server a ogni tocco, e sopravvive agli aggiornamenti di LiveView.
@@ -757,10 +817,26 @@ document.addEventListener("pointerdown", e => {
 }, {passive: true})
 const cssq = v => String(v).replace(/\\/g, "\\\\").replace(/"/g, '\\"')
 
-function setList(patch) {
+function setList(patch, event) {
+  const animate = event?.detail && !RM() && Element.prototype.animate && Object.keys(patch).some(k => listState[k] !== patch[k])
+  const from = animate && $(".chip.on .indicator")?.getBoundingClientRect()
   listState = {...listState, ...patch}
   if (patch.sort) { try { localStorage.setItem("a2n-sort", patch.sort) } catch (_) {} }
   applyListState()
+  if (animate) {
+    const line = $(".chip.on .indicator")
+    const to = line?.getBoundingClientRect()
+    if (from?.width && to?.width && from.x !== to.x) {
+      line.animate([{transform: `translateX(${from.x - to.x}px) scaleX(${from.width / to.width})`}, {transform: "none"}],
+        {duration: 210, easing: "cubic-bezier(.23,1,.32,1)"})
+    }
+    const list = $("#list[data-filterable]")
+    if (list && $("#cempty")?.hidden) {
+      list.getAnimations().filter(a => a.id === "filter").forEach(a => a.cancel())
+      list.animate([{opacity: .6, transform: "translateY(4px)"}, {opacity: 1, transform: "none"}],
+        {id: "filter", duration: 170, easing: "cubic-bezier(.23,1,.32,1)"})
+    }
+  }
   const page = window.A2N_PAGE
   requestAnimationFrame(() => { if (page) drawAll(page.el); Player.syncButtons() })
 }
@@ -801,7 +877,7 @@ function applyListState() {
     }
     const count = counts.get(st.type) || 0
     const chips = $(".chips[role=tablist]")
-    if (chips) chips.hidden = !st.type && counts.size <= 2
+    if (chips) chips.hidden = !counts.size || (!st.type && counts.size <= 2)
     for (const chip of $$("[data-ftype]")) {
       const n = counts.get(chip.dataset.ftype) || 0
       const label = $(".n", chip)
@@ -809,10 +885,22 @@ function applyListState() {
       chip.hidden = !!chip.dataset.ftype && !n && st.type !== chip.dataset.ftype
     }
     ce.hidden = !rows.length || !active || count > 0
+    if (!ce.hidden) {
+      const byFocus = {
+        hot: ["Nessuna scadenza vicina", "Nelle prossime 24 ore non scade nessun brano."],
+        set: ["Nessun brano in set", "Usa la puntina su un brano per tenerlo qui."],
+        new: ["Nessun nuovo brano", "Qui trovi le tracce aggiunte nelle ultime 48 ore."]
+      }
+      const empty = !words.length && !counts.size && byFocus[st.focus]
+      $("h3", ce).textContent = empty ? empty[0] : "Nessun risultato"
+      $("p", ce).textContent = empty ? empty[1] : "Prova con un’altra parola o un altro filtro."
+    }
     const heading = $("[data-list-title]"), reset = $(".reset-list")
     if (heading) {
-      const name = $("[data-focus].on span")?.textContent || "Risultati"
-      const title = active ? `${name} · ${count}` : "Tutti i brani"
+      const title = active ? (count === 1 ? "1 brano" : `${count} brani`) : heading.dataset.listTitle
+      const header = heading.closest(".list-header")
+      header.classList.toggle("filtered", active)
+      header.classList.toggle("no-matches", !ce.hidden)
       if (heading.textContent !== title) heading.textContent = title
     }
     if (reset) reset.hidden = !active || !count

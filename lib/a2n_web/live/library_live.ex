@@ -98,11 +98,7 @@ defmodule A2NWeb.LibraryLive do
           </div>
         </div>
         <div class="catalog">
-          <div class="sec-row">
-            <h2 class="h-sec" data-list-title aria-live="polite">Tutti i brani</h2>
-            <button type="button" class="reset-list" data-resetfilters hidden>Mostra tutti</button>
-            <.list_tools />
-          </div>
+          <.list_header />
           <.chips tracks={@tracks} />
           <div class="list" id="list" data-filterable>
             <.track_row :for={t <- @shown} :key={t.id} track={t} ctx={@ctx} rank={@ranks[t.id]} />

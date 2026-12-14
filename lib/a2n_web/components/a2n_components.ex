@@ -144,6 +144,30 @@ defmodule A2NWeb.A2NComponents do
     """
   end
 
+  attr :title, :string, default: "Tutti i brani"
+
+  def list_header(assigns) do
+    ~H"""
+    <div class="sec-row list-header">
+      <div class="list-summary">
+        <h2 class="h-sec" data-list-title={@title} tabindex="-1" aria-live="polite" aria-atomic="true">
+          {@title}
+        </h2>
+        <button
+          type="button"
+          class="reset-list"
+          data-resetfilters
+          aria-controls="list"
+          aria-label="Azzera filtri e ricerca"
+          title="Azzera filtri e ricerca"
+          hidden
+        ><.ic name="x" /></button>
+      </div>
+      <.list_tools />
+    </div>
+    """
+  end
+
   @doc "Filtri per tipo."
   attr :tracks, :list, required: true
   attr :type, :any, default: nil
@@ -152,7 +176,7 @@ defmodule A2NWeb.A2NComponents do
     ~H"""
     <div class="chips" role="tablist" aria-label="Filtra per tipo">
       <button type="button" role="tab" aria-selected="true" class="chip on" data-ftype="">
-        Tutti<span class="n">{length(@tracks)}</span>
+        Tutti<span class="n">{length(@tracks)}</span><span class="indicator" aria-hidden="true"></span>
       </button>
       <button
         :for={{id, _label, plural, color} <- types()}
@@ -164,7 +188,10 @@ defmodule A2NWeb.A2NComponents do
         data-ftype={id}
         style={"--tc:#{color}"}
       >
-        {plural}<span class="n">{Enum.count(@tracks, &(&1.type == id))}</span>
+        {plural}<span class="n">{Enum.count(@tracks, &(&1.type == id))}</span><span
+          class="indicator"
+          aria-hidden="true"
+        ></span>
       </button>
     </div>
     """
@@ -208,8 +235,8 @@ defmodule A2NWeb.A2NComponents do
       <div class="artwork">
         <.cover track={@track} />
         <button class="play" data-play={@track.id} aria-label={"Ascolta #{@track.title}"}><.ic name="play" /></button>
+        <.expiry :if={Lifecycle.hot?(@track.expires_at)} at={@track.expires_at} class="art-date" />
         <div class="badges">
-          <span :if={@track.expires_at} class="gp warn num">{Lifecycle.left_label(@track.expires_at)}</span>
           <span class="gp" style={"--tc:#{type_color(@track.type)}"}><i></i>{type_label(@track.type)}</span>
           <a class="gp btn" href={~p"/download/#{@track.id}"} aria-label={"Scarica #{@track.title}"}><.ic name="dl" /></a>
         </div>
@@ -239,8 +266,7 @@ defmodule A2NWeb.A2NComponents do
     assigns =
       assign(assigns,
         hot: Lifecycle.hot?(t.expires_at),
-        left: Lifecycle.left_label(t.expires_at),
-        frac: Lifecycle.left_fraction(t.expires_at, t),
+        deadline: t.scope == :shared && !t.in_set && !assigns.crate && t.expires_at,
         in_crate: MapSet.member?(assigns.ctx.in_crates, t.id),
         shared_access: t.scope == :personal && MapSet.member?(assigns.ctx.shared_ids, t.id),
         menu: Present.menu_json(t, assigns.ctx, assigns.crate),
@@ -280,8 +306,8 @@ defmodule A2NWeb.A2NComponents do
         <div class="artist-line">
           <div class="ar">{@track.artist}</div>
           <span :if={@shared_access && !@crate} class="m-st">In comune</span>
-          <span :if={@left && !@crate} class={["m-st num", @hot && "hot"]}>{@left}</span>
-          <span :if={!@left && @track.in_set && !@crate} class="m-st">In set</span>
+          <.expiry :if={@deadline && !@in_crate} at={@deadline} class="m-st" />
+          <span :if={@track.in_set && !@crate} class="m-st">In set</span>
         </div>
         <%!-- Colonne fisse (tipo · BPM · tonalità · stato): una riga sotto l'altra i valori stanno in colonna --%>
         <div class="mmeta">
@@ -321,13 +347,7 @@ defmodule A2NWeb.A2NComponents do
         ><.ic name="crate" />In comune</span>
         <span :if={@track.scope != :shared && !@shared_access} class="life safe">Non scade</span>
         <span :if={@track.scope == :shared && !@track.in_set && @in_crate} class="life safe"><.ic name="crate" />In una serata</span>
-        <span
-          :if={@track.scope == :shared && !@track.in_set && !@in_crate && @left}
-          class={["life num", @hot && "hot"]}
-          title="Si elimina se nessuno lo scarica o lo mette in set"
-        >
-          <.ring frac={@frac} />{@left}
-        </span>
+        <.expiry :if={@deadline && !@in_crate} at={@deadline} class="life" />
       </div>
       <div class="acts">
         <button
@@ -352,28 +372,19 @@ defmodule A2NWeb.A2NComponents do
     """
   end
 
-  attr :frac, :float, required: true
+  attr :at, :any, required: true
+  attr :class, :string, required: true
 
-  def ring(assigns) do
-    r = 9
-    c = 2 * :math.pi() * r
-    assigns = assign(assigns, r: r, c: c, off: c * (1 - assigns.frac))
-
+  defp expiry(assigns) do
     ~H"""
-    <svg class="lifering" viewBox="0 0 22 22" aria-hidden="true">
-      <circle cx="11" cy="11" r={@r} fill="none" stroke="var(--s3)" stroke-width="2.5" />
-      <circle
-        cx="11"
-        cy="11"
-        r={@r}
-        fill="none"
-        stroke="currentColor"
-        stroke-width="2.5"
-        stroke-linecap="round"
-        stroke-dasharray={@c}
-        stroke-dashoffset={@off}
-      />
-    </svg>
+    <time
+      class={["expiry", @class, Lifecycle.hot?(@at) && "hot"]}
+      datetime={DateTime.to_iso8601(@at)}
+      title={Calendar.strftime(@at, "Scade il %d/%m/%Y alle %H:%M UTC")}
+    >
+      <span class="expiry-caption">Scade</span>
+      <span class="num" data-expiry>{Calendar.strftime(@at, "%d/%m")}</span>
+    </time>
     """
   end
 

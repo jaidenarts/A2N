@@ -67,7 +67,7 @@ export function openMenu(anchor, items, head = "") {
     m.style.setProperty("--to", `${above ? "bottom" : "top"} ${right ? "right" : "left"}`)
   }
   const btns = $$("button", m)
-  btns.forEach((b, i) => { b.onclick = () => { closeMenu(); acts[i].run() } })
+  btns.forEach((b, i) => { b.onclick = e => { closeMenu(); acts[i].run(e) } })
   m.addEventListener("keydown", e => {
     const i = btns.indexOf(document.activeElement)
     if (e.key === "ArrowDown") { e.preventDefault(); btns[(i + 1) % btns.length].focus() }

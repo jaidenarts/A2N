@@ -36,11 +36,10 @@ defmodule A2NWeb.PersonalLive do
         </p>
         <.link :if={@nav.trash > 0} navigate={~p"/cestino"} class="minilink m-only"><.ic name="trash" />Cestino ({@nav.trash})</.link>
         <div>
-          <div class="sec-row">
-            <h2 :if={@tracks != []} class="h-sec">
-              {length(@tracks)} {if length(@tracks) == 1, do: "brano", else: "brani"}
-            </h2><.list_tools :if={@tracks != []} />
-          </div>
+          <.list_header
+            :if={@tracks != []}
+            title={if length(@tracks) == 1, do: "1 brano", else: "#{length(@tracks)} brani"}
+          />
           <.chips :if={@tracks != []} tracks={@tracks} />
           <div class="list" id="list" data-filterable>
             <.track_row :for={t <- @shown} :key={t.id} track={t} ctx={@ctx} rank={@ranks[t.id]} />
