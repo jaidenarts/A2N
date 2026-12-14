@@ -5,7 +5,8 @@ import {LiveSocket} from "phoenix_live_view"
 import {hooks as colocatedHooks} from "phoenix-colocated/a2n"
 import topbar from "../vendor/topbar"
 import {Page, Search, splash} from "./a2n/hooks"
-import "./a2n/player"
+import {isPlaying} from "./a2n/player"
+import {toast} from "./a2n/ui"
 
 // Caricamento diretto nel bucket con un URL firmato (PUT): il file non passa dal server
 const Uploaders = {
@@ -36,6 +37,21 @@ const liveSocket = new LiveSocket("/live", Socket, {
 topbar.config({barColors: {0: "#f7f4ef"}, shadowColor: "rgba(0, 0, 0, .3)"})
 window.addEventListener("phx:page-loading-start", _info => topbar.show(300))
 window.addEventListener("phx:page-loading-stop", _info => topbar.hide())
+
+// Nuova versione dell'app (il server lo dice da A2NWeb.Nav): si ricarica la pagina, così CSS e JS
+// tornano uguali al markup. Il service worker, se la stessa pagina si ricarica entro 15 secondi,
+// aspetta la rete invece della copia salvata. Mai mentre suona un brano (si fermerebbe), e al massimo
+// una volta ogni 30 secondi, così una copia vecchia ostinata non fa girare la pagina in tondo.
+let updateToastShown = false
+const updateToast = msg => { if (!updateToastShown) { updateToastShown = true; toast(msg) } }
+window.addEventListener("phx:static-changed", () => {
+  let last = 0
+  try { last = +(sessionStorage.getItem("a2n-update-reload") || 0) } catch (_) {}
+  if (isPlaying()) return updateToast("A2N è stata aggiornata: ricarica la pagina quando finisci di ascoltare")
+  if (Date.now() - last < 30000) return updateToast("A2N è stata aggiornata: ricarica la pagina")
+  try { sessionStorage.setItem("a2n-update-reload", String(Date.now())) } catch (_) {}
+  location.reload()
+})
 
 liveSocket.connect()
 window.liveSocket = liveSocket

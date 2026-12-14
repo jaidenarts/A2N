@@ -17,8 +17,18 @@ defmodule A2NWeb.Nav do
       |> assign(:reload_scheduled, false)
       |> load()
       |> Phoenix.LiveView.attach_hook(:library_changes, :handle_info, &handle_info/2)
+      |> warn_if_static_changed()
 
     {:cont, socket}
+  end
+
+  # Dopo un deploy il service worker può mostrare la copia salvata della pagina, col CSS e il JS
+  # vecchi, e LiveView ci disegna sopra il markup nuovo (pagina rotta). Se il browser ha file
+  # diversi da quelli del server, il browser ricarica la pagina (vedi "static-changed" in app.js).
+  defp warn_if_static_changed(socket) do
+    if Phoenix.LiveView.connected?(socket) and Phoenix.LiveView.static_changed?(socket),
+      do: Phoenix.LiveView.push_event(socket, "static-changed", %{}),
+      else: socket
   end
 
   # Più modifiche ravvicinate → un solo ricaricamento
