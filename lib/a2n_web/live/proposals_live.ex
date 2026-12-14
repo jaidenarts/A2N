@@ -36,7 +36,14 @@ defmodule A2NWeb.ProposalsLive do
       |> assign(:other, A2NWeb.LibraryLive.other_name(assigns.ctx, assigns.current_user))
 
     ~H"""
-    <Layouts.app flash={@flash} current_user={@current_user} nav={@nav} ctx={@ctx} active="proposte" body_class="v-proposte">
+    <Layouts.app
+      flash={@flash}
+      current_user={@current_user}
+      nav={@nav}
+      ctx={@ctx}
+      active="proposte"
+      body_class="v-proposte"
+    >
       <div class="page">
         <.top_bar user={@me} search={false} />
         <h1 class="h-display">Proposte</h1>
@@ -53,7 +60,13 @@ defmodule A2NWeb.ProposalsLive do
               aria-roledescription="mazzo"
               aria-label="Proposte da decidere. Frecce sinistra e destra per decidere, Backspace per annullare."
             >
-              <.dcard :for={{t, i} <- @top |> Enum.with_index() |> Enum.reverse()} :key={t.id} track={t} depth={i} ctx={@ctx} />
+              <.dcard
+                :for={{t, i} <- @top |> Enum.with_index() |> Enum.reverse()}
+                :key={t.id}
+                track={t}
+                depth={i}
+                ctx={@ctx}
+              />
             </div>
             <div class="decide">
               <button class="ghost left" data-decide="left"><.ic name="x" />Passa</button>
@@ -86,7 +99,9 @@ defmodule A2NWeb.ProposalsLive do
                 <.pitem :for={t <- @decided} :key={t.id} track={t} />
               </div>
             </div>
-            <p :if={@sent == []} class="psub">Le tue proposte compaiono qui. Da Carica scegli “Proponi” per mandargli un brano.</p>
+            <p :if={@sent == []} class="psub">
+              Le tue proposte compaiono qui. Da Carica scegli “Proponi” per mandargli un brano.
+            </p>
           </div>
         </div>
       </div>
@@ -103,9 +118,15 @@ defmodule A2NWeb.ProposalsLive do
       <div class="art"><.cover track={@track} /></div>
       <div>
         <div class="tt">{@track.title}</div>
-        <div class="ar">{@track.artist}{if @track.artist, do: " · "}{Present.ago(@track.inserted_at)}</div>
+        <div class="ar">
+          {@track.artist}{if @track.artist, do: " · "}{Present.ago(@track.inserted_at)}
+        </div>
       </div>
-      <span class={["pstate", @track.proposal_state == :accepted && "ok", @track.proposal_state == :passed && "no"]}>
+      <span class={[
+        "pstate",
+        @track.proposal_state == :accepted && "ok",
+        @track.proposal_state == :passed && "no"
+      ]}>
         {case @track.proposal_state do
           :accepted -> "In " <> type_plural(@track.type)
           :passed -> "Nella tua lista"
@@ -131,12 +152,20 @@ defmodule A2NWeb.ProposalsLive do
     >
       <.cover track={@track} />
       <div class="from">
-        <span class="gp"><.avatar user={Present.owner(@track, @ctx)} />{Present.user_name(Present.owner(@track, @ctx))} · {Present.ago(@track.inserted_at)}</span>
+        <span class="gp"><.avatar user={Present.owner(@track, @ctx)} />{Present.user_name(
+          Present.owner(@track, @ctx)
+        )} · {Present.ago(@track.inserted_at)}</span>
       </div>
       <button class="bigplay" data-play={@track.id} aria-label={"Ascolta #{@track.title}"}><.ic name="play" /></button>
-      <button class="dropbtn" data-dropplay={@track.id} aria-label={"Ascolta #{@track.title} dal drop"}>Dal drop</button>
+      <button
+        class="dropbtn"
+        data-dropplay={@track.id}
+        aria-label={"Ascolta #{@track.title} dal drop"}
+      >Dal drop</button>
       <div class="badges">
-        <span class="gp" style={"--tc:#{type_color(@track.type)}"}><i></i>Va in {type_plural(@track.type)}</span>
+        <span class="gp" style={"--tc:#{type_color(@track.type)}"}><i></i>Va in {type_plural(
+          @track.type
+        )}</span>
         <span :if={@track.bpm} class="gp num">{@track.bpm} BPM · {@track.key}</span>
         <span :if={@track.note} class="gp note">“{@track.note}”</span>
       </div>
@@ -144,7 +173,12 @@ defmodule A2NWeb.ProposalsLive do
       <div class="meta">
         <div class="t">{@track.title}</div>
         <div class="a">{@track.artist}{if @track.genre, do: " · " <> @track.genre}</div>
-        <canvas data-wave={@track.id} data-seek data-peaks={Present.peaks_attr(@track)} aria-hidden="true"></canvas>
+        <canvas
+          data-wave={@track.id}
+          data-seek
+          data-peaks={Present.peaks_attr(@track)}
+          aria-hidden="true"
+        ></canvas>
       </div>
     </div>
     """
@@ -156,7 +190,9 @@ defmodule A2NWeb.ProposalsLive do
 
     result =
       with {:ok, t} <- TrackActions.get_track(id, socket) do
-        if dir == "right", do: Library.accept_proposal(t, actor: user), else: Library.pass_proposal(t, actor: user)
+        if dir == "right",
+          do: Library.accept_proposal(t, actor: user),
+          else: Library.pass_proposal(t, actor: user)
       end
 
     case result do
@@ -166,9 +202,12 @@ defmodule A2NWeb.ProposalsLive do
         msg =
           if dir == "right",
             do: "Accettato: va in " <> type_plural(t.type),
-            else: "Passato: resta nella lista di " <> Present.user_name(Present.owner(t, socket.assigns.ctx))
+            else:
+              "Passato: resta nella lista di " <>
+                Present.user_name(Present.owner(t, socket.assigns.ctx))
 
-        {:noreply, socket |> update(:history, &[t.id | &1]) |> reload() |> TrackActions.toast(msg)}
+        {:noreply,
+         socket |> update(:history, &[t.id | &1]) |> reload() |> TrackActions.toast(msg)}
 
       _ ->
         {:noreply, socket |> reload() |> TrackActions.toast("Questa proposta è già stata decisa")}
@@ -182,7 +221,9 @@ defmodule A2NWeb.ProposalsLive do
              {:ok, _} <- Library.reopen_proposal(t, actor: socket.assigns.current_user) do
           {:noreply, socket |> assign(:history, rest) |> reload()}
         else
-          _ -> {:noreply, socket |> assign(:history, rest) |> TrackActions.toast("Non si può più annullare")}
+          _ ->
+            {:noreply,
+             socket |> assign(:history, rest) |> TrackActions.toast("Non si può più annullare")}
         end
 
       [] ->

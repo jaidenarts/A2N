@@ -12,6 +12,24 @@ defmodule A2N.Accounts.User do
 
   alias AshAuthentication.Strategy.Password.HashPasswordChange
 
+  authentication do
+    tokens do
+      enabled? true
+      token_resource A2N.Accounts.Token
+      signing_secret A2N.Secrets
+      store_all_tokens? true
+      require_token_presence_for_authentication? true
+    end
+
+    strategies do
+      password :password do
+        identity_field :email
+        hashed_password_field :hashed_password
+        registration_enabled? false
+      end
+    end
+  end
+
   postgres do
     table "users"
     repo A2N.Repo
@@ -42,7 +60,12 @@ defmodule A2N.Accounts.User do
 
     create :create_dj do
       accept [:email, :name]
-      argument :password, :string, allow_nil?: false, sensitive?: true, constraints: [min_length: 10]
+
+      argument :password, :string,
+        allow_nil?: false,
+        sensitive?: true,
+        constraints: [min_length: 10]
+
       change {HashPasswordChange, strategy_name: :password}
     end
 
@@ -53,26 +76,13 @@ defmodule A2N.Accounts.User do
     update :set_password do
       require_atomic? false
       accept []
-      argument :password, :string, allow_nil?: false, sensitive?: true, constraints: [min_length: 10]
+
+      argument :password, :string,
+        allow_nil?: false,
+        sensitive?: true,
+        constraints: [min_length: 10]
+
       change {HashPasswordChange, strategy_name: :password}
-    end
-  end
-
-  authentication do
-    tokens do
-      enabled? true
-      token_resource A2N.Accounts.Token
-      signing_secret A2N.Secrets
-      store_all_tokens? true
-      require_token_presence_for_authentication? true
-    end
-
-    strategies do
-      password :password do
-        identity_field :email
-        hashed_password_field :hashed_password
-        registration_enabled? false
-      end
     end
   end
 

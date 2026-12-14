@@ -37,7 +37,12 @@ defmodule A2N.Workers.Orphans do
             A2N.Storage.delete(obj.key) == :ok,
             do: obj.size
 
-      if removed != [], do: Logger.info("File senza brano tolti dal bucket: #{length(removed)}, #{Enum.sum(removed)} byte")
+      if removed != [],
+        do:
+          Logger.info(
+            "File senza brano tolti dal bucket: #{length(removed)}, #{Enum.sum(removed)} byte"
+          )
+
       {length(removed), Enum.sum(removed)}
     end
   end

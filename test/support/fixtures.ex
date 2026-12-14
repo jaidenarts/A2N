@@ -14,7 +14,10 @@ defmodule A2N.Fixtures do
   def log_in(conn, user) do
     {:ok, signed_in} =
       A2N.Accounts.User
-      |> Ash.Query.for_read(:sign_in_with_password, %{email: to_string(user.email), password: @password})
+      |> Ash.Query.for_read(:sign_in_with_password, %{
+        email: to_string(user.email),
+        password: @password
+      })
       |> Ash.read_one(authorize?: false)
 
     conn
@@ -25,7 +28,13 @@ defmodule A2N.Fixtures do
   def track(user, destination, attrs \\ %{}) do
     title = Map.get(attrs, :title, "Brano #{System.unique_integer([:positive])}")
 
-    %{title: title, file_key: "audio/#{title}.mp3", file_name: "#{title}.mp3", size_bytes: 1000, destination: destination}
+    %{
+      title: title,
+      file_key: "audio/#{title}.mp3",
+      file_name: "#{title}.mp3",
+      size_bytes: 1000,
+      destination: destination
+    }
     |> Map.merge(attrs)
     |> Library.upload_track!(actor: user)
   end

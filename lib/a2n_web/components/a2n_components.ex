@@ -4,7 +4,11 @@ defmodule A2NWeb.A2NComponents do
   così che lo stile del brand book valga identico.
   """
   use Phoenix.Component
-  use Phoenix.VerifiedRoutes, endpoint: A2NWeb.Endpoint, router: A2NWeb.Router, statics: A2NWeb.static_paths()
+
+  use Phoenix.VerifiedRoutes,
+    endpoint: A2NWeb.Endpoint,
+    router: A2NWeb.Router,
+    statics: A2NWeb.static_paths()
 
   alias A2N.Library.Lifecycle
   alias A2NWeb.Present
@@ -18,8 +22,15 @@ defmodule A2NWeb.A2NComponents do
     {:tool, "Tool", "Tool e acapella", "var(--t-tool)"}
   ]
   def types, do: @types
-  def type_label(t), do: @types |> List.keyfind(t, 0, {t, "Originale", "Originali", "var(--t-original)"}) |> elem(1)
-  def type_plural(t), do: @types |> List.keyfind(t, 0, {t, "Originale", "Originali", "var(--t-original)"}) |> elem(2)
+
+  def type_label(t),
+    do:
+      @types |> List.keyfind(t, 0, {t, "Originale", "Originali", "var(--t-original)"}) |> elem(1)
+
+  def type_plural(t),
+    do:
+      @types |> List.keyfind(t, 0, {t, "Originale", "Originali", "var(--t-original)"}) |> elem(2)
+
   def type_color(t), do: @types |> List.keyfind(t, 0, {t, "", "", "var(--t-original)"}) |> elem(3)
 
   @doc "Icona dello sprite (Phosphor, griglia 256)."
@@ -46,7 +57,11 @@ defmodule A2NWeb.A2NComponents do
   attr :tag, :string, default: "div"
 
   def cover(assigns) do
-    assigns = assign(assigns, url: Present.cover_url(assigns.track), fp: Present.fallback_pos(assigns.track))
+    assigns =
+      assign(assigns,
+        url: Present.cover_url(assigns.track),
+        fp: Present.fallback_pos(assigns.track)
+      )
 
     # Tag chiuso in modo esplicito: "<div />" in HTML non si chiude e rompe la pagina
     ~H"""
@@ -59,7 +74,8 @@ defmodule A2NWeb.A2NComponents do
       :if={@tag != "span"}
       class={["cover", is_nil(@url) && "fb"]}
       style={if @url, do: "--cover:url('#{@url}') center/cover no-repeat", else: "--fp:#{@fp}"}
-    ></div>
+    >
+    </div>
     """
   end
 
@@ -68,7 +84,11 @@ defmodule A2NWeb.A2NComponents do
 
   def avatar(assigns) do
     ~H"""
-    <span class={["av", @size]} style={"--pc:#{Present.user_color(@user)}"} title={Present.user_name(@user)}>
+    <span
+      class={["av", @size]}
+      style={"--pc:#{Present.user_color(@user)}"}
+      title={Present.user_name(@user)}
+    >
       {String.first(Present.user_name(@user))}
     </span>
     """
@@ -85,13 +105,29 @@ defmodule A2NWeb.A2NComponents do
       <.link class="brand m-only" navigate={~p"/"} aria-label="A2N, vai alla libreria"><.mark /></.link>
       <form :if={@search} class="search" id="searchBox" role="search" phx-update="ignore">
         <span class="sr">Cerca</span><.ic name="search" />
-        <input id="q" name="q" type="search" placeholder="Cerca titolo, artista, genere, tonalità" value={@q} autocomplete="off" data-1p-ignore data-lpignore="true" enterkeyhint="search" />
+        <input
+          id="q"
+          name="q"
+          type="search"
+          placeholder="Cerca titolo, artista, genere, tonalità"
+          value={@q}
+          autocomplete="off"
+          data-1p-ignore
+          data-lpignore="true"
+          enterkeyhint="search"
+        />
         <button type="button" class="clear" data-clearq aria-label="Chiudi ricerca"><.ic name="x" /></button>
       </form>
       <span class="sp"></span>
       <button :if={@search} type="button" class="ib m-only" data-opensearch aria-label="Cerca"><.ic name="search" /></button>
       <.link class="cta d-only" navigate={~p"/carica"}><.ic name="up" />Carica brani</.link>
-      <button type="button" class="m-only avbtn" data-profile data-name={Present.user_name(@user)} aria-label="Il tuo profilo"><.avatar user={@user} size="" /></button>
+      <button
+        type="button"
+        class="m-only avbtn"
+        data-profile
+        data-name={Present.user_name(@user)}
+        aria-label="Il tuo profilo"
+      ><.avatar user={@user} size="" /></button>
     </div>
     """
   end
@@ -180,7 +216,10 @@ defmodule A2NWeb.A2NComponents do
   attr :track, :map, required: true
   attr :ctx, :map, required: true
   attr :crate, :map, default: nil
-  attr :rank, :any, default: nil, doc: "{bpm, tonalità, titolo}: posizioni per ordinare nel browser"
+
+  attr :rank, :any,
+    default: nil,
+    doc: "{bpm, tonalità, titolo}: posizioni per ordinare nel browser"
 
   def track_row(assigns) do
     t = assigns.track
@@ -192,7 +231,11 @@ defmodule A2NWeb.A2NComponents do
         frac: Lifecycle.left_fraction(t.expires_at, t.downloads_count),
         in_crate: MapSet.member?(assigns.ctx.in_crates, t.id),
         menu: Present.menu_json(t, assigns.ctx, assigns.crate),
-        search: [t.title, t.artist, t.genre, t.key] |> Enum.reject(&is_nil/1) |> Enum.join(" ") |> String.downcase(),
+        search:
+          [t.title, t.artist, t.genre, t.key]
+          |> Enum.reject(&is_nil/1)
+          |> Enum.join(" ")
+          |> String.downcase(),
         style:
           case assigns.rank do
             {b, k, ti} -> "--p1:#{hd(Present.palette(t))};--ob:#{b};--ok:#{k};--ot:#{ti}"
@@ -232,10 +275,22 @@ defmodule A2NWeb.A2NComponents do
         </div>
       </div>
       <div class="c-wave">
-        <canvas data-wave={@track.id} data-seek data-peaks={Present.peaks_attr(@track)} aria-hidden="true"></canvas>
+        <canvas
+          data-wave={@track.id}
+          data-seek
+          data-peaks={Present.peaks_attr(@track)}
+          aria-hidden="true"
+        ></canvas>
       </div>
       <div class="c-type">
-        <button class="tp" data-type-menu style={"--tc:#{type_color(@track.type)}"} aria-haspopup="menu" aria-expanded="false" aria-label={"Tipo: #{type_label(@track.type)}. Cambia"}>
+        <button
+          class="tp"
+          data-type-menu
+          style={"--tc:#{type_color(@track.type)}"}
+          aria-haspopup="menu"
+          aria-expanded="false"
+          aria-label={"Tipo: #{type_label(@track.type)}. Cambia"}
+        >
           {type_label(@track.type)}<.ic name="down" />
         </button>
       </div>
@@ -266,7 +321,12 @@ defmodule A2NWeb.A2NComponents do
         </button>
         <a class="ib" href={~p"/download/#{@track.id}"} data-dl title="Scarica"><.ic name="dl" /><span class="sr">Scarica {@track.title}</span></a>
         <button class="ib" data-menu={@menu} aria-haspopup="menu" aria-expanded="false" title="Altro"><.ic name="more" /><span class="sr">Altre azioni</span></button>
-        <button :if={@crate} class="ib grip" data-grip={@track.id} aria-label={"Sposta #{@track.title}. Frecce su e giù"}><.ic name="grip" /></button>
+        <button
+          :if={@crate}
+          class="ib grip"
+          data-grip={@track.id}
+          aria-label={"Sposta #{@track.title}. Frecce su e giù"}
+        ><.ic name="grip" /></button>
       </div>
     </div>
     """
@@ -282,7 +342,17 @@ defmodule A2NWeb.A2NComponents do
     ~H"""
     <svg class="lifering" viewBox="0 0 22 22" aria-hidden="true">
       <circle cx="11" cy="11" r={@r} fill="none" stroke="var(--s3)" stroke-width="2.5" />
-      <circle cx="11" cy="11" r={@r} fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-dasharray={@c} stroke-dashoffset={@off} />
+      <circle
+        cx="11"
+        cy="11"
+        r={@r}
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2.5"
+        stroke-linecap="round"
+        stroke-dasharray={@c}
+        stroke-dashoffset={@off}
+      />
     </svg>
     """
   end
@@ -300,7 +370,9 @@ defmodule A2NWeb.A2NComponents do
   end
 
   def fmt(nil), do: ""
-  def fmt(s) when is_integer(s), do: "#{div(s, 60)}:#{s |> rem(60) |> Integer.to_string() |> String.pad_leading(2, "0")}"
+
+  def fmt(s) when is_integer(s),
+    do: "#{div(s, 60)}:#{s |> rem(60) |> Integer.to_string() |> String.pad_leading(2, "0")}"
 
   @doc "Colore della tonalità sulla ruota Camelot (come nel prototipo)."
   def key_color(key) do

@@ -18,7 +18,10 @@ defmodule A2N.VisibilityTest do
     assert {:error, _} = Ash.get(Track, t.id, actor: andrea)
   end
 
-  test "l'altro non può modificare, condividere o eliminare un brano personale", %{nico: nico, andrea: andrea} do
+  test "l'altro non può modificare, condividere o eliminare un brano personale", %{
+    nico: nico,
+    andrea: andrea
+  } do
     t = track(nico, :personal)
 
     assert {:error, _} = Library.edit_track(t, %{title: "Rubato"}, actor: andrea)
@@ -42,7 +45,10 @@ defmodule A2N.VisibilityTest do
     refute Enum.any?(Queries.library(andrea), &(&1.id == t.id))
   end
 
-  test "un brano personale dentro una crate condivisa lo vede anche l'altro", %{nico: nico, andrea: andrea} do
+  test "un brano personale dentro una crate condivisa lo vede anche l'altro", %{
+    nico: nico,
+    andrea: andrea
+  } do
     t = track(nico, :personal)
     {:ok, crate} = Library.create_crate("Sabato", actor: nico)
     {:ok, _} = Library.add_to_crate(crate.id, t.id, actor: nico)

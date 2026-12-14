@@ -98,7 +98,10 @@ defmodule A2N.Library.Changes.Reopen do
       |> Ash.Changeset.force_change_attribute(:decided_at, nil)
       |> Ash.Changeset.force_change_attribute(:shared_at, nil)
     else
-      Ash.Changeset.add_error(changeset, field: :proposal_state, message: "Non si può più annullare")
+      Ash.Changeset.add_error(changeset,
+        field: :proposal_state,
+        message: "Non si può più annullare"
+      )
     end
   end
 end
@@ -138,7 +141,10 @@ defmodule A2N.Library.Changes.ApplyDestination do
   def propose(changeset, actor) do
     case other_user(actor) do
       nil ->
-        Ash.Changeset.add_error(changeset, field: :destination, message: "Non c'è nessuno a cui proporlo")
+        Ash.Changeset.add_error(changeset,
+          field: :destination,
+          message: "Non c'è nessuno a cui proporlo"
+        )
 
       other ->
         changeset

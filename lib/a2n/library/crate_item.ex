@@ -51,9 +51,17 @@ defmodule A2N.Library.CrateItem do
                # La crate e il brano devono essere visibili a chi aggiunge
                with {:ok, _crate} <- Ash.get(A2N.Library.Crate, crate_id, actor: context.actor),
                     {:ok, _track} <- Ash.get(A2N.Library.Track, track_id, actor: context.actor) do
-                 Ash.Changeset.force_change_attribute(changeset, :position, next_position(crate_id))
+                 Ash.Changeset.force_change_attribute(
+                   changeset,
+                   :position,
+                   next_position(crate_id)
+                 )
                else
-                 _ -> Ash.Changeset.add_error(changeset, field: :crate_id, message: "Crate o brano non disponibili")
+                 _ ->
+                   Ash.Changeset.add_error(changeset,
+                     field: :crate_id,
+                     message: "Crate o brano non disponibili"
+                   )
                end
              end)
 

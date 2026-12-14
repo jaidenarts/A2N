@@ -19,7 +19,8 @@ defmodule A2N.Backup do
 
   @doc "Esporta e salva nel bucket; tiene gli ultimi #{@keep}."
   def run do
-    key = @prefix <> "a2n-" <> Calendar.strftime(DateTime.utc_now(), "%Y-%m-%d-%H%M") <> ".json.gz"
+    key =
+      @prefix <> "a2n-" <> Calendar.strftime(DateTime.utc_now(), "%Y-%m-%d-%H%M") <> ".json.gz"
 
     with {:ok, bin} <- export(),
          :ok <- Storage.put_binary(key, bin, "application/gzip") do
@@ -37,7 +38,9 @@ defmodule A2N.Backup do
   def export do
     tables =
       Map.new(@tables, fn table ->
-        %{rows: [[json]]} = Repo.query!("SELECT coalesce(json_agg(t), '[]'::json)::text FROM #{table} t")
+        %{rows: [[json]]} =
+          Repo.query!("SELECT coalesce(json_agg(t), '[]'::json)::text FROM #{table} t")
+
         {table, Jason.decode!(json)}
       end)
 
@@ -63,7 +66,9 @@ defmodule A2N.Backup do
 
     Repo.transaction(fn ->
       if opts[:replace] do
-        Repo.query!("TRUNCATE crate_items, crates, push_subscriptions, tracks, tokens, users CASCADE")
+        Repo.query!(
+          "TRUNCATE crate_items, crates, push_subscriptions, tracks, tokens, users CASCADE"
+        )
       end
 
       Map.new(@tables, fn table ->

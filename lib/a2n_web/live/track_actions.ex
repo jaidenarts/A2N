@@ -18,7 +18,8 @@ defmodule A2NWeb.TrackActions do
   end
 
   # Onda precisa ricavata dal browser per un brano caricato prima (solo i tuoi: lo controlla la policy)
-  def handle("reshape", %{"id" => id, "peaks" => [_ | _] = peaks}, socket) when length(peaks) >= 300 and length(peaks) <= 400 do
+  def handle("reshape", %{"id" => id, "peaks" => [_ | _] = peaks}, socket)
+      when length(peaks) >= 300 and length(peaks) <= 400 do
     peaks = Enum.map(peaks, fn v -> if is_integer(v), do: v |> max(0) |> min(100), else: 0 end)
 
     with {:ok, t} <- get_track(id, socket), true <- length(t.peaks || []) < 300 do
@@ -38,10 +39,25 @@ defmodule A2NWeb.TrackActions do
       |> Enum.sort_by(& &1.bytes, :desc)
       |> Enum.map(fn p ->
         who = A2NWeb.Present.owner(%{owner_id: p.owner_id}, ctx)
-        %{name: A2NWeb.Present.user_name(who), color: A2NWeb.Present.user_color(who), bytes: p.bytes, count: p.count, me: p.owner_id == me(socket).id}
+
+        %{
+          name: A2NWeb.Present.user_name(who),
+          color: A2NWeb.Present.user_color(who),
+          bytes: p.bytes,
+          count: p.count,
+          me: p.owner_id == me(socket).id
+        }
       end)
 
-    {:reply, %{total: u.total, free: u.free, trash: u.trash, other: u.other, cost: u.cost, people: people}, socket}
+    {:reply,
+     %{
+       total: u.total,
+       free: u.free,
+       trash: u.trash,
+       other: u.other,
+       cost: u.cost,
+       people: people
+     }, socket}
   end
 
   # Indirizzi dei file di tutti i brani della pagina, in una richiesta sola: il brano parte al tocco.
@@ -72,7 +88,9 @@ defmodule A2NWeb.TrackActions do
         tracks =
           (Queries.library(user) ++ Queries.mine(user))
           |> then(&A2N.Library.Mix.suggestions(t, &1))
-          |> Enum.map(fn {c, rel} -> c |> A2NWeb.Present.track_map(socket.assigns.ctx) |> Map.put(:rel, rel) end)
+          |> Enum.map(fn {c, rel} ->
+            c |> A2NWeb.Present.track_map(socket.assigns.ctx) |> Map.put(:rel, rel)
+          end)
 
         {:reply, %{id: t.id, tracks: tracks}, socket}
 
@@ -84,8 +102,13 @@ defmodule A2NWeb.TrackActions do
   def handle("toggle_set", %{"id" => id}, socket) do
     with {:ok, t} <- get_track(id, socket),
          {:ok, t} <- Library.toggle_set(t, actor: me(socket)) do
-      msg = if t.in_set, do: "In set: non scade finché resta spuntato", else: "Tolto dal set: ripartono i 21 giorni"
-      {:noreply, socket |> toast(msg) |> push_event("track-updated", %{id: t.id, inSet: t.in_set})}
+      msg =
+        if t.in_set,
+          do: "In set: non scade finché resta spuntato",
+          else: "Tolto dal set: ripartono i 21 giorni"
+
+      {:noreply,
+       socket |> toast(msg) |> push_event("track-updated", %{id: t.id, inSet: t.in_set})}
     else
       _ -> {:noreply, toast(socket, "Non riesco a cambiare il set")}
     end
@@ -95,7 +118,10 @@ defmodule A2NWeb.TrackActions do
     with {:ok, type} <- Map.fetch(@types, type),
          {:ok, t} <- get_track(id, socket),
          {:ok, t} <- Library.set_track_type(t, type, actor: me(socket)) do
-      {:noreply, socket |> toast("Spostato in " <> A2NWeb.A2NComponents.type_plural(type)) |> push_event("track-updated", %{id: t.id, type: t.type})}
+      {:noreply,
+       socket
+       |> toast("Spostato in " <> A2NWeb.A2NComponents.type_plural(type))
+       |> push_event("track-updated", %{id: t.id, type: t.type})}
     else
       _ -> {:noreply, toast(socket, "Non riesco a cambiare il tipo")}
     end
@@ -113,7 +139,8 @@ defmodule A2NWeb.TrackActions do
   def handle("share", %{"id" => id}, socket) do
     with {:ok, t} <- get_track(id, socket),
          {:ok, _} <- Library.share_track(t, actor: me(socket)) do
-      {:noreply, toast(socket, "In libreria: lo vedete entrambi. Scade in 72 h se nessuno lo scarica")}
+      {:noreply,
+       toast(socket, "In libreria: lo vedete entrambi. Scade in 72 h se nessuno lo scarica")}
     else
       _ -> {:noreply, toast(socket, "Non riesco a metterlo in libreria")}
     end
@@ -123,7 +150,10 @@ defmodule A2NWeb.TrackActions do
     note = params |> Map.get("note", "") |> String.trim() |> String.slice(0, 240)
 
     with {:ok, t} <- get_track(id, socket),
-         {:ok, _} <- Library.propose_track(t, %{note: if(note == "", do: nil, else: note)}, actor: me(socket)) do
+         {:ok, _} <-
+           Library.propose_track(t, %{note: if(note == "", do: nil, else: note)},
+             actor: me(socket)
+           ) do
       {:noreply, toast(socket, "Proposta inviata: gli arriva una notifica")}
     else
       _ -> {:noreply, toast(socket, "Non riesco a proporlo")}
@@ -138,7 +168,16 @@ defmodule A2NWeb.TrackActions do
 
     with {:ok, t} <- get_track(id, socket),
          {:ok, t} <- Library.edit_track(t, attrs, actor: me(socket)) do
-      {:noreply, socket |> toast("Info salvate") |> push_event("track-updated", %{id: t.id, title: t.title, artist: t.artist, bpm: t.bpm, key: t.key})}
+      {:noreply,
+       socket
+       |> toast("Info salvate")
+       |> push_event("track-updated", %{
+         id: t.id,
+         title: t.title,
+         artist: t.artist,
+         bpm: t.bpm,
+         key: t.key
+       })}
     else
       _ -> {:noreply, toast(socket, "Controlla i campi: titolo obbligatorio, BPM tra 0 e 400")}
     end
@@ -169,8 +208,12 @@ defmodule A2NWeb.TrackActions do
 
   def handle("remove_from_crate", %{"crate_id" => crate_id, "id" => id}, socket) do
     case find_item(crate_id, id, socket) do
-      nil -> {:noreply, socket}
-      item -> Ash.destroy!(item, actor: me(socket)) && {:noreply, toast(socket, "Tolto da " <> crate_name(crate_id, socket))}
+      nil ->
+        {:noreply, socket}
+
+      item ->
+        Ash.destroy!(item, actor: me(socket)) &&
+          {:noreply, toast(socket, "Tolto da " <> crate_name(crate_id, socket))}
     end
   end
 
@@ -183,7 +226,10 @@ defmodule A2NWeb.TrackActions do
           Library.add_to_crate(crate.id, id, actor: me(socket))
           {:noreply, toast(socket, "Serata “#{crate.name}” creata con il brano")}
         else
-          {:noreply, socket |> toast("Serata “#{crate.name}” creata") |> Phoenix.LiveView.push_navigate(to: "/crate/#{crate.id}")}
+          {:noreply,
+           socket
+           |> toast("Serata “#{crate.name}” creata")
+           |> Phoenix.LiveView.push_navigate(to: "/crate/#{crate.id}")}
         end
 
       {:error, _} ->
@@ -203,7 +249,10 @@ defmodule A2NWeb.TrackActions do
   def handle("delete_crate", %{"id" => id}, socket) do
     with {:ok, crate} <- Ash.get(Crate, id, actor: me(socket)),
          :ok <- Library.destroy_crate(crate, actor: me(socket)) do
-      {:noreply, socket |> toast("Serata eliminata: i brani restano dove erano") |> Phoenix.LiveView.push_navigate(to: "/crate")}
+      {:noreply,
+       socket
+       |> toast("Serata eliminata: i brani restano dove erano")
+       |> Phoenix.LiveView.push_navigate(to: "/crate")}
     else
       _ -> {:noreply, toast(socket, "Non riesco a eliminarla")}
     end
@@ -225,8 +274,16 @@ defmodule A2NWeb.TrackActions do
   end
 
   def handle("add_tracks", %{"crate_id" => crate_id, "ids" => ids}, socket) when is_list(ids) do
-    added = Enum.count(ids, fn id -> match?({:ok, _}, Library.add_to_crate(crate_id, id, actor: me(socket))) end)
-    {:noreply, toast(socket, "#{added} #{if added == 1, do: "brano aggiunto", else: "brani aggiunti"} a “#{crate_name(crate_id, socket)}”")}
+    added =
+      Enum.count(ids, fn id ->
+        match?({:ok, _}, Library.add_to_crate(crate_id, id, actor: me(socket)))
+      end)
+
+    {:noreply,
+     toast(
+       socket,
+       "#{added} #{if added == 1, do: "brano aggiunto", else: "brani aggiunti"} a “#{crate_name(crate_id, socket)}”"
+     )}
   end
 
   def handle("picker_data", %{"crate_id" => crate_id}, socket) do
@@ -255,9 +312,18 @@ defmodule A2NWeb.TrackActions do
   end
 
   def handle("push_subscribe", %{"endpoint" => _, "p256dh" => _, "auth" => _} = params, socket) do
-    case Library.subscribe_push(Map.take(params, ["endpoint", "p256dh", "auth"]), actor: me(socket)) do
-      {:ok, _} -> {:noreply, if(params["silent"], do: socket, else: toast(socket, "Notifiche attive su questo dispositivo"))}
-      _ -> {:noreply, toast(socket, "Non riesco ad attivare le notifiche")}
+    case Library.subscribe_push(Map.take(params, ["endpoint", "p256dh", "auth"]),
+           actor: me(socket)
+         ) do
+      {:ok, _} ->
+        {:noreply,
+         if(params["silent"],
+           do: socket,
+           else: toast(socket, "Notifiche attive su questo dispositivo")
+         )}
+
+      _ ->
+        {:noreply, toast(socket, "Non riesco ad attivare le notifiche")}
     end
   end
 
@@ -286,7 +352,12 @@ defmodule A2NWeb.TrackActions do
           # Anche l'altro DJ vede subito il nome nuovo
           A2NWeb.Endpoint.broadcast("library:changed", "profile", %{})
           msg = if new_pw == "", do: "Profilo salvato", else: "Profilo e password salvati"
-          {:noreply, socket |> Phoenix.Component.assign(:current_user, user) |> A2NWeb.Nav.load() |> toast(msg)}
+
+          {:noreply,
+           socket
+           |> Phoenix.Component.assign(:current_user, user)
+           |> A2NWeb.Nav.load()
+           |> toast(msg)}
         else
           _ -> {:noreply, toast(socket, "Non riesco a salvare il profilo")}
         end
@@ -297,12 +368,18 @@ defmodule A2NWeb.TrackActions do
 
   # Solo il proprio utente: le regole di Ash vietano le modifiche agli utenti, qui l'attore è sé stesso
   defp rename(%{name: name} = user, name), do: {:ok, user}
-  defp rename(user, name), do: Ash.update(user, %{name: name}, action: :set_name, authorize?: false)
+
+  defp rename(user, name),
+    do: Ash.update(user, %{name: name}, action: :set_name, authorize?: false)
 
   defp change_password(user, ""), do: {:ok, user}
-  defp change_password(user, pw), do: Ash.update(user, %{password: pw}, action: :set_password, authorize?: false)
 
-  defp password_ok?(%{hashed_password: hash}, pw) when is_binary(hash) and is_binary(pw), do: Bcrypt.verify_pass(pw, hash)
+  defp change_password(user, pw),
+    do: Ash.update(user, %{password: pw}, action: :set_password, authorize?: false)
+
+  defp password_ok?(%{hashed_password: hash}, pw) when is_binary(hash) and is_binary(pw),
+    do: Bcrypt.verify_pass(pw, hash)
+
   defp password_ok?(_, _), do: false
 
   # ---- utilità ----
@@ -336,7 +413,12 @@ defmodule A2NWeb.TrackActions do
   defp reorder_assigns(%{assigns: %{crate_id: crate_id, tracks: tracks}} = socket, crate_id, ids)
        when is_list(tracks) do
     order = ids |> Enum.with_index() |> Map.new()
-    Phoenix.Component.assign(socket, :tracks, Enum.sort_by(tracks, &Map.get(order, &1.id, length(ids))))
+
+    Phoenix.Component.assign(
+      socket,
+      :tracks,
+      Enum.sort_by(tracks, &Map.get(order, &1.id, length(ids)))
+    )
   end
 
   defp reorder_assigns(socket, _crate_id, _ids), do: socket

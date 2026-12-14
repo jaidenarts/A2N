@@ -19,17 +19,23 @@ defmodule A2N.Export.Zip do
     {time, date} = dos_time(now)
 
     result =
-      Enum.reduce_while(entries, {:ok, acc, 0, []}, fn {name, content}, {:ok, acc, offset, central} ->
+      Enum.reduce_while(entries, {:ok, acc, 0, []}, fn {name, content},
+                                                       {:ok, acc, offset, central} ->
         name = IO.iodata_to_binary(name)
 
         header =
-          <<0x04034B50::little-32, 20::little-16, @flags::little-16, 0::little-16, time::little-16, date::little-16,
-            0::little-32, 0::little-32, 0::little-32, byte_size(name)::little-16, 0::little-16, name::binary>>
+          <<0x04034B50::little-32, 20::little-16, @flags::little-16, 0::little-16,
+            time::little-16, date::little-16, 0::little-32, 0::little-32, 0::little-32,
+            byte_size(name)::little-16, 0::little-16, name::binary>>
 
         with {:ok, acc} <- emit.(header, acc),
              {:ok, acc, crc, size} <- body(content, acc, emit),
              true <- offset + byte_size(header) + size + 16 <= @max || {:error, :too_large},
-             {:ok, acc} <- emit.(<<0x08074B50::little-32, crc::little-32, size::little-32, size::little-32>>, acc) do
+             {:ok, acc} <-
+               emit.(
+                 <<0x08074B50::little-32, crc::little-32, size::little-32, size::little-32>>,
+                 acc
+               ) do
           entry = %{name: name, crc: crc, size: size, offset: offset, time: time, date: date}
           {:cont, {:ok, acc, offset + byte_size(header) + size + 16, [entry | central]}}
         else
@@ -42,14 +48,19 @@ defmodule A2N.Export.Zip do
 
       dir =
         for e <- central, into: <<>> do
-          <<0x02014B50::little-32, 0x031E::little-16, 20::little-16, @flags::little-16, 0::little-16, e.time::little-16,
-            e.date::little-16, e.crc::little-32, e.size::little-32, e.size::little-32, byte_size(e.name)::little-16,
-            0::little-16, 0::little-16, 0::little-16, 0::little-16, (0o100644 <<< 16)::little-32, e.offset::little-32,
-            e.name::binary>>
+          <<0x02014B50::little-32, 0x031E::little-16, 20::little-16, @flags::little-16,
+            0::little-16, e.time::little-16, e.date::little-16, e.crc::little-32,
+            e.size::little-32, e.size::little-32, byte_size(e.name)::little-16, 0::little-16,
+            0::little-16, 0::little-16, 0::little-16, 0o100644 <<< 16::little-32,
+            e.offset::little-32, e.name::binary>>
         end
 
       n = length(central)
-      tail = <<0x06054B50::little-32, 0::little-16, 0::little-16, n::little-16, n::little-16, byte_size(dir)::little-32, offset::little-32, 0::little-16>>
+
+      tail =
+        <<0x06054B50::little-32, 0::little-16, 0::little-16, n::little-16, n::little-16,
+          byte_size(dir)::little-32, offset::little-32, 0::little-16>>
+
       emit.([dir, tail], acc)
     end
   end
@@ -66,7 +77,8 @@ defmodule A2N.Export.Zip do
   end
 
   defp dos_time(%NaiveDateTime{} = t) do
-    {t.hour <<< 11 ||| t.minute <<< 5 ||| div(t.second, 2), (t.year - 1980) <<< 9 ||| t.month <<< 5 ||| t.day}
+    {t.hour <<< 11 ||| t.minute <<< 5 ||| div(t.second, 2),
+     (t.year - 1980) <<< 9 ||| t.month <<< 5 ||| t.day}
   end
 
   @doc "Nome di file sicuro su Mac, Windows e chiavette (FAT32/exFAT)."

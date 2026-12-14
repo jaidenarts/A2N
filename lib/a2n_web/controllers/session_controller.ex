@@ -30,9 +30,22 @@ defmodule A2NWeb.SessionHTML do
         <form action={~p"/auth/user/password/sign_in"} method="post">
           <input type="hidden" name="_csrf_token" value={Plug.CSRFProtection.get_csrf_token()} />
           <label for="email">Email</label>
-          <input id="email" name="user[email]" type="email" autocomplete="username" required autofocus />
+          <input
+            id="email"
+            name="user[email]"
+            type="email"
+            autocomplete="username"
+            required
+            autofocus
+          />
           <label for="password">Password</label>
-          <input id="password" name="user[password]" type="password" autocomplete="current-password" required />
+          <input
+            id="password"
+            name="user[password]"
+            type="password"
+            autocomplete="current-password"
+            required
+          />
           <p :if={@error} class="err">Email o password non corrette.</p>
           <button class="cta" type="submit">Accedi</button>
         </form>

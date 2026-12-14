@@ -17,7 +17,12 @@ defmodule A2N.Library.PushSubscription do
 
   attributes do
     uuid_primary_key :id
-    attribute :endpoint, :string, allow_nil?: false, public?: true, constraints: [max_length: 1000]
+
+    attribute :endpoint, :string,
+      allow_nil?: false,
+      public?: true,
+      constraints: [max_length: 1000]
+
     attribute :p256dh, :string, allow_nil?: false, public?: true
     attribute :auth, :string, allow_nil?: false, public?: true
     create_timestamp :inserted_at

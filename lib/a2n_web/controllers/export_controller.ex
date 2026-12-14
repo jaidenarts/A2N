@@ -26,7 +26,9 @@ defmodule A2NWeb.ExportController do
       numbered = Enum.with_index(tracks, 1)
 
       entries =
-        Enum.map(numbered, fn {t, i} -> {"#{folder}/#{file_name(t, i, width)}", track_stream(t, user)} end) ++
+        Enum.map(numbered, fn {t, i} ->
+          {"#{folder}/#{file_name(t, i, width)}", track_stream(t, user)}
+        end) ++
           [
             {"#{folder}/#{folder}.m3u8", playlist(crate, numbered, width)},
             {"#{folder}/Come importarla.txt", readme(crate)}
@@ -35,7 +37,10 @@ defmodule A2NWeb.ExportController do
       conn =
         conn
         |> put_resp_content_type("application/zip", nil)
-        |> put_resp_header("content-disposition", A2N.Storage.content_disposition(folder <> ".zip"))
+        |> put_resp_header(
+          "content-disposition",
+          A2N.Storage.content_disposition(folder <> ".zip")
+        )
         |> put_resp_header("cache-control", "no-store")
         |> send_chunked(200)
 
@@ -71,10 +76,16 @@ defmodule A2NWeb.ExportController do
   # Il file del brano mentre arriva dal bucket; per gli MP3 con i dati di A2N nei tag.
   # Lo stream è pigro: il download si conta quando il brano entra davvero nel ZIP.
   defp track_stream(track, user) do
-    body = Stream.resource(fn -> count_download(track, user) end, fn
-      :go -> {[A2N.Storage.stream(track.file_key)], :done}
-      :done -> {:halt, :done}
-    end, fn _ -> :ok end) |> Stream.flat_map(& &1)
+    body =
+      Stream.resource(
+        fn -> count_download(track, user) end,
+        fn
+          :go -> {[A2N.Storage.stream(track.file_key)], :done}
+          :done -> {:halt, :done}
+        end,
+        fn _ -> :ok end
+      )
+      |> Stream.flat_map(& &1)
 
     if mp3?(track) do
       Id3.stream(body, %{
@@ -97,7 +108,8 @@ defmodule A2NWeb.ExportController do
     _ -> :go
   end
 
-  defp mp3?(track), do: String.downcase(Path.extname(track.file_name || track.file_key || "")) in [".mp3", ""]
+  defp mp3?(track),
+    do: String.downcase(Path.extname(track.file_name || track.file_key || "")) in [".mp3", ""]
 
   defp type_label(track), do: A2NWeb.A2NComponents.type_label(track.type)
 
@@ -113,7 +125,11 @@ defmodule A2NWeb.ExportController do
       Enum.flat_map(numbered, fn {t, i} ->
         name = if width, do: file_name(t, i, width), else: A2N.Storage.download_name(t)
         info = [t.bpm && "#{t.bpm} BPM", t.key] |> Enum.reject(&is_nil/1) |> Enum.join(" · ")
-        label = Path.rootname(A2N.Storage.download_name(t)) <> if(info == "", do: "", else: " (#{info})")
+
+        label =
+          Path.rootname(A2N.Storage.download_name(t)) <>
+            if(info == "", do: "", else: " (#{info})")
+
         ["#EXTINF:#{t.duration_s || -1},#{label}", name]
       end)
 

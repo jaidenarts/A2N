@@ -4,7 +4,10 @@ defmodule A2N.Library.Queries do
 
   def library(actor), do: Track |> Ash.Query.for_read(:library, %{}, actor: actor) |> Ash.read!()
   def mine(actor), do: Track |> Ash.Query.for_read(:mine, %{}, actor: actor) |> Ash.read!()
-  def inbox(actor), do: Track |> Ash.Query.for_read(:inbox, %{}, actor: actor) |> Ash.read!(load: [:owner])
+
+  def inbox(actor),
+    do: Track |> Ash.Query.for_read(:inbox, %{}, actor: actor) |> Ash.read!(load: [:owner])
+
   def trashed(actor), do: Track |> Ash.Query.for_read(:trashed, %{}, actor: actor) |> Ash.read!()
   def sent(actor), do: Track |> Ash.Query.for_read(:sent, %{}, actor: actor) |> Ash.read!()
 
@@ -50,9 +53,16 @@ defmodule A2N.Library.Queries do
       |> Enum.with_index()
       |> Enum.each(fn {track_id, index} ->
         case by_track[track_id] do
-          %{position: ^index} -> :ok
-          nil -> :ok
-          item -> item |> Ash.Changeset.for_update(:set_position, %{position: index}, actor: actor) |> Ash.update!()
+          %{position: ^index} ->
+            :ok
+
+          nil ->
+            :ok
+
+          item ->
+            item
+            |> Ash.Changeset.for_update(:set_position, %{position: index}, actor: actor)
+            |> Ash.update!()
         end
       end)
 

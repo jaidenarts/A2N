@@ -11,14 +11,17 @@ defmodule A2NWeb.CratesLive do
 
   @impl true
   def render(assigns) do
-    assigns = assign(assigns, :me, Present.owner(%{owner_id: assigns.current_user.id}, assigns.ctx))
+    assigns =
+      assign(assigns, :me, Present.owner(%{owner_id: assigns.current_user.id}, assigns.ctx))
 
     ~H"""
     <Layouts.app flash={@flash} current_user={@current_user} nav={@nav} ctx={@ctx} active="crate">
       <div class="page">
         <.top_bar user={@me} search={false} />
         <h1 class="h-display">Serate</h1>
-        <p class="lede">Una per ogni serata, condivisa o solo tua, coi brani nell’ordine in cui li suoni. Riempila dalla libreria, dalla tua lista o caricando i file direttamente dentro, poi scaricala sulla chiavetta.</p>
+        <p class="lede">
+          Una per ogni serata, condivisa o solo tua, coi brani nell’ordine in cui li suoni. Riempila dalla libreria, dalla tua lista o caricando i file direttamente dentro, poi scaricala sulla chiavetta.
+        </p>
         <div class="cgrid">
           <.link :for={c <- @nav.crates} class="ccard" navigate={~p"/crate/#{c.id}"}>
             <div class="artwork">
@@ -40,7 +43,9 @@ defmodule A2NWeb.CratesLive do
   defp mosaic(crate) do
     tracks = crate.items |> Enum.map(& &1.track) |> Enum.reject(&is_nil/1)
     first = List.first(tracks) || %{id: crate.id}
-    for i <- 0..3, do: Enum.at(tracks, i) || (if tracks == [], do: %{id: "#{crate.id}#{i}"}, else: first)
+
+    for i <- 0..3,
+        do: Enum.at(tracks, i) || if(tracks == [], do: %{id: "#{crate.id}#{i}"}, else: first)
   end
 
   @impl true

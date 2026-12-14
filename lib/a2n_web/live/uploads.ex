@@ -32,7 +32,9 @@ defmodule A2NWeb.Uploads do
     {:ok, %{uploader: "S3Put", key: key, url: url}, socket}
   end
 
-  def content_type(entry), do: if(entry.client_type in [nil, ""], do: "application/octet-stream", else: entry.client_type)
+  def content_type(entry),
+    do:
+      if(entry.client_type in [nil, ""], do: "application/octet-stream", else: entry.client_type)
 
   def key(entry), do: "#{entry.client_name}|#{entry.client_size}"
 
@@ -73,7 +75,12 @@ defmodule A2NWeb.Uploads do
          meta when is_map(meta) <- Map.get(socket.assigns.metas, key) do
       size = key |> String.split("|") |> List.last()
       found = A2N.Library.Dupes.find(index, Map.put(meta, "size", size))
-      update(socket, :metas, &Map.update!(&1, key, fn m -> Map.put(m, "dupe", found && dupe_text(socket, found)) end))
+
+      update(
+        socket,
+        :metas,
+        &Map.update!(&1, key, fn m -> Map.put(m, "dupe", found && dupe_text(socket, found)) end)
+      )
     else
       _ -> socket
     end
@@ -85,7 +92,11 @@ defmodule A2NWeb.Uploads do
   defp dupe_text(socket, {e, reason}) do
     ctx = socket.assigns.ctx
     who = A2NWeb.Present.owner(%{owner_id: e.owner_id}, ctx)
-    by = if e.owner_id == socket.assigns.current_user.id, do: "da te", else: "da " <> A2NWeb.Present.user_name(who)
+
+    by =
+      if e.owner_id == socket.assigns.current_user.id,
+        do: "da te",
+        else: "da " <> A2NWeb.Present.user_name(who)
 
     why =
       case reason do
@@ -108,8 +119,13 @@ defmodule A2NWeb.Uploads do
 
       merged =
         Enum.reduce(guesses, Map.merge(old, shape), fn
-          {_field, nil}, acc -> acc
-          {field, value}, acc -> if old[field] in [nil, ""], do: acc |> Map.put(field, value) |> Map.put(field <> "_auto", true), else: acc
+          {_field, nil}, acc ->
+            acc
+
+          {field, value}, acc ->
+            if old[field] in [nil, ""],
+              do: acc |> Map.put(field, value) |> Map.put(field <> "_auto", true),
+              else: acc
         end)
 
       Map.put(metas, key, merged)
@@ -127,9 +143,24 @@ defmodule A2NWeb.Uploads do
       attrs =
         %{}
         |> then(&if(peaks != [], do: Map.put(&1, :peaks, peaks), else: &1))
-        |> then(&if(track.duration_s in [nil, 0] and to_int(meta["duration"]), do: Map.put(&1, :duration_s, to_int(meta["duration"])), else: &1))
-        |> then(&if(is_nil(track.bpm) and to_int(meta["bpm"]), do: Map.put(&1, :bpm, to_int(meta["bpm"])), else: &1))
-        |> then(&if(is_nil(track.key) and present(meta["tonality"]), do: Map.put(&1, :key, present(meta["tonality"])), else: &1))
+        |> then(
+          &if(track.duration_s in [nil, 0] and to_int(meta["duration"]),
+            do: Map.put(&1, :duration_s, to_int(meta["duration"])),
+            else: &1
+          )
+        )
+        |> then(
+          &if(is_nil(track.bpm) and to_int(meta["bpm"]),
+            do: Map.put(&1, :bpm, to_int(meta["bpm"])),
+            else: &1
+          )
+        )
+        |> then(
+          &if(is_nil(track.key) and present(meta["tonality"]),
+            do: Map.put(&1, :key, present(meta["tonality"])),
+            else: &1
+          )
+        )
 
       if attrs != %{}, do: Ash.update(track, attrs, action: :set_shape, actor: user)
     end
@@ -137,7 +168,9 @@ defmodule A2NWeb.Uploads do
     socket
   end
 
-  defp key_guess(v) when is_binary(v), do: if(A2N.Library.Mix.parse(v), do: String.upcase(v), else: nil)
+  defp key_guess(v) when is_binary(v),
+    do: if(A2N.Library.Mix.parse(v), do: String.upcase(v), else: nil)
+
   defp key_guess(_), do: nil
 
   defp bpm_guess(v) when is_number(v) and v >= 60 and v <= 200, do: round(v)
@@ -146,7 +179,12 @@ defmodule A2NWeb.Uploads do
   @doc "Modifiche a mano nei campi della riga (titolo, artista, BPM, tonalità)."
   def put_field(socket, entry, field, value) when field in ~w(title artist bpm tonality type) do
     k = key(entry)
-    update(socket, :metas, &Map.update(&1, k, %{field => value}, fn old -> Map.put(old, field, value) end))
+
+    update(
+      socket,
+      :metas,
+      &Map.update(&1, k, %{field => value}, fn old -> Map.put(old, field, value) end)
+    )
   end
 
   def put_field(socket, _entry, _field, _value), do: socket
@@ -200,7 +238,9 @@ defmodule A2NWeb.Uploads do
   def error_text(_), do: "Qualcosa non è andato: riprova"
 
   # ---- utilità ----
-  defp valid_cover("data:image/" <> _ = url) when byte_size(url) <= @max_cover * 4 / 3 + 100, do: url
+  defp valid_cover("data:image/" <> _ = url) when byte_size(url) <= @max_cover * 4 / 3 + 100,
+    do: url
+
   defp valid_cover(_), do: nil
 
   defp valid_palette([a, b, c | _] = p) when is_binary(a) and is_binary(b) and is_binary(c) do

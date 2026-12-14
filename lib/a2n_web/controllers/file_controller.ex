@@ -24,8 +24,15 @@ defmodule A2NWeb.DownloadController do
          {:ok, id} <- Ecto.UUID.cast(id),
          {:ok, track} <- Ash.get(A2N.Library.Track, id, actor: user),
          {:ok, track} <- A2N.Library.download_track(track, actor: user) do
-      url = A2N.Storage.url(track.file_key, disposition: :attachment, filename: A2N.Storage.download_name(track))
-      if String.starts_with?(url, "http"), do: redirect(conn, external: url), else: redirect(conn, to: url)
+      url =
+        A2N.Storage.url(track.file_key,
+          disposition: :attachment,
+          filename: A2N.Storage.download_name(track)
+        )
+
+      if String.starts_with?(url, "http"),
+        do: redirect(conn, external: url),
+        else: redirect(conn, to: url)
     else
       nil -> redirect(conn, to: ~p"/sign-in")
       _ -> conn |> put_status(:not_found) |> text("Brano non trovato")
@@ -58,7 +65,12 @@ defmodule A2NWeb.FileController do
 
       conn =
         if disposition == :attachment,
-          do: put_resp_header(conn, "content-disposition", A2N.Storage.content_disposition(filename)),
+          do:
+            put_resp_header(
+              conn,
+              "content-disposition",
+              A2N.Storage.content_disposition(filename)
+            ),
           else: conn
 
       case range(conn, size) do

@@ -13,10 +13,14 @@ defmodule A2NWeb.CoverController do
     user = conn.assigns.current_user
 
     with {:ok, id} <- Ecto.UUID.cast(id),
-         {:ok, %{cover_key: key}} when is_binary(key) and key != "" <- Ash.get(A2N.Library.Track, id, actor: user),
+         {:ok, %{cover_key: key}} when is_binary(key) and key != "" <-
+           Ash.get(A2N.Library.Track, id, actor: user),
          {:ok, bin} <- A2N.Storage.get_binary(key) do
       conn
-      |> put_resp_content_type(if(String.ends_with?(key, ".png"), do: "image/png", else: "image/jpeg"), nil)
+      |> put_resp_content_type(
+        if(String.ends_with?(key, ".png"), do: "image/png", else: "image/jpeg"),
+        nil
+      )
       |> put_resp_header("cache-control", "private, max-age=31536000, immutable")
       |> put_resp_header("x-content-type-options", "nosniff")
       |> send_resp(200, bin)

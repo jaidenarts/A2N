@@ -36,7 +36,8 @@ defmodule A2N.Release do
       |> Ash.read_one!(authorize?: false)
 
     if existing do
-      with {:ok, user} <- Ash.update(existing, %{name: name}, action: :set_name, authorize?: false) do
+      with {:ok, user} <-
+             Ash.update(existing, %{name: name}, action: :set_name, authorize?: false) do
         Ash.update(user, %{password: password}, action: :set_password, authorize?: false)
       end
     else

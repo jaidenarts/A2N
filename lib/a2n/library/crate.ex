@@ -18,8 +18,18 @@ defmodule A2N.Library.Crate do
 
   attributes do
     uuid_primary_key :id
-    attribute :name, :string, allow_nil?: false, public?: true, constraints: [max_length: 40, min_length: 1]
-    attribute :scope, :atom, allow_nil?: false, public?: true, default: :shared, constraints: [one_of: [:shared, :personal]]
+
+    attribute :name, :string,
+      allow_nil?: false,
+      public?: true,
+      constraints: [max_length: 40, min_length: 1]
+
+    attribute :scope, :atom,
+      allow_nil?: false,
+      public?: true,
+      default: :shared,
+      constraints: [one_of: [:shared, :personal]]
+
     create_timestamp :inserted_at, public?: true
     update_timestamp :updated_at
   end
@@ -31,10 +41,6 @@ defmodule A2N.Library.Crate do
       public? true
       sort position: :asc, inserted_at: :asc
     end
-  end
-
-  aggregates do
-    count :items_count, :items, public?: true
   end
 
   actions do
@@ -60,11 +66,19 @@ defmodule A2N.Library.Crate do
 
       # I brani restano dove sono: tolti dalla crate, si ricalcola la loro scadenza
       change before_action(fn changeset, _context ->
-               Ash.Changeset.put_context(changeset, :track_ids, A2N.Library.CrateItem.track_ids(changeset.data.id))
+               Ash.Changeset.put_context(
+                 changeset,
+                 :track_ids,
+                 A2N.Library.CrateItem.track_ids(changeset.data.id)
+               )
              end)
 
       change after_action(fn changeset, crate, _context ->
-               Enum.each(changeset.context[:track_ids] || [], &A2N.Library.CrateItem.recompute_track/1)
+               Enum.each(
+                 changeset.context[:track_ids] || [],
+                 &A2N.Library.CrateItem.recompute_track/1
+               )
+
                {:ok, crate}
              end)
     end
@@ -92,5 +106,9 @@ defmodule A2N.Library.Crate do
     publish_all :create, "changed"
     publish_all :update, "changed"
     publish_all :destroy, "changed"
+  end
+
+  aggregates do
+    count :items_count, :items, public?: true
   end
 end

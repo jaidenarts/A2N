@@ -35,7 +35,9 @@ config :phoenix_live_view,
 config :phoenix,
   sort_verified_routes_query_params: true
 
-config :a2n, token_signing_secret: "ozQqMNw36lnPm1sJyXlfzwzgX2R5dQku0bfqKF4qiyB/BQ3F2q095FZrkyw42R/Z"
+config :a2n,
+  token_signing_secret: "ozQqMNw36lnPm1sJyXlfzwzgX2R5dQku0bfqKF4qiyB/BQ3F2q095FZrkyw42R/Z"
+
 config :a2n, Oban, testing: :manual
 config :a2n, A2N.Storage, local_root: Path.expand("../tmp/test_storage", __DIR__)
 config :bcrypt_elixir, log_rounds: 1

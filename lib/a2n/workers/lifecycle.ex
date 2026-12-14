@@ -35,17 +35,23 @@ defmodule A2N.Workers.Lifecycle do
       |> Enum.each(&A2N.Notify.expiring(&1.id, tracks))
 
       Enum.each(tracks, fn t ->
-        t |> Ash.Changeset.for_update(:mark_warned, %{}, authorize?: false) |> Ash.update!(authorize?: false)
+        t
+        |> Ash.Changeset.for_update(:mark_warned, %{}, authorize?: false)
+        |> Ash.update!(authorize?: false)
       end)
     end
   end
 
   def expire(now) do
     Track
-    |> Ash.Query.filter(scope == :shared and is_nil(trashed_at) and not is_nil(expires_at) and expires_at <= ^now)
+    |> Ash.Query.filter(
+      scope == :shared and is_nil(trashed_at) and not is_nil(expires_at) and expires_at <= ^now
+    )
     |> Ash.read!(authorize?: false)
     |> Enum.each(fn t ->
-      t |> Ash.Changeset.for_update(:expire, %{}, authorize?: false) |> Ash.update!(authorize?: false)
+      t
+      |> Ash.Changeset.for_update(:expire, %{}, authorize?: false)
+      |> Ash.update!(authorize?: false)
     end)
   end
 

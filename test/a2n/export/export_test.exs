@@ -2,28 +2,51 @@ defmodule A2N.ExportTest do
   use ExUnit.Case, async: true
   alias A2N.Export.{Id3, Zip}
 
-  @info %{title: "Midnight Pressure", artist: "Nova", genre: "House", bpm: 126, key: "8A", comment: "Remix"}
+  @info %{
+    title: "Midnight Pressure",
+    artist: "Nova",
+    genre: "House",
+    bpm: 126,
+    key: "8A",
+    comment: "Remix"
+  }
 
-  defp syncsafe(n), do: <<Bitwise.band(Bitwise.bsr(n, 21), 0x7F), Bitwise.band(Bitwise.bsr(n, 14), 0x7F), Bitwise.band(Bitwise.bsr(n, 7), 0x7F), Bitwise.band(n, 0x7F)>>
+  defp syncsafe(n),
+    do:
+      <<Bitwise.band(Bitwise.bsr(n, 21), 0x7F), Bitwise.band(Bitwise.bsr(n, 14), 0x7F),
+        Bitwise.band(Bitwise.bsr(n, 7), 0x7F), Bitwise.band(n, 0x7F)>>
 
-  defp v23_tag(frames), do: <<"ID3", 3, 0, 0, syncsafe(byte_size(frames))::binary, frames::binary>>
+  defp v23_tag(frames),
+    do: <<"ID3", 3, 0, 0, syncsafe(byte_size(frames))::binary, frames::binary>>
+
   defp v23_frame(id, data), do: <<id::binary, byte_size(data)::32, 0, 0, data::binary>>
 
   defp frames(<<"ID3", maj, _, _, a, b, c, d, rest::binary>>) do
-    size = Bitwise.bor(Bitwise.bor(Bitwise.bsl(a, 21), Bitwise.bsl(b, 14)), Bitwise.bor(Bitwise.bsl(c, 7), d))
+    size =
+      Bitwise.bor(
+        Bitwise.bor(Bitwise.bsl(a, 21), Bitwise.bsl(b, 14)),
+        Bitwise.bor(Bitwise.bsl(c, 7), d)
+      )
+
     <<body::binary-size(^size), audio::binary>> = rest
     {walk(body, maj), audio}
   end
 
-  defp walk(<<id::binary-size(4), size::binary-size(4), _f::binary-size(2), rest::binary>>, maj) when id != <<0, 0, 0, 0>> do
-    n = if maj == 4, do: (fn <<a, b, c, d>> -> a * 2_097_152 + b * 16_384 + c * 128 + d end).(size), else: :binary.decode_unsigned(size)
+  defp walk(<<id::binary-size(4), size::binary-size(4), _f::binary-size(2), rest::binary>>, maj)
+       when id != <<0, 0, 0, 0>> do
+    n =
+      if maj == 4,
+        do: (fn <<a, b, c, d>> -> a * 2_097_152 + b * 16_384 + c * 128 + d end).(size),
+        else: :binary.decode_unsigned(size)
+
     <<data::binary-size(^n), more::binary>> = rest
     [{id, data} | walk(more, maj)]
   end
 
   defp walk(_, _), do: []
 
-  defp utf16(<<1, 0xFF, 0xFE, s::binary>>), do: :unicode.characters_to_binary(s, {:utf16, :little}, :utf8)
+  defp utf16(<<1, 0xFF, 0xFE, s::binary>>),
+    do: :unicode.characters_to_binary(s, {:utf16, :little}, :utf8)
 
   test "tonalità Camelot in notazione musicale" do
     assert Id3.musical_key("8A") == "Am"
@@ -45,12 +68,22 @@ defmodule A2N.ExportTest do
 
   test "il tag esistente tiene la copertina e perde solo i campi che riscriviamo, anche a pezzi" do
     apic = v23_frame("APIC", :binary.copy(<<7>>, 3000))
-    old = v23_tag(v23_frame("TBPM", <<0, "90">>) <> apic <> v23_frame("TIT2", <<0, "Vecchio">>) <> :binary.copy(<<0>>, 200))
+
+    old =
+      v23_tag(
+        v23_frame("TBPM", <<0, "90">>) <>
+          apic <> v23_frame("TIT2", <<0, "Vecchio">>) <> :binary.copy(<<0>>, 200)
+      )
+
     audio = :binary.copy(<<9>>, 4000)
     file = old <> audio
     # spezzato in pezzi piccoli, come arriva dal bucket
-    chunks = for <<c::binary-size(97) <- binary_part(file, 0, div(byte_size(file), 97) * 97)>>, do: c
-    chunks = chunks ++ [binary_part(file, div(byte_size(file), 97) * 97, rem(byte_size(file), 97))]
+    chunks =
+      for <<c::binary-size(97) <- binary_part(file, 0, div(byte_size(file), 97) * 97)>>, do: c
+
+    chunks =
+      chunks ++ [binary_part(file, div(byte_size(file), 97) * 97, rem(byte_size(file), 97))]
+
     out = chunks |> Id3.stream(@info) |> Enum.join()
     {fr, rest} = frames(out)
     assert rest == audio
@@ -60,11 +93,21 @@ defmodule A2N.ExportTest do
   end
 
   test "lo zip si apre e contiene i file nell'ordine" do
-    files = [{"Crate/01 - Uno.mp3", ["ab", "cd"]}, {"Crate/02 - Due è.mp3", "efg"}, {"Crate/Crate.m3u8", "#EXTM3U\n"}]
+    files = [
+      {"Crate/01 - Uno.mp3", ["ab", "cd"]},
+      {"Crate/02 - Due è.mp3", "efg"},
+      {"Crate/Crate.m3u8", "#EXTM3U\n"}
+    ]
+
     {:ok, parts} = Zip.write(files, [], fn data, acc -> {:ok, [acc, data]} end)
     bin = IO.iodata_to_binary(parts)
     {:ok, list} = :zip.unzip(bin, [:memory])
-    assert list == [{~c"Crate/01 - Uno.mp3", "abcd"}, {String.to_charlist("Crate/02 - Due è.mp3"), "efg"}, {~c"Crate/Crate.m3u8", "#EXTM3U\n"}]
+
+    assert list == [
+             {~c"Crate/01 - Uno.mp3", "abcd"},
+             {String.to_charlist("Crate/02 - Due è.mp3"), "efg"},
+             {~c"Crate/Crate.m3u8", "#EXTM3U\n"}
+           ]
   end
 
   test "nomi di file sicuri per chiavette" do

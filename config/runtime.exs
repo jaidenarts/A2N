@@ -152,5 +152,7 @@ if config_env() == :prod do
   config :a2n,
     token_signing_secret:
       System.get_env("TOKEN_SIGNING_SECRET") ||
-        raise("Manca TOKEN_SIGNING_SECRET: generalo con `mix phx.gen.secret` e salvalo con `fly secrets set`")
+        raise(
+          "Manca TOKEN_SIGNING_SECRET: generalo con `mix phx.gen.secret` e salvalo con `fly secrets set`"
+        )
 end

@@ -21,8 +21,12 @@ defmodule A2NWeb.CrateLive do
       |> reload()
 
     case socket.assigns.crate do
-      nil -> {:ok, socket |> put_flash(:error, "Questa serata non c'è più") |> push_navigate(to: ~p"/crate")}
-      crate -> {:ok, assign(socket, :page_title, crate.name)}
+      nil ->
+        {:ok,
+         socket |> put_flash(:error, "Questa serata non c'è più") |> push_navigate(to: ~p"/crate")}
+
+      crate ->
+        {:ok, assign(socket, :page_title, crate.name)}
     end
   end
 
@@ -37,7 +41,9 @@ defmodule A2NWeb.CrateLive do
   def render(%{crate: nil} = assigns) do
     ~H"""
     <Layouts.app flash={@flash} current_user={@current_user} nav={@nav} ctx={@ctx} active="crate">
-      <div class="page"><.empty title="Serata non trovata">Forse è stata eliminata.</.empty></div>
+      <div class="page">
+        <.empty title="Serata non trovata">Forse è stata eliminata.</.empty>
+      </div>
     </Layouts.app>
     """
   end
@@ -53,31 +59,75 @@ defmodule A2NWeb.CrateLive do
       |> assign(:uploading, Enum.reject(assigns.uploads.audio.entries, & &1.done?))
 
     ~H"""
-    <Layouts.app flash={@flash} current_user={@current_user} nav={@nav} ctx={@ctx} active={"crate-#{@crate.id}"}>
+    <Layouts.app
+      flash={@flash}
+      current_user={@current_user}
+      nav={@nav}
+      ctx={@ctx}
+      active={"crate-#{@crate.id}"}
+    >
       <div
         class="page"
         data-dropzone="page"
         data-droptitle={"Rilascia per aggiungere a “#{@crate.name}”"}
-        data-dropnote={if @crate.scope == :personal, do: "Vanno anche nella tua lista", else: "Vanno anche in libreria, condivisi con #{@other}"}
+        data-dropnote={
+          if @crate.scope == :personal,
+            do: "Vanno anche nella tua lista",
+            else: "Vanno anche in libreria, condivisi con #{@other}"
+        }
       >
         <.top_bar user={@me} search={false} />
         <h1 class="h-display">{@crate.name}</h1>
         <p class="lede num">
-          {length(@tracks)} {if length(@tracks) == 1, do: "brano", else: "brani"} · {if @length, do: "#{@length} · "}{if @crate.scope == :personal, do: "solo tua", else: "condivisa con #{@other}"}
+          {length(@tracks)} {if length(@tracks) == 1, do: "brano", else: "brani"} · {if @length,
+            do: "#{@length} · "}{if @crate.scope == :personal,
+            do: "solo tua",
+            else: "condivisa con #{@other}"}
         </p>
         <div class="crate-acts">
-          <a :if={@tracks != []} class="cta" id="crate-zip" href={~p"/crate/#{@crate.id}/export.zip"} download data-zipdl title="Un unico file ZIP: brani in ordine con BPM e tonalità nei tag, playlist per rekordbox e Serato"><.ic name="dl" />Scarica la serata</a>
+          <a
+            :if={@tracks != []}
+            class="cta"
+            id="crate-zip"
+            href={~p"/crate/#{@crate.id}/export.zip"}
+            download
+            data-zipdl
+            title="Un unico file ZIP: brani in ordine con BPM e tonalità nei tag, playlist per rekordbox e Serato"
+          ><.ic name="dl" />Scarica la serata</a>
           <button :if={@tracks == []} class="cta" disabled><.ic name="dl" />Scarica la serata</button>
-          <button class="ghost" data-addto={@crate.id} data-cratename={@crate.name} data-cratescope={@crate.scope}><.ic name="plus" />Aggiungi brani</button>
+          <button
+            class="ghost"
+            data-addto={@crate.id}
+            data-cratename={@crate.name}
+            data-cratescope={@crate.scope}
+          ><.ic name="plus" />Aggiungi brani</button>
           <button class="ghost" data-upcrate><.ic name="up" />Carica file</button>
           <button class="ghost" data-copy data-cratename={@crate.name} disabled={@tracks == []}><.ic name="copy" />Copia tracklist</button>
-          <button class="ib" data-cratemore={@crate.id} data-cratename={@crate.name} aria-haspopup="menu" aria-label="Altre azioni sulla serata"><.ic name="more" /></button>
+          <button
+            class="ib"
+            data-cratemore={@crate.id}
+            data-cratename={@crate.name}
+            aria-haspopup="menu"
+            aria-label="Altre azioni sulla serata"
+          ><.ic name="more" /></button>
         </div>
-        <input type="file" id="pick" accept=".mp3,.wav,.aif,.aiff,.flac,.m4a" multiple class="upload-input" />
+        <input
+          type="file"
+          id="pick"
+          accept=".mp3,.wav,.aif,.aiff,.flac,.m4a"
+          multiple
+          class="upload-input"
+        />
         <form id="crate-upload" phx-change="validate" class="upload-input">
           <.live_file_input upload={@uploads.audio} class="upload-input" />
         </form>
-        <div class="list sortable" id="list" data-crate={@crate.id} style="margin-top:28px" aria-describedby="sorthelp">
+        <div
+          class="list sortable"
+          id="list"
+          data-crate={@crate.id}
+          style="margin-top:28px"
+          aria-describedby="sorthelp"
+        >
           <.track_row :for={t <- @tracks} :key={t.id} track={t} ctx={@ctx} crate={@crate} />
           <div :for={e <- @uploading} :key={e.ref} class="row pending">
             <span class="art"><span class="cover fb"></span></span>
@@ -88,14 +138,23 @@ defmodule A2NWeb.CrateLive do
           </div>
           <div :if={@tracks == [] and @uploading == []} class="empty cempty">
             <h3>Serata vuota</h3>
-            <p>Prendi i brani dalla libreria o dalla tua lista, oppure trascina qui i file dal computer.</p>
+            <p>
+              Prendi i brani dalla libreria o dalla tua lista, oppure trascina qui i file dal computer.
+            </p>
             <div class="row-b">
-              <button class="cta" data-addto={@crate.id} data-cratename={@crate.name} data-cratescope={@crate.scope}><.ic name="plus" />Aggiungi brani</button>
+              <button
+                class="cta"
+                data-addto={@crate.id}
+                data-cratename={@crate.name}
+                data-cratescope={@crate.scope}
+              ><.ic name="plus" />Aggiungi brani</button>
               <button class="ghost" data-upcrate><.ic name="up" />Carica file</button>
             </div>
           </div>
         </div>
-        <p class="sr" id="sorthelp">Trascina la maniglia a destra di un brano per cambiare l’ordine. Con la tastiera: frecce su e giù sulla maniglia.</p>
+        <p class="sr" id="sorthelp">
+          Trascina la maniglia a destra di un brano per cambiare l’ordine. Con la tastiera: frecce su e giù sulla maniglia.
+        </p>
         <span class="sr" aria-live="polite" id="sortlive"></span>
         <label :if={@tracks != []} class="cdrop" for="pick" tabindex="0">
           <.ic name="up" />
@@ -150,15 +209,20 @@ defmodule A2NWeb.CrateLive do
   end
 
   @impl true
-  def handle_event("meta", %{"key" => key} = params, socket), do: {:noreply, socket |> Uploads.put_meta(params) |> warn_dupe(key)}
+  def handle_event("meta", %{"key" => key} = params, socket),
+    do: {:noreply, socket |> Uploads.put_meta(params) |> warn_dupe(key)}
 
   def handle_event("meta_shape", %{"key" => key} = params, socket) do
     socket = socket |> Uploads.put_shape(params) |> warn_dupe(key)
 
     # Se il brano è già nato (upload più veloce dell'analisi), gli si aggiungono onda, durata, BPM e tonalità
     case Map.get(socket.assigns.created, key) do
-      nil -> {:noreply, socket}
-      id -> {:noreply, socket |> Uploads.apply_shape(id, Map.get(socket.assigns.metas, key, %{})) |> reload()}
+      nil ->
+        {:noreply, socket}
+
+      id ->
+        {:noreply,
+         socket |> Uploads.apply_shape(id, Map.get(socket.assigns.metas, key, %{})) |> reload()}
     end
   end
 
@@ -180,7 +244,9 @@ defmodule A2NWeb.CrateLive do
 
           socket
           |> Phoenix.Component.update(:warned, &MapSet.put(&1, key))
-          |> TrackActions.toast("“#{name}”: forse ce l’hai già. #{text} Se è un doppione, toglilo dalla serata.")
+          |> TrackActions.toast(
+            "“#{name}”: forse ce l’hai già. #{text} Se è un doppione, toglilo dalla serata."
+          )
         end
     end
   end

@@ -46,8 +46,9 @@ defmodule A2N.Library.Dupes do
       Enum.find_value(index, fn e -> if name && e.name == name, do: {e, :same_name} end)
   end
 
-  defp same_file?(%{size: s, duration: d}, size, duration) when is_integer(s) and s > 0 and s == size,
-    do: is_nil(duration) or d in [nil, 0] or abs(d - duration) <= 1
+  defp same_file?(%{size: s, duration: d}, size, duration)
+       when is_integer(s) and s > 0 and s == size,
+       do: is_nil(duration) or d in [nil, 0] or abs(d - duration) <= 1
 
   defp same_file?(_, _, _), do: false
 
@@ -105,7 +106,8 @@ defmodule A2N.Library.Dupes do
 
   def shape(_), do: nil
 
-  defp corr(a, b), do: a |> Enum.zip(b) |> Enum.map(fn {x, y} -> x * y end) |> Enum.sum() |> Kernel./(@points)
+  defp corr(a, b),
+    do: a |> Enum.zip(b) |> Enum.map(fn {x, y} -> x * y end) |> Enum.sum() |> Kernel./(@points)
 
   defp num(v) when is_number(v), do: v
   defp num(_), do: 0

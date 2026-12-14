@@ -39,7 +39,13 @@ defmodule A2N.Library.Track do
     attribute :genre, :string, public?: true, constraints: [max_length: 80]
     attribute :bpm, :integer, public?: true, constraints: [min: 0, max: 400]
     attribute :key, :string, public?: true, constraints: [max_length: 8]
-    attribute :type, :atom, public?: true, allow_nil?: false, default: :original, constraints: [one_of: @types]
+
+    attribute :type, :atom,
+      public?: true,
+      allow_nil?: false,
+      default: :original,
+      constraints: [one_of: @types]
+
     attribute :duration_s, :integer, public?: true, default: 0
     attribute :size_bytes, :integer, public?: true, default: 0
 
@@ -53,8 +59,16 @@ defmodule A2N.Library.Track do
     attribute :palette, {:array, :string}, public?: true, default: []
     attribute :peaks, {:array, :integer}, public?: true, default: []
 
-    attribute :scope, :atom, public?: true, allow_nil?: false, default: :shared, constraints: [one_of: [:shared, :personal, :proposal]]
-    attribute :proposal_state, :atom, public?: true, constraints: [one_of: [:pending, :accepted, :passed]]
+    attribute :scope, :atom,
+      public?: true,
+      allow_nil?: false,
+      default: :shared,
+      constraints: [one_of: [:shared, :personal, :proposal]]
+
+    attribute :proposal_state, :atom,
+      public?: true,
+      constraints: [one_of: [:pending, :accepted, :passed]]
+
     attribute :note, :string, public?: true, constraints: [max_length: 240]
 
     attribute :downloads_count, :integer, public?: true, allow_nil?: false, default: 0
@@ -90,7 +104,10 @@ defmodule A2N.Library.Track do
     end
 
     read :inbox do
-      filter expr(scope == :proposal and proposal_state == :pending and proposed_to_id == ^actor(:id))
+      filter expr(
+               scope == :proposal and proposal_state == :pending and proposed_to_id == ^actor(:id)
+             )
+
       prepare build(sort: [inserted_at: :asc])
     end
 
@@ -105,7 +122,23 @@ defmodule A2N.Library.Track do
     end
 
     create :upload do
-      accept [:title, :artist, :genre, :bpm, :key, :type, :duration_s, :size_bytes, :file_key, :file_name, :content_type, :cover_key, :palette, :peaks, :note]
+      accept [
+        :title,
+        :artist,
+        :genre,
+        :bpm,
+        :key,
+        :type,
+        :duration_s,
+        :size_bytes,
+        :file_key,
+        :file_name,
+        :content_type,
+        :cover_key,
+        :palette,
+        :peaks,
+        :note
+      ]
 
       argument :destination, :atom do
         allow_nil? false

@@ -12,7 +12,10 @@ defmodule A2N.Application do
     # Errori del server su Sentry, solo se è configurato (SENTRY_DSN in produzione)
     if Application.get_env(:sentry, :dsn) do
       :logger.add_handler(:a2n_sentry, Sentry.LoggerHandler, %{
-        config: %{capture_metadata: [:request_id], rate_limiting: [max_events: 20, interval: 60_000]}
+        config: %{
+          capture_metadata: [:request_id],
+          rate_limiting: [max_events: 20, interval: 60_000]
+        }
       })
     end
 

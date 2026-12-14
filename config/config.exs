@@ -31,7 +31,19 @@ config :ash,
 config :spark,
   formatter: [
     remove_parens?: true,
-    "Ash.Resource": [section_order: [:authentication, :tokens, :postgres, :attributes, :relationships, :identities, :actions, :policies, :pub_sub]],
+    "Ash.Resource": [
+      section_order: [
+        :authentication,
+        :tokens,
+        :postgres,
+        :attributes,
+        :relationships,
+        :identities,
+        :actions,
+        :policies,
+        :pub_sub
+      ]
+    ],
     "Ash.Domain": [section_order: [:resources]]
   ]
 
@@ -43,7 +55,12 @@ config :a2n, Oban,
   queues: [default: 5, push: 5, maintenance: 1],
   plugins: [
     {Oban.Plugins.Pruner, max_age: 7 * 24 * 3600},
-    {Oban.Plugins.Cron, crontab: [{"7 * * * *", A2N.Workers.Lifecycle}, {"41 2 * * *", A2N.Workers.Backup}, {"23 4 * * *", A2N.Workers.Orphans}]}
+    {Oban.Plugins.Cron,
+     crontab: [
+       {"7 * * * *", A2N.Workers.Lifecycle},
+       {"41 2 * * *", A2N.Workers.Backup},
+       {"23 4 * * *", A2N.Workers.Orphans}
+     ]}
   ]
 
 # File: client HTTP per S3/Tigris

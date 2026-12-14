@@ -15,10 +15,30 @@ defmodule A2N.Export.Id3 do
   @replace ~w(TIT2 TPE1 TCON TBPM TKEY COMM)
 
   @camelot %{
-    "1A" => "Abm", "2A" => "Ebm", "3A" => "Bbm", "4A" => "Fm", "5A" => "Cm", "6A" => "Gm",
-    "7A" => "Dm", "8A" => "Am", "9A" => "Em", "10A" => "Bm", "11A" => "F#m", "12A" => "Dbm",
-    "1B" => "B", "2B" => "F#", "3B" => "Db", "4B" => "Ab", "5B" => "Eb", "6B" => "Bb",
-    "7B" => "F", "8B" => "C", "9B" => "G", "10B" => "D", "11B" => "A", "12B" => "E"
+    "1A" => "Abm",
+    "2A" => "Ebm",
+    "3A" => "Bbm",
+    "4A" => "Fm",
+    "5A" => "Cm",
+    "6A" => "Gm",
+    "7A" => "Dm",
+    "8A" => "Am",
+    "9A" => "Em",
+    "10A" => "Bm",
+    "11A" => "F#m",
+    "12A" => "Dbm",
+    "1B" => "B",
+    "2B" => "F#",
+    "3B" => "Db",
+    "4B" => "Ab",
+    "5B" => "Eb",
+    "6B" => "Bb",
+    "7B" => "F",
+    "8B" => "C",
+    "9B" => "G",
+    "10B" => "D",
+    "11B" => "A",
+    "12B" => "E"
   }
 
   @doc "Tonalità musicale da Camelot (\"8A\" → \"Am\"); se non è Camelot resta com'è."
@@ -54,7 +74,8 @@ defmodule A2N.Export.Id3 do
   defp head(buf, info), do: {[rewrite(buf, info)], :pass}
 
   @doc "Riscrive l'inizio di un file (tag completo + un po' di audio). Esposta per i test."
-  def rewrite(<<"ID3", maj, rev, flags, s1, s2, s3, s4, rest::binary>> = buf, info) when maj in [3, 4] do
+  def rewrite(<<"ID3", maj, rev, flags, s1, s2, s3, s4, rest::binary>> = buf, info)
+      when maj in [3, 4] do
     size = syncsafe(s1, s2, s3, s4)
     footer = if maj == 4 and (flags &&& 0x10) != 0, do: 10, else: 0
 
@@ -78,12 +99,19 @@ defmodule A2N.Export.Id3 do
 
   defp header(maj, rev, size), do: <<"ID3", maj, rev, 0, to_syncsafe(size)::binary>>
 
-  defp parse(<<id::binary-size(4), size::binary-size(4), flags::binary-size(2), rest::binary>>, maj) do
+  defp parse(
+         <<id::binary-size(4), size::binary-size(4), flags::binary-size(2), rest::binary>>,
+         maj
+       ) do
     n = if maj == 4, do: syncsafe(size), else: :binary.decode_unsigned(size)
 
     cond do
-      id == <<0, 0, 0, 0>> or not (id =~ ~r/^[A-Z0-9]{4}$/) -> []
-      n > byte_size(rest) -> []
+      id == <<0, 0, 0, 0>> or not (id =~ ~r/^[A-Z0-9]{4}$/) ->
+        []
+
+      n > byte_size(rest) ->
+        []
+
       true ->
         <<data::binary-size(^n), more::binary>> = rest
         [{id, flags, data} | parse(more, maj)]
@@ -132,14 +160,18 @@ defmodule A2N.Export.Id3 do
 
   # v2.4: UTF-8; v2.3: UTF-16 con BOM (l'unica codifica che regge gli accenti in v2.3)
   defp encode(value, 4), do: <<3, value::binary>>
-  defp encode(value, 3), do: <<1, 0xFF, 0xFE, :unicode.characters_to_binary(value, :utf8, {:utf16, :little})::binary>>
+
+  defp encode(value, 3),
+    do: <<1, 0xFF, 0xFE, :unicode.characters_to_binary(value, :utf8, {:utf16, :little})::binary>>
 
   defp present(nil), do: nil
   defp present(v) when is_binary(v), do: if(String.trim(v) == "", do: nil, else: String.trim(v))
   defp present(v), do: to_string(v)
 
   defp syncsafe(<<a, b, c, d>>), do: syncsafe(a, b, c, d)
-  defp syncsafe(a, b, c, d), do: (a &&& 0x7F) <<< 21 ||| (b &&& 0x7F) <<< 14 ||| (c &&& 0x7F) <<< 7 ||| (d &&& 0x7F)
+
+  defp syncsafe(a, b, c, d),
+    do: (a &&& 0x7F) <<< 21 ||| (b &&& 0x7F) <<< 14 ||| (c &&& 0x7F) <<< 7 ||| (d &&& 0x7F)
 
   defp to_syncsafe(n), do: <<n >>> 21 &&& 0x7F, n >>> 14 &&& 0x7F, n >>> 7 &&& 0x7F, n &&& 0x7F>>
 end

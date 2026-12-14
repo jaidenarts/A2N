@@ -20,7 +20,12 @@ defmodule A2N.Storage do
   @doc "Chiave nuova e non indovinabile per un file."
   def new_key(kind, filename) do
     ext = filename |> Path.extname() |> String.downcase() |> String.replace(~r/[^a-z0-9.]/, "")
-    ext = if ext in [".mp3", ".wav", ".aif", ".aiff", ".flac", ".m4a", ".jpg", ".jpeg", ".png"], do: ext, else: ""
+
+    ext =
+      if ext in [".mp3", ".wav", ".aif", ".aiff", ".flac", ".m4a", ".jpg", ".jpeg", ".png"],
+        do: ext,
+        else: ""
+
     "#{kind}/#{Ecto.UUID.generate()}#{ext}"
   end
 
@@ -63,7 +68,11 @@ defmodule A2N.Storage do
         url
 
       :local ->
-        token = Phoenix.Token.sign(A2NWeb.Endpoint, "file", %{k: key, d: disposition, f: filename}, signed_at: signed_at)
+        token =
+          Phoenix.Token.sign(A2NWeb.Endpoint, "file", %{k: key, d: disposition, f: filename},
+            signed_at: signed_at
+          )
+
         "/files/#{token}"
     end
   end
@@ -90,7 +99,8 @@ defmodule A2N.Storage do
   def put_binary(key, bin, content_type) do
     case adapter() do
       :s3 ->
-        case ExAws.S3.put_object(bucket(), key, bin, content_type: content_type) |> ExAws.request() do
+        case ExAws.S3.put_object(bucket(), key, bin, content_type: content_type)
+             |> ExAws.request() do
           {:ok, _} -> :ok
           {:error, reason} -> {:error, reason}
         end
@@ -103,7 +113,12 @@ defmodule A2N.Storage do
   end
 
   def local_path(key) do
-    root = Path.expand(Application.get_env(:a2n, __MODULE__, [])[:local_root] || Path.join(:code.priv_dir(:a2n), "storage"))
+    root =
+      Path.expand(
+        Application.get_env(:a2n, __MODULE__, [])[:local_root] ||
+          Path.join(:code.priv_dir(:a2n), "storage")
+      )
+
     # La chiave la crea sempre il server; in più il percorso finale deve restare dentro la cartella
     path = Path.expand(Path.join(root, String.replace(key, "..", "")))
 
@@ -136,7 +151,11 @@ defmodule A2N.Storage do
     case adapter() do
       :s3 ->
         bucket()
-        |> ExAws.S3.download_file(key, :memory, chunk_size: 2 * 1024 * 1024, max_concurrency: 4, timeout: 120_000)
+        |> ExAws.S3.download_file(key, :memory,
+          chunk_size: 2 * 1024 * 1024,
+          max_concurrency: 4,
+          timeout: 120_000
+        )
         |> ExAws.stream!()
 
       :local ->
@@ -233,16 +252,23 @@ defmodule A2N.Storage do
   end
 
   def content_disposition(filename) do
-    ascii = filename |> String.normalize(:nfd) |> String.replace(~r/[^\x20-\x7E]/u, "") |> String.replace(~s("), "'")
+    ascii =
+      filename
+      |> String.normalize(:nfd)
+      |> String.replace(~r/[^\x20-\x7E]/u, "")
+      |> String.replace(~s("), "'")
+
     ~s(attachment; filename="#{ascii}"; filename*=UTF-8''#{URI.encode(filename, &URI.char_unreserved?/1)})
   end
 
   @doc "Nome con cui si scarica un brano: \"Artista - Titolo.mp3\"."
   def download_name(track) do
-    ext = Path.extname(track.file_name || "") |> case do
-      "" -> ".mp3"
-      e -> String.downcase(e)
-    end
+    ext =
+      Path.extname(track.file_name || "")
+      |> case do
+        "" -> ".mp3"
+        e -> String.downcase(e)
+      end
 
     base =
       [track.artist, track.title]

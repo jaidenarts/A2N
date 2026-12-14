@@ -75,7 +75,8 @@ config :phoenix_live_view,
   enable_expensive_runtime_checks: true
 
 # Accesso: segreto per i token (solo sviluppo)
-config :a2n, token_signing_secret: "7tTLgLsbZI5u+eFXTU7pM5VCoZdmmGMTD8XnvMWzCz8P1a1qG7egM9bIeyLyfz+F"
+config :a2n,
+  token_signing_secret: "7tTLgLsbZI5u+eFXTU7pM5VCoZdmmGMTD8XnvMWzCz8P1a1qG7egM9bIeyLyfz+F"
 
 # File in locale finché non c'è un bucket (BUCKET_NAME in runtime.exs)
 config :a2n, A2N.Storage, local_root: Path.expand("../priv/storage", __DIR__)

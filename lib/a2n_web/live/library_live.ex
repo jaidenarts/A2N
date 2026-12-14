@@ -17,13 +17,23 @@ defmodule A2NWeb.LibraryLive do
   # disegno della pagina: così LiveView manda al telefono solo le righe che cambiano davvero.
   def reload(socket) do
     tracks = Queries.library(socket.assigns.current_user)
-    hot = tracks |> Enum.filter(&Lifecycle.hot?(&1.expires_at)) |> Enum.sort_by(& &1.expires_at, DateTime)
+
+    hot =
+      tracks
+      |> Enum.filter(&Lifecycle.hot?(&1.expires_at))
+      |> Enum.sort_by(& &1.expires_at, DateTime)
 
     {rail_title, rail_note, rail} =
       cond do
-        hot != [] -> {"In scadenza", "Scadono entro 24 ore: scaricali o mettili in set per tenerli.", hot}
-        length(tracks) > 8 -> {"Ultimi arrivati", "Gli ultimi brani entrati in libreria.", tracks |> sort("recent") |> Enum.take(10)}
-        true -> {nil, nil, []}
+        hot != [] ->
+          {"In scadenza", "Scadono entro 24 ore: scaricali o mettili in set per tenerli.", hot}
+
+        length(tracks) > 8 ->
+          {"Ultimi arrivati", "Gli ultimi brani entrati in libreria.",
+           tracks |> sort("recent") |> Enum.take(10)}
+
+        true ->
+          {nil, nil, []}
       end
 
     assign(socket,
@@ -67,7 +77,9 @@ defmodule A2NWeb.LibraryLive do
             <b class="num">{n}</b><span>{l}</span><small>{s}</small>
           </button>
           <.link navigate={~p"/proposte"} class={["gl", @nav.pending > 0 && "alert"]}>
-            <b class="num">{@nav.pending}</b><span>Proposte</span><small>{if @nav.pending > 0, do: "Da decidere", else: "Tutto deciso"}</small>
+            <b class="num">{@nav.pending}</b><span>Proposte</span><small>{if @nav.pending > 0,
+              do: "Da decidere",
+              else: "Tutto deciso"}</small>
           </.link>
         </div>
         <div :if={@rail != []} class="rail-sec">
@@ -82,11 +94,15 @@ defmodule A2NWeb.LibraryLive do
           </div>
         </div>
         <div>
-          <div class="sec-row"><h2 class="h-sec">Tutti i brani</h2><.list_tools /></div>
+          <div class="sec-row">
+            <h2 class="h-sec">Tutti i brani</h2><.list_tools />
+          </div>
           <.chips tracks={@tracks} />
           <div class="list" id="list" data-filterable>
             <.track_row :for={t <- @shown} :key={t.id} track={t} ctx={@ctx} rank={@ranks[t.id]} />
-            <.empty :if={@shown == []} title="Libreria vuota">Carica il primo brano: lo vedrete entrambi.</.empty>
+            <.empty :if={@shown == []} title="Libreria vuota">
+              Carica il primo brano: lo vedrete entrambi.
+            </.empty>
           </div>
           <.empty_filtered />
         </div>
@@ -99,10 +115,14 @@ defmodule A2NWeb.LibraryLive do
   def handle_event(event, params, socket), do: TrackActions.handle(event, params, socket)
 
   @doc "Ordina: recenti prima, BPM crescenti, tonalità in ordine di ruota Camelot (1A, 1B, 2A…), titolo."
-  def sort(tracks, "bpm"), do: Enum.sort_by(tracks, &{is_nil(&1.bpm), &1.bpm || 0, String.downcase(&1.title || "")})
+  def sort(tracks, "bpm"),
+    do: Enum.sort_by(tracks, &{is_nil(&1.bpm), &1.bpm || 0, String.downcase(&1.title || "")})
+
   def sort(tracks, "key"), do: Enum.sort_by(tracks, &key_order/1)
   def sort(tracks, "title"), do: Enum.sort_by(tracks, &String.downcase(&1.title || ""))
-  def sort(tracks, _recent), do: Enum.sort_by(tracks, &(&1.shared_at || &1.inserted_at), {:desc, DateTime})
+
+  def sort(tracks, _recent),
+    do: Enum.sort_by(tracks, &(&1.shared_at || &1.inserted_at), {:desc, DateTime})
 
   defp key_order(t) do
     case A2N.Library.Mix.parse(t.key) do

@@ -17,7 +17,8 @@ defmodule A2NWeb.ExportCoverTest do
     crate
   end
 
-  test "lo ZIP della serata: brani numerati in ordine, BPM e tonalità nei tag, playlist e istruzioni", %{conn: conn} do
+  test "lo ZIP della serata: brani numerati in ordine, BPM e tonalità nei tag, playlist e istruzioni",
+       %{conn: conn} do
     nico = dj("Nico")
     a = track(nico, :shared, %{title: "Primo", artist: "Uno", bpm: 124, key: "8A"})
     b = track(nico, :shared, %{title: "Secondo", artist: "Due", bpm: 126, key: "9A"})
@@ -66,7 +67,9 @@ defmodule A2NWeb.ExportCoverTest do
   end
 
   test "senza accesso niente ZIP né copertine", %{conn: conn} do
-    assert conn |> get("/crate/#{Ecto.UUID.generate()}/export.zip") |> redirected_to() =~ "/sign-in"
+    assert conn |> get("/crate/#{Ecto.UUID.generate()}/export.zip") |> redirected_to() =~
+             "/sign-in"
+
     assert build_conn() |> get("/cover/#{Ecto.UUID.generate()}") |> redirected_to() =~ "/sign-in"
   end
 
@@ -77,16 +80,22 @@ defmodule A2NWeb.ExportCoverTest do
     privato = track(nico, :personal)
 
     {:ok, view, _html} = Phoenix.LiveViewTest.live(log_in(conn, andrea), ~p"/")
-    Phoenix.LiveViewTest.render_hook(view, "urls", %{"ids" => [visibile.id, privato.id, "non-un-id"]})
+
+    Phoenix.LiveViewTest.render_hook(view, "urls", %{
+      "ids" => [visibile.id, privato.id, "non-un-id"]
+    })
+
     Phoenix.LiveViewTest.assert_reply(view, %{urls: urls, at: at})
 
     assert Map.keys(urls) == [visibile.id]
     assert is_integer(at)
+
     # stesso indirizzo per tutta la finestra di 20 minuti (la pagina non cambia a ogni aggiornamento)
     assert urls[visibile.id] == A2N.Storage.url(visibile.file_key, stable: true)
   end
 
-  test "la copertina ha un indirizzo fisso e resta in cache; quella di un brano privato dell'altro no", %{conn: conn} do
+  test "la copertina ha un indirizzo fisso e resta in cache; quella di un brano privato dell'altro no",
+       %{conn: conn} do
     nico = dj("Nico")
     andrea = dj("Andrea")
     jpg = <<0xFF, 0xD8, 0xFF, 0xE0>> <> :binary.copy(<<1>>, 100)

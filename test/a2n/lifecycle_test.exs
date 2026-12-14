@@ -7,12 +7,29 @@ defmodule A2N.LifecycleTest do
   defp hours(at), do: DateTime.diff(at, @now, :second) / 3600
 
   test "condiviso e mai scaricato: 72 ore dall'ingresso" do
-    at = Lifecycle.expires_at(%{scope: :shared, in_set: false, trashed_at: nil, shared_at: @now, downloads_count: 0}, false)
+    at =
+      Lifecycle.expires_at(
+        %{scope: :shared, in_set: false, trashed_at: nil, shared_at: @now, downloads_count: 0},
+        false
+      )
+
     assert_in_delta hours(at), 72, 0.01
   end
 
   test "scaricato: 21 giorni dall'ultimo uso" do
-    at = Lifecycle.expires_at(%{scope: :shared, in_set: false, trashed_at: nil, shared_at: @now, last_used_at: @now, downloads_count: 1}, false)
+    at =
+      Lifecycle.expires_at(
+        %{
+          scope: :shared,
+          in_set: false,
+          trashed_at: nil,
+          shared_at: @now,
+          last_used_at: @now,
+          downloads_count: 1
+        },
+        false
+      )
+
     assert_in_delta hours(at), 21 * 24, 0.01
   end
 

@@ -8,7 +8,16 @@ defmodule A2N.ProposalsUsageTest do
   test "la proposta manda una notifica con brano, dati e messaggio su righe separate" do
     nico = dj("Nico")
     andrea = dj("Andrea")
-    t = track(nico, :propose, %{title: "I Like It", artist: "Cardi B", bpm: 100, key: "9B", type: :remix, note: "acapella"})
+
+    t =
+      track(nico, :propose, %{
+        title: "I Like It",
+        artist: "Cardi B",
+        bpm: 100,
+        key: "9B",
+        type: :remix,
+        note: "acapella"
+      })
 
     assert_enqueued(worker: A2N.Workers.Push, args: %{"user_id" => andrea.id})
     [job] = all_enqueued(worker: A2N.Workers.Push)
@@ -37,7 +46,9 @@ defmodule A2N.ProposalsUsageTest do
     assert :ok = perform_job(A2N.Workers.Push, job.args)
   end
 
-  test "Proposte: con niente da decidere una riga sola e subito le proposte in attesa", %{conn: conn} do
+  test "Proposte: con niente da decidere una riga sola e subito le proposte in attesa", %{
+    conn: conn
+  } do
     nico = dj("Nico")
     _andrea = dj("Andrea")
     track(nico, :propose, %{title: "Aspetta risposta"})
@@ -71,11 +82,40 @@ defmodule A2N.ProposalsUsageTest do
     known = MapSet.new(["audio/usato.mp3"])
     old = DateTime.add(now, -3, :day)
 
-    assert A2N.Workers.Orphans.orphan?(%{key: "audio/mai-salvato.mp3", last_modified: old}, known, cutoff)
-    assert A2N.Workers.Orphans.orphan?(%{key: "covers/vecchia.jpg", last_modified: old}, known, cutoff)
-    refute A2N.Workers.Orphans.orphan?(%{key: "audio/usato.mp3", last_modified: old}, known, cutoff)
-    refute A2N.Workers.Orphans.orphan?(%{key: "audio/appena-caricato.mp3", last_modified: now}, known, cutoff)
-    refute A2N.Workers.Orphans.orphan?(%{key: "backups/a2n-2026.json.gz", last_modified: old}, known, cutoff)
-    refute A2N.Workers.Orphans.orphan?(%{key: "audio/senza-data.mp3", last_modified: nil}, known, cutoff)
+    assert A2N.Workers.Orphans.orphan?(
+             %{key: "audio/mai-salvato.mp3", last_modified: old},
+             known,
+             cutoff
+           )
+
+    assert A2N.Workers.Orphans.orphan?(
+             %{key: "covers/vecchia.jpg", last_modified: old},
+             known,
+             cutoff
+           )
+
+    refute A2N.Workers.Orphans.orphan?(
+             %{key: "audio/usato.mp3", last_modified: old},
+             known,
+             cutoff
+           )
+
+    refute A2N.Workers.Orphans.orphan?(
+             %{key: "audio/appena-caricato.mp3", last_modified: now},
+             known,
+             cutoff
+           )
+
+    refute A2N.Workers.Orphans.orphan?(
+             %{key: "backups/a2n-2026.json.gz", last_modified: old},
+             known,
+             cutoff
+           )
+
+    refute A2N.Workers.Orphans.orphan?(
+             %{key: "audio/senza-data.mp3", last_modified: nil},
+             known,
+             cutoff
+           )
   end
 end

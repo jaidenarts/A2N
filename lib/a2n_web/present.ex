@@ -10,24 +10,30 @@ defmodule A2NWeb.Present do
     users_by_id =
       users
       |> Enum.with_index()
-      |> Map.new(fn {u, i} -> {u.id, Map.put(Map.from_struct(u), :color, Enum.at(@colors, rem(i, 2)))} end)
+      |> Map.new(fn {u, i} ->
+        {u.id, Map.put(Map.from_struct(u), :color, Enum.at(@colors, rem(i, 2)))}
+      end)
 
     %{me: me, users: users_by_id, in_crates: in_crates}
   end
 
-  def owner(track, ctx), do: Map.get(ctx.users, track.owner_id) || %{name: "?", email: "?", color: "var(--ink-3)"}
+  def owner(track, ctx),
+    do: Map.get(ctx.users, track.owner_id) || %{name: "?", email: "?", color: "var(--ink-3)"}
+
   def user_color(%{color: c}) when is_binary(c), do: c
   def user_color(_), do: "var(--ink-3)"
   def user_name(user), do: A2N.Notify.display_name(user)
 
   # Indirizzo fisso (cache del browser per sempre); cambia solo se cambia la copertina
-  def cover_url(%{id: id, cover_key: key}) when is_binary(key) and key != "", do: "/cover/#{id}?v=#{:erlang.phash2(key)}"
+  def cover_url(%{id: id, cover_key: key}) when is_binary(key) and key != "",
+    do: "/cover/#{id}?v=#{:erlang.phash2(key)}"
+
   def cover_url(%{cover_key: key}) when is_binary(key) and key != "", do: Storage.url(key)
   def cover_url(_), do: nil
 
   def fallback_pos(track) do
     x =
-      (to_string(Map.get(track, :id) || Map.get(track, :title) || ""))
+      to_string(Map.get(track, :id) || Map.get(track, :title) || "")
       |> String.to_charlist()
       |> Enum.reduce(7, fn c, acc -> rem(acc * 31 + c, 4_294_967_296) end)
 
@@ -62,7 +68,10 @@ defmodule A2NWeb.Present do
   end
 
   @doc "Entrato in libreria (o caricato) nelle ultime 48 ore."
-  def new?(t), do: DateTime.diff(DateTime.utc_now(), Map.get(t, :shared_at) || t.inserted_at, :second) < 48 * 3600
+  def new?(t),
+    do:
+      DateTime.diff(DateTime.utc_now(), Map.get(t, :shared_at) || t.inserted_at, :second) <
+        48 * 3600
 
   @doc "Posizioni di ogni brano nei tre ordinamenti (BPM, tonalità, titolo): il browser ordina da solo."
   def ranks(tracks) do
@@ -80,11 +89,16 @@ defmodule A2NWeb.Present do
   Per le righe che hanno già l'onda nella loro tela (`data-peaks`): stessi dati senza l'onda,
   così ogni brano la porta una volta sola. Il browser la prende dalla tela quando serve.
   """
-  def track_json_light(track, ctx), do: track |> track_map(ctx) |> Map.drop([:peaks, :url, :urlAt]) |> Jason.encode!()
+  def track_json_light(track, ctx),
+    do: track |> track_map(ctx) |> Map.drop([:peaks, :url, :urlAt]) |> Jason.encode!()
 
   @doc "L'onda compatta per l'attributo data-peaks: un byte per punto (0–100) in base64, un terzo del JSON."
   def peaks_attr(track) do
-    track |> peaks() |> Enum.map(fn v -> v |> round() |> max(0) |> min(100) end) |> :erlang.list_to_binary() |> Base.encode64()
+    track
+    |> peaks()
+    |> Enum.map(fn v -> v |> round() |> max(0) |> min(100) end)
+    |> :erlang.list_to_binary()
+    |> Base.encode64()
   end
 
   @doc "Gli stessi dati come mappa: servono anche alle risposte del server (es. i mixabili)."
@@ -117,7 +131,9 @@ defmodule A2NWeb.Present do
       # Indirizzo del file già firmato: il brano parte al tocco senza chiedere niente al server
       url: if(Map.get(track, :file_key), do: Storage.url(track.file_key, stable: true)),
       urlAt: Storage.window_start(),
-      mine: not is_nil(Map.get(track, :owner_id)) and Map.get(Map.get(ctx, :me) || %{}, :id) == Map.get(track, :owner_id)
+      mine:
+        not is_nil(Map.get(track, :owner_id)) and
+          Map.get(Map.get(ctx, :me) || %{}, :id) == Map.get(track, :owner_id)
     }
   end
 
@@ -143,7 +159,13 @@ defmodule A2NWeb.Present do
           else: []
         ) ++
         if(track.scope == :shared,
-          do: [%{label: if(track.in_set, do: "Togli dal set", else: "Metti in set"), icon: "pin", event: "toggle_set"}],
+          do: [
+            %{
+              label: if(track.in_set, do: "Togli dal set", else: "Metti in set"),
+              icon: "pin",
+              event: "toggle_set"
+            }
+          ],
           else: []
         ) ++
         [
@@ -152,7 +174,14 @@ defmodule A2NWeb.Present do
           %{label: "Aggiungi a una serata", icon: "crate", sub: "crate"}
         ] ++
         if(crate,
-          do: [%{label: "Togli da questa serata", icon: "x", event: "remove_from_crate", value: %{id: track.id, crate_id: crate.id}}],
+          do: [
+            %{
+              label: "Togli da questa serata",
+              icon: "x",
+              event: "remove_from_crate",
+              value: %{id: track.id, crate_id: crate.id}
+            }
+          ],
           else: []
         ) ++
         ["-", %{label: "Elimina", icon: "trash", danger: true, confirm: "trash"}]
@@ -164,14 +193,28 @@ defmodule A2NWeb.Present do
   def crates_json(crates) do
     crates
     |> Enum.map(fn c ->
-      %{id: c.id, name: c.name, personal: c.scope == :personal, ids: Enum.map(c.items || [], & &1.track_id)}
+      %{
+        id: c.id,
+        name: c.name,
+        personal: c.scope == :personal,
+        ids: Enum.map(c.items || [], & &1.track_id)
+      }
     end)
     |> Jason.encode!()
   end
 
   @doc "Versione compatta per il selettore \"Aggiungi brani\"."
   def pick_item(track) do
-    %{id: track.id, title: track.title, artist: track.artist, bpm: track.bpm, key: track.key, type: track.type, cover: cover_url(track), fp: fallback_pos(track)}
+    %{
+      id: track.id,
+      title: track.title,
+      artist: track.artist,
+      bpm: track.bpm,
+      key: track.key,
+      type: track.type,
+      cover: cover_url(track),
+      fp: fallback_pos(track)
+    }
   end
 
   def ago(%DateTime{} = at) do

@@ -19,7 +19,12 @@ defmodule A2NWeb.AccessTest do
     nico = dj("Nico")
     t = track(nico, :shared)
 
-    conn = conn |> log_in(nico) |> put_req_header("sec-purpose", "prefetch") |> get("/download/#{t.id}")
+    conn =
+      conn
+      |> log_in(nico)
+      |> put_req_header("sec-purpose", "prefetch")
+      |> get("/download/#{t.id}")
+
     assert conn.status == 204
     assert {:ok, %{downloads_count: 0}} = Ash.get(A2N.Library.Track, t.id, actor: nico)
   end

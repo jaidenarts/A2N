@@ -59,7 +59,8 @@ defmodule A2N.WebPush do
     {ciphertext, tag} =
       :crypto.crypto_one_time_aead(:aes_128_gcm, cek, nonce, plaintext <> <<2>>, <<>>, true)
 
-    salt <> <<@record_size::unsigned-big-32, byte_size(as_public)::8>> <> as_public <> ciphertext <> tag
+    salt <>
+      <<@record_size::unsigned-big-32, byte_size(as_public)::8>> <> as_public <> ciphertext <> tag
   end
 
   defp vapid_header(endpoint) do
@@ -67,7 +68,16 @@ defmodule A2N.WebPush do
     audience = "#{uri.scheme}://#{uri.host}"
     exp = System.system_time(:second) + 12 * 3600
     header = b64e(Jason.encode!(%{typ: "JWT", alg: "ES256"}))
-    claims = b64e(Jason.encode!(%{aud: audience, exp: exp, sub: config(:subject) || "mailto:a2n@example.com"}))
+
+    claims =
+      b64e(
+        Jason.encode!(%{
+          aud: audience,
+          exp: exp,
+          sub: config(:subject) || "mailto:a2n@example.com"
+        })
+      )
+
     signing_input = header <> "." <> claims
 
     der = :crypto.sign(:ecdsa, :sha256, signing_input, [b64d(config(:private_key)), :prime256v1])

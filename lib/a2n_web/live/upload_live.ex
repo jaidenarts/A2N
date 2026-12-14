@@ -8,7 +8,8 @@ defmodule A2NWeb.UploadLive do
   alias A2NWeb.{Present, TrackActions, Uploads}
 
   @dests [
-    {:shared, "Libreria condivisa", "Subito per tutti e due. Scade in 72 h se nessuno lo scarica."},
+    {:shared, "Libreria condivisa",
+     "Subito per tutti e due. Scade in 72 h se nessuno lo scarica."},
     {:propose, "Proponi", "Gli arriva una notifica: lo ascolta e decide."},
     {:personal, "Solo per me", "Nella tua lista. Non scade."}
   ]
@@ -32,16 +33,35 @@ defmodule A2NWeb.UploadLive do
       |> assign(:me, Present.owner(%{owner_id: assigns.current_user.id}, assigns.ctx))
       |> assign(:other, A2NWeb.LibraryLive.other_name(assigns.ctx, assigns.current_user))
       |> assign(:dests, @dests)
-      |> assign(:ready, Enum.count(assigns.uploads.audio.entries, &(&1.done? and upload_errors(assigns.uploads.audio, &1) == [])))
+      |> assign(
+        :ready,
+        Enum.count(
+          assigns.uploads.audio.entries,
+          &(&1.done? and upload_errors(assigns.uploads.audio, &1) == [])
+        )
+      )
       |> assign(:busy, Enum.any?(assigns.uploads.audio.entries, &(not &1.done?)))
 
     ~H"""
-    <Layouts.app flash={@flash} current_user={@current_user} nav={@nav} ctx={@ctx} active="carica" body_class="v-carica">
+    <Layouts.app
+      flash={@flash}
+      current_user={@current_user}
+      nav={@nav}
+      ctx={@ctx}
+      active="carica"
+      body_class="v-carica"
+    >
       <div class="page">
         <.top_bar user={@me} search={false} />
         <h1 class="h-display">Carica</h1>
         <p class="lede">Scegli chi può ascoltare i brani.</p>
-        <input type="file" id="pick" accept=".mp3,.wav,.aif,.aiff,.flac,.m4a" multiple class="upload-input" />
+        <input
+          type="file"
+          id="pick"
+          accept=".mp3,.wav,.aif,.aiff,.flac,.m4a"
+          multiple
+          class="upload-input"
+        />
         <form id="upload-form" phx-change="validate" phx-submit="save" class="upgrid">
           <div>
             <label class="drop" id="drop" for="pick" tabindex="0" data-dropzone="box">
@@ -52,7 +72,12 @@ defmodule A2NWeb.UploadLive do
             <.live_file_input upload={@uploads.audio} class="upload-input" />
             <p :for={err <- upload_errors(@uploads.audio)} class="err">{Uploads.error_text(err)}</p>
             <div class="files" id="files">
-              <.file_row :for={entry <- @uploads.audio.entries} entry={entry} meta={Map.get(@metas, Uploads.key(entry), %{})} errors={upload_errors(@uploads.audio, entry)} />
+              <.file_row
+                :for={entry <- @uploads.audio.entries}
+                entry={entry}
+                meta={Map.get(@metas, Uploads.key(entry), %{})}
+                errors={upload_errors(@uploads.audio, entry)}
+              />
               <div :for={d <- @done} class="file">
                 <div class="hd">
                   <div class="art"><.cover track={d.track} /></div>
@@ -79,14 +104,21 @@ defmodule A2NWeb.UploadLive do
                 aria-checked={to_string(@dest == v)}
               >
                 <span class="dot"></span>
-                <div><b>{if v == :propose, do: "Proponi a #{@other}", else: b}</b><span>{s}</span></div>
+                <div>
+                  <b>{if v == :propose, do: "Proponi a #{@other}", else: b}</b><span>{s}</span>
+                </div>
               </button>
             </div>
             <label :if={@dest == :propose} class="pnote">
               <span>Nota per {@other} (facoltativa)</span>
               <textarea name="note" maxlength="240" placeholder="Es. Per la chiusura di sabato">{@note}</textarea>
             </label>
-            <button class="cta" style="width:100%;margin-top:8px" type="submit" disabled={@ready == 0 or @busy}>
+            <button
+              class="cta"
+              style="width:100%;margin-top:8px"
+              type="submit"
+              disabled={@ready == 0 or @busy}
+            >
               {cond do
                 @busy -> "Carico…"
                 @dest == :propose -> "Proponi" <> if(@ready > 1, do: " #{@ready} brani", else: "")
@@ -103,7 +135,9 @@ defmodule A2NWeb.UploadLive do
                 _ -> "Libreria condivisa"
               end}
             </span>
-            <button class="cta" type="submit" disabled={@busy}>{if @dest == :propose, do: "Proponi", else: "Carica"}</button>
+            <button class="cta" type="submit" disabled={@busy}>{if @dest == :propose,
+              do: "Proponi",
+              else: "Carica"}</button>
           </div>
         </form>
       </div>
@@ -129,27 +163,74 @@ defmodule A2NWeb.UploadLive do
     <div class={["file", @errors != [] && "bad"]} data-up={@entry.ref}>
       <div class="hd">
         <div class="art">
-          <div :if={@meta["cover"]} class="cover" style={"--cover:url('#{@meta["cover"]}') center/cover no-repeat"}></div>
+          <div
+            :if={@meta["cover"]}
+            class="cover"
+            style={"--cover:url('#{@meta["cover"]}') center/cover no-repeat"}
+          >
+          </div>
           <div :if={!@meta["cover"]} class="cover fb"></div>
         </div>
         <div>
           <div class="nm">{@entry.client_name}</div>
           <div class="sz num">
             {cond do
-              @errors != [] -> Uploads.error_text(hd(@errors))
-              !@entry.done? -> "#{Float.round(@entry.client_size / 1_048_576, 1)} MB · Carico… #{@entry.progress}%"
-              @meta["title"] -> "#{Float.round(@entry.client_size / 1_048_576, 1)} MB · Dati letti dai tag#{auto_note(@meta)}"
-              true -> "#{Float.round(@entry.client_size / 1_048_576, 1)} MB · Pronto"
+              @errors != [] ->
+                Uploads.error_text(hd(@errors))
+
+              !@entry.done? ->
+                "#{Float.round(@entry.client_size / 1_048_576, 1)} MB · Carico… #{@entry.progress}%"
+
+              @meta["title"] ->
+                "#{Float.round(@entry.client_size / 1_048_576, 1)} MB · Dati letti dai tag#{auto_note(@meta)}"
+
+              true ->
+                "#{Float.round(@entry.client_size / 1_048_576, 1)} MB · Pronto"
             end}
           </div>
         </div>
-        <button type="button" class="ib" phx-click="cancel" phx-value-ref={@entry.ref} aria-label={"Togli #{@entry.client_name}"}><.ic name="x" /></button>
+        <button
+          type="button"
+          class="ib"
+          phx-click="cancel"
+          phx-value-ref={@entry.ref}
+          aria-label={"Togli #{@entry.client_name}"}
+        ><.ic name="x" /></button>
       </div>
       <div :if={@errors == []} class="fields">
-        <input name={"f[#{@entry.ref}][title]"} value={@meta["title"]} placeholder="Titolo" aria-label="Titolo" autocomplete="off" data-1p-ignore />
-        <input name={"f[#{@entry.ref}][artist]"} value={@meta["artist"]} placeholder="Artista" aria-label="Artista" autocomplete="off" data-1p-ignore />
-        <input name={"f[#{@entry.ref}][bpm]"} value={@meta["bpm"]} placeholder="BPM" inputmode="decimal" aria-label="BPM" autocomplete="off" data-1p-ignore />
-        <input name={"f[#{@entry.ref}][tonality]"} value={@meta["tonality"]} placeholder="Key" aria-label="Tonalità" autocomplete="off" data-1p-ignore />
+        <input
+          name={"f[#{@entry.ref}][title]"}
+          value={@meta["title"]}
+          placeholder="Titolo"
+          aria-label="Titolo"
+          autocomplete="off"
+          data-1p-ignore
+        />
+        <input
+          name={"f[#{@entry.ref}][artist]"}
+          value={@meta["artist"]}
+          placeholder="Artista"
+          aria-label="Artista"
+          autocomplete="off"
+          data-1p-ignore
+        />
+        <input
+          name={"f[#{@entry.ref}][bpm]"}
+          value={@meta["bpm"]}
+          placeholder="BPM"
+          inputmode="decimal"
+          aria-label="BPM"
+          autocomplete="off"
+          data-1p-ignore
+        />
+        <input
+          name={"f[#{@entry.ref}][tonality]"}
+          value={@meta["tonality"]}
+          placeholder="Key"
+          aria-label="Tonalità"
+          autocomplete="off"
+          data-1p-ignore
+        />
       </div>
       <div :if={@errors == []} class="types" role="radiogroup" aria-label="Tipo">
         <button
@@ -169,15 +250,21 @@ defmodule A2NWeb.UploadLive do
       <div :if={@meta["dupe"]} class="dup" role="status">
         <b>Forse ce l’hai già.</b> {@meta["dupe"]} Se è un doppione, toglilo con la ×.
       </div>
-      <div :if={@meta["cover_bad"]} class="warn">Copertina illeggibile: uso l’immagine di A2N. Il caricamento prosegue.</div>
-      <div :if={!@entry.done? and @errors == []} class="prog"><i style={"width:#{@entry.progress}%"}></i></div>
+      <div :if={@meta["cover_bad"]} class="warn">
+        Copertina illeggibile: uso l’immagine di A2N. Il caricamento prosegue.
+      </div>
+      <div :if={!@entry.done? and @errors == []} class="prog">
+        <i style={"width:#{@entry.progress}%"}></i>
+      </div>
     </div>
     """
   end
 
   @impl true
   def handle_event("meta", params, socket), do: {:noreply, Uploads.put_meta(socket, params)}
-  def handle_event("meta_shape", params, socket), do: {:noreply, Uploads.put_shape(socket, params)}
+
+  def handle_event("meta_shape", params, socket),
+    do: {:noreply, Uploads.put_shape(socket, params)}
 
   def handle_event("validate", params, socket) do
     socket = assign(socket, :note, params["note"] || socket.assigns.note)
@@ -200,10 +287,16 @@ defmodule A2NWeb.UploadLive do
     end
   end
 
-  def handle_event("cancel", %{"ref" => ref}, socket), do: {:noreply, cancel_upload(socket, :audio, ref)}
+  def handle_event("cancel", %{"ref" => ref}, socket),
+    do: {:noreply, cancel_upload(socket, :audio, ref)}
 
   def handle_event("dest", %{"dest" => dest}, socket) do
-    {:noreply, assign(socket, :dest, Enum.find([:shared, :propose, :personal], :shared, &(Atom.to_string(&1) == dest)))}
+    {:noreply,
+     assign(
+       socket,
+       :dest,
+       Enum.find([:shared, :propose, :personal], :shared, &(Atom.to_string(&1) == dest))
+     )}
   end
 
   def handle_event("save", params, socket) do
@@ -220,17 +313,31 @@ defmodule A2NWeb.UploadLive do
 
     label =
       case dest do
-        :propose -> "Proposto a " <> A2NWeb.LibraryLive.other_name(socket.assigns.ctx, socket.assigns.current_user)
-        :personal -> "Nella tua lista"
-        _ -> "In libreria"
+        :propose ->
+          "Proposto a " <>
+            A2NWeb.LibraryLive.other_name(socket.assigns.ctx, socket.assigns.current_user)
+
+        :personal ->
+          "Nella tua lista"
+
+        _ ->
+          "In libreria"
       end
 
     msg =
       cond do
-        ok == [] -> "Non sono riuscito a caricare i brani: riprova"
-        dest == :propose -> if(length(ok) > 1, do: "Proposte inviate", else: "Proposta inviata") <> ": gli arriva una notifica"
-        length(ok) > 1 -> "#{length(ok)} brani caricati"
-        true -> "Brano caricato"
+        ok == [] ->
+          "Non sono riuscito a caricare i brani: riprova"
+
+        dest == :propose ->
+          if(length(ok) > 1, do: "Proposte inviate", else: "Proposta inviata") <>
+            ": gli arriva una notifica"
+
+        length(ok) > 1 ->
+          "#{length(ok)} brani caricati"
+
+        true ->
+          "Brano caricato"
       end
 
     msg = if failed > 0 and ok != [], do: msg <> " · #{failed} non riusciti", else: msg
