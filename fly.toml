@@ -2,6 +2,8 @@
 app = "a2n-dj"
 primary_region = "fra"
 kill_signal = "SIGTERM"
+# Margine sui picchi di memoria (la macchina da 512 MB sta intorno al 75-80%): più lento della RAM, evita i crash
+swap_size_mb = 512
 
 [build]
 
@@ -13,6 +15,8 @@ kill_signal = "SIGTERM"
   PORT = "8080"
   ECTO_IPV6 = "true"
   ERL_AFLAGS = "-proto_dist inet6_tcp"
+  # Due utenti: 5 connessioni bastano e lasciano memoria al Postgres Developer (256 MB)
+  POOL_SIZE = "5"
 
 [http_service]
   internal_port = 8080
@@ -27,6 +31,18 @@ kill_signal = "SIGTERM"
     type = "connections"
     hard_limit = 1000
     soft_limit = 1000
+
+  # Il deploy aspetta che la macchina nuova risponda; lo stato si vede con `fly checks list`.
+  # Un controllo fallito non riavvia la macchina (docs.fly.io/reference/health-checks).
+  # L'intestazione evita il redirect a https
+  [[http_service.checks]]
+    grace_period = "20s"
+    interval = "30s"
+    timeout = "5s"
+    method = "GET"
+    path = "/healthz"
+    [http_service.checks.headers]
+      X-Forwarded-Proto = "https"
 
 [[vm]]
   memory = "512mb"

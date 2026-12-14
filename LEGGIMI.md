@@ -5,10 +5,10 @@ La libreria musicale condivisa di Nicolò e Andrea. Elixir, Phoenix LiveView, As
 ## Cosa fa
 
 - **Libreria condivisa** con filtri per tipo (Originale, Edit, Remix, Mashup, Bootleg, Tool e acapella) e "In scadenza" in alto.
-- **Regole di spazio**: un brano condiviso ha 72 ore per essere scaricato o messo "In set"; dopo il primo download scade dopo 21 giorni senza uso. "In set" e la presenza in una crate lo proteggono. Avviso push 24 ore prima, poi 7 giorni nel cestino, poi il file viene cancellato dal bucket. I brani personali non scadono.
+- **Regole di spazio**: un brano condiviso ha 72 ore per essere scaricato o messo "In set"; dopo il primo download scade dopo 21 giorni senza uso. "In set" e la presenza in una serata lo proteggono. Avviso push 24 ore prima, poi 7 giorni nel cestino, poi il file viene cancellato dal bucket. I brani personali non scadono.
 - **Proposte**: carichi con "Proponi", all'altro arriva una notifica; lui ascolta e sceglie Accetta (entra in libreria nella sezione scelta) o Passa (resta nella tua lista). "Annulla" per pochi minuti.
 - **La mia lista**: solo tua, non scade.
-- **Crate**: condivise o solo tue; si riempiono dalla libreria, dalla tua lista o caricando i file dentro; scaletta riordinabile; "Scarica tutta" e "Copia tracklist".
+- **Serate** (nel codice: crate): condivise o solo tue; si riempiono dalla libreria, dalla tua lista o caricando i file dentro; scaletta riordinabile; "Scarica tutta", ZIP, playlist M3U per rekordbox o Serato e "Copia tracklist".
 - **Carica**: trascini i file sul computer o li scegli dal telefono; titolo, artista, BPM, tonalità (in Camelot) e copertina si leggono dai tag MP3.
 - **Lettore** che continua cambiando pagina, lettore grande su telefono e desktop, aura con i colori della copertina.
 
@@ -40,12 +40,12 @@ fly ssh console -C "/app/bin/a2n eval 'A2N.Release.dj(\"tua@email.it\", \"Nicol�
 fly ssh console -C "/app/bin/a2n eval 'A2N.Release.dj(\"andrea@email.it\", \"Andrea\", \"password\")'"
 ```
 
-La macchina resta sempre accesa (`min_machines_running = 1`): serve per gli avvisi e la pulizia di ogni ora.
+La macchina resta sempre accesa (`min_machines_running = 1`): serve per gli avvisi e la pulizia di ogni ora. Fly controlla `/healthz` ogni 30 secondi (stato con `fly checks list -a a2n-dj`).
 
 ## Backup
 
 - **Automatici di Fly**: il Postgres gestito fa le sue copie.
-- **Nostri, ogni notte alle 2:41 (UTC)**: copia di utenti, brani e crate nel bucket, cartella `backups/`, ultime 30 copie. Non contiene i file audio (sono già nel bucket).
+- **Nostri, ogni notte alle 2:41 (UTC)**: copia di utenti, brani e serate nel bucket, cartella `backups/`, ultime 30 copie. Non contiene i file audio (sono già nel bucket).
 - Copia adesso: `fly ssh console -C "/app/bin/a2n eval 'A2N.Release.backup()'"`
 - Elenco: `fly ssh console -C "/app/bin/a2n eval 'A2N.Release.backups() |> IO.inspect()'"`
 - Ripristino su database vuoto: `fly ssh console -C "/app/bin/a2n eval 'A2N.Release.restore(\"backups/a2n-AAAA-MM-GG-HHMM.json.gz\", replace: true)'"` (con `replace: true` cancella i dati attuali).
@@ -64,7 +64,7 @@ Apri il sito in Safari → Condividi → "Aggiungi alla schermata Home". Le noti
 
 ## Sicurezza
 
-- Bucket privato: si scarica e si ascolta solo con URL firmati che durano 10 minuti.
+- Bucket privato: si scarica e si ascolta solo con URL firmati che durano un'ora (il lettore li riusa per 30 minuti).
 - Nessuna registrazione aperta: gli account si creano con `mix a2n.dj` o `A2N.Release.dj`.
 - Le regole di visibilità sono nelle policy Ash (`lib/a2n/library/*.ex`): i brani personali li vede solo chi li ha caricati, tranne quando sono dentro una crate condivisa.
 - HTTPS forzato in produzione (`force_ssl`), password con bcrypt (AshAuthentication).

@@ -36,6 +36,9 @@ defmodule A2NWeb.Endpoint do
     plug Phoenix.Ecto.CheckRepoStatus, otp_app: :a2n
   end
 
+  # Prima dei log: il controllo di Fly arriva ogni 30 secondi e non deve riempire i log
+  plug :healthz
+
   plug Plug.RequestId
   plug Plug.Telemetry, event_prefix: [:phoenix, :endpoint]
 
@@ -48,4 +51,12 @@ defmodule A2NWeb.Endpoint do
   plug Plug.Head
   plug Plug.Session, @session_options
   plug A2NWeb.Router
+
+  # Controllo di salute per Fly: risponde se il server è vivo, senza toccare il database
+  # (se il Postgres si mette in pausa, Fly non deve riavviare l'app per quello)
+  defp healthz(%Plug.Conn{request_path: "/healthz"} = conn, _opts) do
+    conn |> send_resp(200, "ok") |> halt()
+  end
+
+  defp healthz(conn, _opts), do: conn
 end
