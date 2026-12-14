@@ -46,32 +46,22 @@ defmodule A2NWeb.Present do
     "#{15 + rem(x, 70)}% #{15 + rem(div(x, 128), 70)}%"
   end
 
-  @doc "Forma d'onda: quella calcolata al caricamento, altrimenti una finta ma stabile."
   def peaks(%{peaks: [_ | _] = peaks}), do: peaks
+  def peaks(_), do: []
 
-  def peaks(track) do
-    # Generatore lineare con seme dal brano: niente stato globale, stesso disegno a ogni pagina
-    seed = :erlang.phash2(track.id)
+  # A timed note survives the move from a proposal to the shared library.
+  def cue(%{note: note, duration_s: duration}) when is_binary(note) do
+    case Regex.run(~r/^(\d{1,3}):([0-5]\d)(?:\s|$)/, note) do
+      [_, minutes, seconds] ->
+        at = String.to_integer(minutes) * 60 + String.to_integer(seconds)
+        if duration in [nil, 0] or at < duration, do: "#{minutes}:#{seconds}"
 
-    {list, _} =
-      Enum.map_reduce(0..179, {0.4, seed}, fn i, {e, x} ->
-        x = rem(x * 1_664_525 + 1_013_904_223, 4_294_967_296)
-        p = i / 180
-
-        s =
-          cond do
-            p < 0.07 -> p / 0.07 * 0.5
-            p > 0.93 -> (1 - p) / 0.07 * 0.55
-            :math.sin(p * 10.5) > -0.5 -> 0.95
-            true -> 0.42
-          end
-
-        e = e + (s - e) * 0.22
-        {round(min(1, e * (0.58 + x / 4_294_967_296 * 0.42)) * 100), {e, x}}
-      end)
-
-    list
+      _ ->
+        nil
+    end
   end
+
+  def cue(_), do: nil
 
   @doc "Entrato in libreria (o caricato) nelle ultime 48 ore."
   def new?(t),
@@ -126,6 +116,11 @@ defmodule A2NWeb.Present do
       fp: fallback_pos(track),
       pal: palette(track),
       peaks: peaks(track),
+      cue: cue(track),
+      note:
+        if(track.scope == :proposal || Map.get(track, :proposal_state) == :accepted,
+          do: Map.get(track, :note)
+        ),
       by: user_name(owner),
       byColor: user_color(owner),
       dl: Map.get(track, :downloads_count) || 0,

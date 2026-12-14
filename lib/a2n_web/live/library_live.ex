@@ -26,7 +26,7 @@ defmodule A2NWeb.LibraryLive do
     {rail_title, rail_note, rail} =
       cond do
         hot != [] ->
-          {"In scadenza", "Scadono entro 24 ore: scaricali o mettili in set per tenerli.", hot}
+          {"In scadenza", "Hai meno di 24 ore per scaricarli o metterli in set.", hot}
 
         length(tracks) > 8 ->
           {"Ultimi arrivati", "Gli ultimi brani entrati in libreria.",
@@ -63,24 +63,28 @@ defmodule A2NWeb.LibraryLive do
     <Layouts.app flash={@flash} current_user={@current_user} nav={@nav} ctx={@ctx} active="libreria">
       <div class="page">
         <.top_bar user={@me} />
-        <h1 class="h-display">Libreria</h1>
-        <p class="lede">{length(@tracks)} brani condivisi con {@other}</p>
-        <div :if={@tracks != []} class="glance" role="group" aria-label="Colpo d’occhio">
-          <button
-            :for={{k, n, l, s} <- @glance}
-            type="button"
-            class={["gl", k == "hot" && n > 0 && "alert"]}
-            data-focus={k}
-            aria-pressed="false"
-            title="Mostra solo questi"
-          >
-            <b class="num">{n}</b><span>{l}</span><small>{s}</small>
-          </button>
-          <.link navigate={~p"/proposte"} class={["gl", @nav.pending > 0 && "alert"]}>
-            <b class="num">{@nav.pending}</b><span>Proposte</span><small>{if @nav.pending > 0,
-              do: "Da decidere",
-              else: "Tutto deciso"}</small>
-          </.link>
+        <div class="library-head">
+          <div>
+            <h1 class="h-display">Libreria</h1>
+            <p class="lede">
+              {if length(@tracks) == 1,
+                do: "1 brano condiviso",
+                else: "#{length(@tracks)} brani condivisi"} con {@other}
+            </p>
+          </div>
+          <div :if={@tracks != []} class="glance" role="group" aria-label="Filtra la libreria">
+            <button
+              :for={{k, n, l, s} <- @glance}
+              type="button"
+              class={["gl", k == "hot" && n > 0 && "alert"]}
+              data-focus={k}
+              aria-pressed="false"
+              title={s}
+              aria-controls="list"
+            >
+              <span>{l}</span><b class="num">{n}</b>
+            </button>
+          </div>
         </div>
         <div :if={@rail != []} class="rail-sec">
           <div class="sec-row">
@@ -93,9 +97,11 @@ defmodule A2NWeb.LibraryLive do
             <.card :for={t <- @rail} :key={t.id} track={t} ctx={@ctx} />
           </div>
         </div>
-        <div>
+        <div class="catalog">
           <div class="sec-row">
-            <h2 class="h-sec">Tutti i brani</h2><.list_tools />
+            <h2 class="h-sec" data-list-title aria-live="polite">Tutti i brani</h2>
+            <button type="button" class="reset-list" data-resetfilters hidden>Mostra tutti</button>
+            <.list_tools />
           </div>
           <.chips tracks={@tracks} />
           <div class="list" id="list" data-filterable>

@@ -36,7 +36,13 @@ defmodule A2N.ProposalsUsageTest do
     {:ok, _} = A2N.Notify.decision(accepted, andrea)
     # riletto dalla coda (come lo vedrà il worker: chiavi stringa)
     job = [worker: A2N.Workers.Push] |> all_enqueued() |> Enum.find(& &1.args["only_if"])
-    assert job.args["only_if"] == %{"track_id" => t.id, "state" => "accepted"}
+
+    assert job.args["only_if"] == %{
+             "track_id" => t.id,
+             "state" => "accepted",
+             "decided_at" => DateTime.to_iso8601(accepted.decided_at)
+           }
+
     assert job.args["user_id"] == nico.id
     assert job.args["payload"]["title"] == "Andrea ha accettato la tua proposta"
     assert DateTime.compare(job.scheduled_at, DateTime.utc_now()) == :gt

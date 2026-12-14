@@ -60,7 +60,7 @@ defmodule A2NWeb.TrackActions do
      }, socket}
   end
 
-  # Indirizzi dei file di tutti i brani della pagina, in una richiesta sola: il brano parte al tocco.
+  # Batch the initial playback links, then fetch the rest on demand.
   # Firmati sulla finestra di 20 minuti (sempre uguali, validi almeno 40 minuti); solo brani visibili.
   def handle("urls", %{"ids" => ids}, socket) when is_list(ids) do
     ids = for id <- Enum.take(ids, 500), {:ok, uuid} <- [Ecto.UUID.cast(id)], do: uuid
@@ -103,12 +103,30 @@ defmodule A2NWeb.TrackActions do
     with {:ok, t} <- get_track(id, socket),
          {:ok, t} <- Library.toggle_set(t, actor: me(socket)) do
       msg =
-        if t.in_set,
-          do: "In set: non scade finché resta spuntato",
-          else: "Tolto dal set: ripartono i 21 giorni"
+        cond do
+          t.in_set ->
+            "In set: non scade finché resta spuntato"
+
+          t.scope != :shared ->
+            "Tolto dal set: non scade"
+
+          is_nil(t.expires_at) ->
+            "Tolto dal set: resta protetto dalla serata"
+
+          true ->
+            days = ceil(DateTime.diff(t.expires_at, DateTime.utc_now()) / 86_400)
+            "Tolto dal set: scade tra #{days} giorni"
+        end
 
       {:noreply,
-       socket |> toast(msg) |> push_event("track-updated", %{id: t.id, inSet: t.in_set})}
+       socket
+       |> toast(msg)
+       |> push_event("track-updated", %{
+         id: t.id,
+         inSet: t.in_set,
+         left: Library.Lifecycle.left_label(t.expires_at),
+         hot: Library.Lifecycle.hot?(t.expires_at)
+       })}
     else
       _ -> {:noreply, toast(socket, "Non riesco a cambiare il set")}
     end
@@ -326,13 +344,40 @@ defmodule A2NWeb.TrackActions do
      }, socket}
   end
 
-  # La pagina ha già spostato la riga: il server prende subito lo stesso ordine, così nessun
-  # aggiornamento della pagina (nemmeno quello che arriva dopo il salvataggio) la riporta indietro.
-  def handle("reorder", %{"crate_id" => crate_id, "ids" => ids}, socket) when is_list(ids) do
-    socket = reorder_assigns(socket, crate_id, ids)
-    Queries.reorder_crate(crate_id, ids, me(socket))
-    {:noreply, socket}
+  def handle(
+        "reorder",
+        %{"crate_id" => id, "ids" => ids} = params,
+        %{assigns: %{crate_id: id, tracks: tracks}} = socket
+      )
+      when is_list(ids) do
+    before = params["before"] || Enum.map(tracks, & &1.id)
+
+    case Queries.reorder_crate(id, ids, me(socket), before) do
+      :ok ->
+        by_id = Map.new(tracks, &{&1.id, &1})
+
+        socket =
+          if Enum.all?(ids, &Map.has_key?(by_id, &1)),
+            do: Phoenix.Component.assign(socket, :tracks, Enum.map(ids, &Map.fetch!(by_id, &1))),
+            else: A2NWeb.CrateLive.reload(socket)
+
+        {:noreply, socket}
+
+      {:error, reason} ->
+        message =
+          if reason == :conflict,
+            do: "La scaletta è cambiata. Ho ricaricato l’ultimo ordine, riprova lo spostamento.",
+            else: "Non ho potuto salvare l’ordine. Riprova."
+
+        {:noreply,
+         socket
+         |> A2NWeb.CrateLive.reload()
+         |> Phoenix.Component.update(:order_reset, &(&1 + 1))
+         |> toast(message)}
+    end
   end
+
+  def handle("reorder", _, socket), do: {:noreply, socket}
 
   def handle("push_subscribe", %{"endpoint" => _, "p256dh" => _, "auth" => _} = params, socket) do
     case Library.subscribe_push(Map.take(params, ["endpoint", "p256dh", "auth"]),
@@ -431,17 +476,4 @@ defmodule A2NWeb.TrackActions do
       c -> c.name
     end
   end
-
-  defp reorder_assigns(%{assigns: %{crate_id: crate_id, tracks: tracks}} = socket, crate_id, ids)
-       when is_list(tracks) do
-    order = ids |> Enum.with_index() |> Map.new()
-
-    Phoenix.Component.assign(
-      socket,
-      :tracks,
-      Enum.sort_by(tracks, &Map.get(order, &1.id, length(ids)))
-    )
-  end
-
-  defp reorder_assigns(socket, _crate_id, _ids), do: socket
 end

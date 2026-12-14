@@ -40,7 +40,7 @@ function bars(peaks, n) {
 }
 
 export function drawWave(cv, peaks, prog, scrub) {
-  if (!cv || !peaks || !peaks.length) return
+  if (!cv) return
   const dpr = devicePixelRatio || 1, w = cv.clientWidth, h = cv.clientHeight; if (!w || !h) return
   // Tutto in pixel veri dello schermo: barre e spazi di larghezza intera, così su ogni monitor
   // (1x, 1,5x, 2x…) le barre sono nette e tutte uguali, senza bordi sfumati che "tremano"
@@ -53,6 +53,14 @@ export function drawWave(cv, peaks, prog, scrub) {
   if (cv._wave === peaks && cv._drawn === sig && cv.width === W) return
   if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H }
   const x = cv.getContext("2d"); x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, W, H)
+  // A plain progress line never suggests a drop we haven't analysed.
+  if (!peaks?.length) {
+    const y = Math.floor(H / 2), thick = Math.max(2, Math.round(3 * dpr))
+    x.fillStyle = "rgba(247,244,239,.32)"; x.fillRect(0, y, W, thick)
+    x.fillStyle = "#f7f4ef"; x.fillRect(0, y, p * W, thick)
+    cv._wave = peaks; cv._drawn = sig
+    return
+  }
   const hs = bars(peaks, n)
   for (let i = 0; i < n; i++) {
     const X = i * step, done = i < played

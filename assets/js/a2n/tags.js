@@ -1,12 +1,13 @@
 // Lettura dei dati di un file audio nel browser, prima del caricamento (brand book, tavola 06):
-// titolo, artista, genere, BPM, tonalità (convertita in Camelot) e copertina dai tag ID3v2.3/2.4,
+// titolo, artista, genere, BPM, tonalità (convertita in Camelot) e copertina dai tag del file,
 // colori della copertina per la luce dell'interfaccia, forma d'onda e durata dall'audio stesso.
 
 const latin = a => { let s = ""; for (const c of a) s += String.fromCharCode(c); return s }
 
 function id3txt(d) {
   const enc = d[0], r = d.subarray(1)
-  const s = enc === 0 ? latin(r) : new TextDecoder(enc === 1 ? "utf-16" : enc === 2 ? "utf-16be" : "utf-8").decode(r)
+  const be = enc === 2 || (enc === 1 && r[0] === 0xfe && r[1] === 0xff)
+  const s = enc === 0 ? latin(r) : new TextDecoder(be ? "utf-16be" : enc === 1 ? "utf-16le" : "utf-8").decode(r)
   return (s.split("\0").filter(Boolean)[0] || "").trim()
 }
 
@@ -18,14 +19,14 @@ const FLAT = {Db: "C#", Eb: "D#", Gb: "F#", Ab: "G#", Bb: "A#", Cb: "B", Fb: "E"
 
 export function toCamelot(k) {
   k = (k || "").trim().replace("♯", "#").replace("♭", "b")
-  if (/^\d{1,2}[ab]$/i.test(k)) return k.toUpperCase()
-  const m = /^([A-Ga-g])([#b]?)\s*(m|min|minor|maj|major)?$/.exec(k)
-  if (!m) return k.slice(0, 4)
+  if (/^(?:[1-9]|1[0-2])[ab]$/i.test(k)) return k.toUpperCase()
+  const m = /^([A-G])([#b]?)\s*(m|min|minor|maj|major)?$/i.exec(k)
+  if (!m) return ""
   let n = m[1].toUpperCase() + m[2]
   n = FLAT[n] || n
-  const minor = /^m(in(or)?)?$/.test(m[3] || "")
+  const minor = m[3] !== "M" && /^m(in(or)?)?$/i.test(m[3] || "")
   const v = (minor ? CAM.m : CAM.M)[n]
-  return v ? v + (minor ? "A" : "B") : k
+  return v ? v + (minor ? "A" : "B") : ""
 }
 
 export function guessType(s) {
@@ -69,60 +70,296 @@ async function coverDataUrl(bmp) {
   return c.toDataURL("image/jpeg", 0.86)
 }
 
-export async function readTags(file) {
-  const head = new Uint8Array(await file.slice(0, 12).arrayBuffer()), sig = latin(head.subarray(0, 4))
-  const out = {
-    ok: sig.startsWith("ID3") || (head[0] === 0xff && (head[1] & 0xe0) === 0xe0) || sig === "RIFF" ||
-      sig === "fLaC" || sig === "FORM" || latin(head.subarray(4, 8)) === "ftyp",
+// RIFF/AIFF possono avere centinaia di MB di audio prima dei tag. Si leggono solo
+// le intestazioni e i blocchi di metadati, con un tetto anche per i file danneggiati.
+const MAX_TAGS = 16_000_000
+const MAX_CHUNKS = 512
+const slice = async (file, start, size) => new Uint8Array(await file.slice(start, start + size).arrayBuffer())
+const text = (b, p = 0) => latin(b.subarray(p, p + 4))
+const u32 = (b, p, le = false) => new DataView(b.buffer, b.byteOffset, b.byteLength).getUint32(p, le)
+const ss = (b, p) => (b[p] & 127) << 21 | (b[p + 1] & 127) << 14 | (b[p + 2] & 127) << 7 | (b[p + 3] & 127)
+const utf8 = new TextDecoder()
+
+function field(out, id, value) {
+  const s = value.split("\0", 1)[0].trim()
+  if (!s) return
+  switch (id) {
+    case "TIT2": case "TITLE": case "NAME": case "INAM": out.title = s.slice(0, 200); break
+    case "TPE1": case "ARTIST": case "AUTH": case "IART": out.artist = s.slice(0, 200); break
+    case "TCON": case "GENRE": case "IGNR": out.genre = s.replace(/^\(\d+\)/, "").slice(0, 80); break
+    case "TKEY": case "INITIALKEY": case "INITIAL KEY": case "KEY": {
+      const key = toCamelot(s)
+      if (key) out.key = key
+      break
+    }
+    case "TBPM": case "BPM": case "IBPM": case "TEMPO": {
+      const bpm = Math.round(Number(s.replace(",", ".").replace(/\s*bpm$/i, "")))
+      if (bpm > 0 && bpm <= 400) out.bpm = bpm
+    }
   }
-  if (!out.ok || !sig.startsWith("ID3") || head[3] < 3) return out
-  const ver = head[3]
-  const ss = (a, o) => (a[o] & 127) << 21 | (a[o + 1] & 127) << 14 | (a[o + 2] & 127) << 7 | (a[o + 3] & 127)
-  const b = new Uint8Array(await file.slice(10, 10 + ss(head, 6)).arrayBuffer())
-  let p = head[5] & 0x40 ? (ver === 4 ? ss(b, 0) : ((b[0] << 24 | b[1] << 16 | b[2] << 8 | b[3]) >>> 0) + 4) : 0
-  let pic = null
-  while (p + 10 <= b.length) {
-    const id = latin(b.subarray(p, p + 4)); if (!/^[A-Z0-9]{4}$/.test(id)) break
-    const sz = ver === 4 ? ss(b, p + 4) : (b[p + 4] << 24 | b[p + 5] << 16 | b[p + 6] << 8 | b[p + 7]) >>> 0
-    const d = b.subarray(p + 10, p + 10 + sz); p += 10 + sz
-    if (!sz) continue
-    try {
-      if (id === "TIT2") out.title = id3txt(d)
-      else if (id === "TPE1") out.artist = id3txt(d)
-      else if (id === "TCON") out.genre = id3txt(d).replace(/^\(\d+\)/, "")
-      else if (id === "TBPM") out.bpm = Math.round(parseFloat(id3txt(d))) || null
-      else if (id === "TKEY") out.key = toCamelot(id3txt(d))
-      else if (id === "APIC") {
-        const enc = d[0]; let i = 1
-        while (i < d.length && d[i]) i++
-        const mime = latin(d.subarray(1, i)) || "image/jpeg"; i++
-        const kind = d[i++]
-        if (enc === 1 || enc === 2) { while (i + 1 < d.length && (d[i] || d[i + 1])) i += 2; i += 2 } else { while (i < d.length && d[i]) i++; i++ }
-        if (!pic || kind === 3) pic = {mime: /png/i.test(mime) ? "image/png" : "image/jpeg", data: d.slice(i)}
+}
+
+function picture(out, kind, data) {
+  if (!data.length) { out.coverBad = true; return }
+  if (!out.picture || kind === 3) out.picture = data
+}
+
+function apic(out, d) {
+  const end = d.indexOf(0, 1)
+  if (end < 0 || end > 128) { out.coverBad = true; return }
+  let p = end + 2
+  if (d[0] === 1 || d[0] === 2) {
+    while (p + 1 < d.length && (d[p] || d[p + 1])) p += 2
+    p += 2
+  } else {
+    while (p < d.length && d[p]) p++
+    p++
+  }
+  picture(out, d[end + 1], d.subarray(p))
+}
+
+function unsync(b) {
+  let n = 0
+  for (let i = 0; i < b.length; i++) {
+    b[n++] = b[i]
+    if (b[i] === 255 && b[i + 1] === 0) i++
+  }
+  return b.subarray(0, n)
+}
+
+function id3(out, tag) {
+  const ver = tag[3], flags = tag[5]
+  if (tag.length < 10 || text(tag).slice(0, 3) !== "ID3" || (ver !== 3 && ver !== 4)) return
+  let b = tag.subarray(10, ss(tag, 6) + 10)
+  if (ver === 3 && (flags & 128)) b = unsync(b)
+  if (b.length < 4) return
+  let p = flags & 0x40 ? (ver === 4 ? ss(b, 0) : u32(b, 0) + 4) : 0
+  for (let n = 0; p + 10 <= b.length && n < MAX_CHUNKS; n++) {
+    const id = text(b, p), fmt = b[p + 9]
+    if (!/^[A-Z0-9]{4}$/.test(id)) break
+    const size = ver === 4 ? ss(b, p + 4) : u32(b, p + 4)
+    p += 10
+    if (p + size > b.length) { if (id === "APIC") out.coverBad = true; break }
+    let d = b.subarray(p, p + size)
+    p += size
+    if (!size || (fmt & (ver === 4 ? 0x4c : 0xe0))) continue
+    if (ver === 4 && ((flags & 128) || (fmt & 2))) d = unsync(d)
+    if (ver === 4 && (fmt & 1)) d = d.subarray(4)
+    if (id === "APIC") apic(out, d)
+    else if (id[0] === "T" && d.length <= 4096) field(out, id, id3txt(d))
+  }
+}
+
+function comments(out, b) {
+  if (b.length < 8) return
+  let p = 4 + u32(b, 0, true)
+  if (p + 4 > b.length) return
+  const count = Math.min(MAX_CHUNKS, u32(b, p, true))
+  p += 4
+  for (let i = 0; i < count && p + 4 <= b.length; i++) {
+    const length = u32(b, p, true)
+    p += 4
+    if (p + length > b.length) break
+    if (length <= 4096) {
+      const entry = utf8.decode(b.subarray(p, p + length)), eq = entry.indexOf("=")
+      if (eq > 0) field(out, entry.slice(0, eq).toUpperCase(), entry.slice(eq + 1))
+    }
+    p += length
+  }
+}
+
+function flacPicture(out, b) {
+  // Tipo, MIME, descrizione, larghezza/altezza/profondità/colori, dimensione e dati.
+  if (b.length < 32) { out.coverBad = true; return }
+  let p = 8 + u32(b, 4)
+  if (p + 4 > b.length) { out.coverBad = true; return }
+  p += 4 + u32(b, p) + 16
+  if (p + 4 > b.length) { out.coverBad = true; return }
+  const size = u32(b, p)
+  if (p + 4 + size > b.length) { out.coverBad = true; return }
+  picture(out, u32(b, 0), b.subarray(p + 4, p + 4 + size))
+}
+
+function info(out, b) {
+  if (text(b) !== "INFO") return
+  for (let p = 4, n = 0; p + 8 <= b.length && n < MAX_CHUNKS; n++) {
+    const id = text(b, p), size = u32(b, p + 4, true)
+    p += 8
+    if (p + size > b.length) break
+    if (size <= 4096) field(out, id, decodeText(b.subarray(p, p + size)))
+    p += size + (size & 1)
+  }
+}
+
+function decodeText(b) {
+  const s = utf8.decode(b)
+  return s.includes("�") ? latin(b) : s
+}
+
+async function chunks(file, sig, out) {
+  const flac = sig === "fLaC", wav = sig === "RIFF"
+  const header = flac ? 4 : 8
+  let p = flac ? 4 : 12, budget = MAX_TAGS, bytesPerSecond
+  const secondary = {}
+  for (let n = 0; p + header <= file.size && n < MAX_CHUNKS; n++) {
+    const h = await slice(file, p, header)
+    const type = flac ? h[0] & 127 : text(h).toUpperCase()
+    const size = flac ? u32(h, 0) & 0xffffff : u32(h, 4, wav)
+    p += header
+    if (p + size > file.size) { if (type === 6) out.coverBad = true; break }
+    if (type === "DATA" && bytesPerSecond) out.duration = Math.round(size / bytesPerSecond)
+    if ([0, 4, 6, "ID3 ", "LIST", "NAME", "AUTH", "FMT ", "COMM"].includes(type) && size <= budget) {
+      const b = await slice(file, p, size)
+      budget -= size
+      if (type === 4) comments(out, b)
+      else if (type === 6) flacPicture(out, b)
+      else if (type === 0 && size === 34) {
+        const rate = u32(b, 10) >>> 12, samples = (b[13] & 15) * 2 ** 32 + u32(b, 14)
+        if (rate && samples) out.duration = Math.round(samples / rate)
+      } else if (type === "COMM" && sig === "FORM" && size >= 18) {
+        // Nell'AIFF la frequenza è un numero in virgola mobile esteso a 80 bit.
+        const exponent = (b[8] << 8) + b[9] - 16383
+        const rate = (u32(b, 10) + u32(b, 14) / 2 ** 32) * 2 ** (exponent - 31)
+        if (rate >= 1000 && rate <= 768000) out.duration = Math.round(u32(b, 2) / rate)
+      } else if (type === "FMT " && wav && size >= 12) bytesPerSecond = u32(b, 8, true)
+      else if (type === "ID3 ") id3(out, b)
+      else if (type === "LIST" && wav) info(secondary, b)
+      else if ((type === "NAME" || type === "AUTH") && size <= 4096) field(secondary, type, decodeText(b))
+    } else if (type === 6) out.coverBad = true
+    if (flac && (h[0] & 128)) break
+    p += size + (flac ? 0 : size & 1)
+  }
+  // I tag ID3 del software DJ prevalgono sui campi nativi del contenitore.
+  for (const [k, v] of Object.entries(secondary)) out[k] ||= v
+}
+
+// Le dimensioni MP4 includono l'intestazione. 1 indica la variante a 64 bit,
+// 0 estende l'atomo fino alla fine del contenitore.
+function atom(bytes, limit) {
+  if (bytes.length < 8) return null
+  let size = u32(bytes, 0) || limit, start = 8
+  if (size === 1) {
+    if (bytes.length < 16) return null
+    size = u32(bytes, 8) * 2 ** 32 + u32(bytes, 12)
+    start = 16
+  }
+  if (size < start || size > limit) return null
+  return {type: text(bytes, 4), start, size}
+}
+
+function* items(bytes) {
+  for (let n = 0; n < MAX_CHUNKS; n++) {
+    const box = atom(bytes, bytes.length)
+    if (!box) break
+    yield [box.type, bytes.subarray(box.start, box.size)]
+    bytes = bytes.subarray(box.size)
+  }
+}
+
+function itunes(out, bytes) {
+  const fields = {"©nam": "TITLE", "©ART": "ARTIST", "©gen": "GENRE", "©key": "KEY", "©bpm": "BPM", tmpo: "BPM"}
+  for (const [type, box] of items(bytes)) {
+    let name = fields[type], data
+    for (const [id, value] of items(box)) {
+      if (id === "name" && type === "----" && value.length <= 128) name = utf8.decode(value.subarray(4)).toUpperCase()
+      if (id === "data" && !data) data = value
+    }
+    if (!data || data.length < 8) continue
+    const format = u32(data, 0), value = data.subarray(8)
+    if (type === "covr") picture(out, 3, value)
+    else if (name === "BPM" && (format === 21 || format === 22) && value.length <= 4) {
+      field(out, "BPM", String(value.reduce((n, byte) => n * 256 + byte, 0)))
+    } else if (value.length <= 4096) {
+      const s = format === 2 ? new TextDecoder("utf-16be").decode(value) : utf8.decode(value)
+      if (type === "aART" && !out.artist) field(out, "ARTIST", s)
+      else if (name) field(out, name, s)
+    }
+  }
+}
+
+async function mp4(file, out) {
+  let budget = MAX_CHUNKS
+  async function find(start, end, parent) {
+    for (let p = start; p + 8 <= end && budget-- > 0;) {
+      let head = await slice(file, p, 8)
+      if (u32(head, 0) === 1 && end - p >= 16) head = await slice(file, p, 16)
+      const box = atom(head, end - p)
+      if (!box) break
+      const body = p + box.start, next = p + box.size
+      if (box.type === "ilst" && parent === "meta") {
+        itunes(out, await slice(file, body, Math.min(next - body, MAX_TAGS)))
+        return true
       }
-    } catch (_) {}
+      if ((box.type === "moov" && !parent) || (box.type === "udta" && parent === "moov") ||
+          (box.type === "meta" && parent !== "meta")) {
+        if (await find(body + (box.type === "meta" ? 4 : 0), next, box.type)) return true
+      }
+      p = next
+    }
+    return false
   }
-  if (pic) {
-    try {
-      const blob = new Blob([pic.data], {type: pic.mime}), bmp = await createImageBitmap(blob)
-      out.pal = paletteOf(bmp)
-      out.cover = await coverDataUrl(bmp)
-      bmp.close && bmp.close()
-    } catch (_) { out.coverBad = true }
+  await find(0, file.size, "")
+}
+
+// Verifica le dimensioni prima di allocare la bitmap. Una copertina compressa
+// di pochi KB può altrimenti richiedere centinaia di MB in fase di decodifica.
+function imageType(b) {
+  const fits = (w, h) => w > 0 && h > 0 && w * h <= 16_777_216
+  if (b.length >= 24 && u32(b, 0) === 0x89504e47 && fits(u32(b, 16), u32(b, 20))) return "image/png"
+  if (b[0] !== 255 || b[1] !== 216) return null
+  const u16 = i => (b[i] << 8) + b[i + 1]
+  for (let p = 2; p + 8 < b.length && b[p] === 255;) {
+    if (b[p + 1] === 255) { p++; continue }
+    const marker = b[p + 1], length = u16(p + 2)
+    if (length < 2) break
+    if (marker >= 0xc0 && marker <= 0xc3) return fits(u16(p + 5), u16(p + 7)) ? "image/jpeg" : null
+    p += length + 2
   }
+  return null
+}
+
+export async function readTags(file) {
+  const head = await slice(file, 0, 12), sig = text(head), format = text(head, 8)
+  const out = {ok: sig.startsWith("ID3") || (head[0] === 0xff && (head[1] & 0xe0) === 0xe0) ||
+    (sig === "RIFF" && format === "WAVE") || sig === "fLaC" ||
+    (sig === "FORM" && ["AIFF", "AIFC"].includes(format)) || text(head, 4) === "ftyp"}
+  if (!out.ok) return out
+  if (sig.startsWith("ID3")) id3(out, await slice(file, 0, Math.min(MAX_TAGS, 10 + ss(head, 6))))
+  else if (["fLaC", "RIFF", "FORM"].includes(sig)) await chunks(file, sig, out)
+  else if (text(head, 4) === "ftyp") await mp4(file, out)
+  if (!out.picture) return out
+  const data = out.picture, type = imageType(data)
+  delete out.picture
+  if (!type) { out.coverBad = true; return out }
+  let bmp
+  try {
+    bmp = await createImageBitmap(new Blob([data], {type}))
+    out.cover = await coverDataUrl(bmp)
+    out.pal = paletteOf(bmp)
+    delete out.coverBad
+  } catch (_) {
+    out.coverBad = true
+  } finally { bmp?.close?.() }
   return out
 }
 
-// Forma d'onda (400 valori 0–100) e durata. Per file molto grandi si salta: la crea il server.
-export async function audioShape(file) {
-  if (file.size > 60 * 1024 * 1024) return {}
+// Decodifica un solo brano alla volta anche se si selezionano più lotti.
+let analysis = Promise.resolve()
+export function audioShape(file, options = {}) {
+  const next = analysis.then(() => analyze(file, options))
+  analysis = next.catch(() => ({}))
+  return analysis
+}
+
+async function analyze(file, {bpm, key, active}) {
+  if (file.size > 60 * 1024 * 1024 || (active && !active())) return {}
   try {
     const buf = await decodeAudio(await file.arrayBuffer())
     const ch = buf.getChannelData(0)
-    let bpm = null, key = null
-    try { bpm = estimateBpm(ch, buf.sampleRate) } catch (_) {}
-    try { key = estimateKey(ch, buf.sampleRate) } catch (_) {}
-    return {duration: Math.round(buf.duration), peaks: peaksOf(buf), bpm, key}
+    const shape = {duration: Math.round(buf.duration), peaks: peaksOf(buf)}
+    if (!bpm) shape.bpm = estimateBpm(ch, buf.sampleRate)
+    if (!key) shape.key = estimateKey(ch, buf.sampleRate)
+    return shape
   } catch (_) { return {} }
 }
 

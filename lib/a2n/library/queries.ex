@@ -1,6 +1,7 @@
 defmodule A2N.Library.Queries do
   @moduledoc "Le letture che servono alle pagine, sempre con l'utente come attore (le regole di visibilità valgono)."
   alias A2N.Library.{Crate, Track}
+  require Ash.Query
 
   def library(actor), do: Track |> Ash.Query.for_read(:library, %{}, actor: actor) |> Ash.read!()
   def mine(actor), do: Track |> Ash.Query.for_read(:mine, %{}, actor: actor) |> Ash.read!()
@@ -45,30 +46,65 @@ defmodule A2N.Library.Queries do
     |> Enum.reject(&(is_nil(&1) or not is_nil(&1.trashed_at)))
   end
 
-  @doc "Nuovo ordine della scaletta: `track_ids` nella sequenza voluta."
-  def reorder_crate(crate_id, track_ids, actor) do
-    with {:ok, crate} <- Ash.get(Crate, crate_id, actor: actor, load: [:items]) do
-      by_track = Map.new(crate.items, &{&1.track_id, &1})
+  @doc "Salva solo una permutazione completa della scaletta vista prima dello spostamento."
+  def reorder_crate(crate_id, track_ids, actor, before \\ nil) do
+    # Il secondo DJ legge le posizioni solo dopo il commit del primo. Anche le notifiche
+    # partono a transazione conclusa, così nessuno vede un ordine salvato a metà.
+    result =
+      Ash.transact(Crate, fn ->
+        query =
+          Crate
+          |> Ash.Query.filter(id == ^crate_id)
+          |> Ash.Query.lock(:for_update)
+          |> Ash.Query.load(items: [track: []])
 
-      track_ids
-      |> Enum.with_index()
-      |> Enum.each(fn {track_id, index} ->
-        case by_track[track_id] do
-          %{position: ^index} ->
-            :ok
+        with {:ok, %Crate{} = crate} <- Ash.read_one(query, actor: actor) do
+          current = Enum.map(crate_tracks(crate), & &1.id)
 
-          nil ->
-            :ok
-
-          item ->
-            item
-            |> Ash.Changeset.for_update(:set_position, %{position: index}, actor: actor)
-            |> Ash.update!()
+          if (is_nil(before) or before == current) and Enum.sort(track_ids) == Enum.sort(current) do
+            save_order(crate.items, track_ids, actor)
+          else
+            :conflict
+          end
+        else
+          _ -> :unavailable
         end
       end)
 
-      :ok
+    case result do
+      {:ok, :saved} -> :ok
+      {:ok, :conflict} -> {:error, :conflict}
+      _ -> {:error, :unavailable}
     end
+  end
+
+  defp save_order(items, ids, actor) do
+    by_id = Map.new(items, &{&1.track_id, &1})
+    visible = MapSet.new(ids)
+
+    # Conserva il posto dei brani nel cestino in caso di ripristino.
+    {ordered, []} =
+      Enum.map_reduce(items, ids, fn item, remaining ->
+        if MapSet.member?(visible, item.track_id) do
+          [next | rest] = remaining
+          {Map.fetch!(by_id, next), rest}
+        else
+          {item, remaining}
+        end
+      end)
+
+    ordered
+    |> Enum.with_index()
+    |> Enum.reduce_while(:saved, fn {item, index}, acc ->
+      if item.position == index do
+        {:cont, acc}
+      else
+        case Ash.update(item, %{position: index}, action: :set_position, actor: actor) do
+          {:ok, _} -> {:cont, acc}
+          {:error, _} = error -> {:halt, error}
+        end
+      end
+    end)
   end
 
   def users do

@@ -15,7 +15,7 @@
   · Riordino crate: maniglia a destra come "Modifica playlist" di Apple Music.
 */
 /* Instrument Sans dentro l'app (priv/static/fonts, licenza OFL): niente attesa di Google all'avvio e c'è anche offline.
-   In produzione phx.digest aggiunge l'hash a questi indirizzi: per questo il font non ha un preload nella pagina. */
+   In produzione phx.digest aggiunge l'hash a questi indirizzi: per questo il font non ha un preload nella pagina.
    File variabile (larghezza 75–100 %, peso 400–700), diviso come su Google Fonts: latino e latino esteso. */
 @font-face{font-family:'Instrument Sans';font-style:normal;font-weight:400 700;font-stretch:75% 100%;font-display:swap;
   src:url(/fonts/instrument-sans-latin-ext.woff2) format('woff2');
@@ -28,7 +28,7 @@
 @property --a3{syntax:'<color>';inherits:true;initial-value:#ffb238}
 :root{
   --duo:url("/images/duo.jpg");
-  --bg:#101012;--ink:#f7f4ef;--ink-2:#c2c2c1;--ink-3:#929291;
+  --bg:#101012;--ink:#f7f4ef;--ink-2:#c2c2c1;--ink-3:#a7a6aa;
   --s1:#1c1c1f;--s2:#252529;--s3:#353539;--line:#ffffff1a;--line-2:#ffffff33;
   --glass:rgba(28,28,31,.4);--pill:#0006;
   --nico:#ff7a3d;--andrea:#5ea2ff;--id:#244be8;
@@ -187,7 +187,14 @@ a{color:inherit}
 .enter .list .row:nth-child(2){animation-delay:.2s}.enter .list .row:nth-child(3){animation-delay:.23s}.enter .list .row:nth-child(4){animation-delay:.26s}.enter .list .row:nth-child(5){animation-delay:.29s}.enter .list .row:nth-child(n+6){animation-delay:.32s}
 
 .prop{display:grid;grid-template-columns:minmax(0,420px) minmax(0,1fr);gap:64px;align-items:start;margin-top:32px}
-.deck{position:relative;height:500px;outline:none;touch-action:pan-y}
+.deck{position:relative;height:500px;touch-action:pan-y pinch-zoom}
+.deck:focus-visible{outline-offset:6px}
+.proposal-note{font-size:15px;line-height:1.45;color:var(--ink-2);overflow-wrap:anywhere;white-space:pre-wrap;margin:12px 0}
+.cue-here{color:var(--ink);font-weight:550;padding:8px 0;text-decoration:underline;text-underline-offset:3px}
+.v-proposte .toasts{bottom:auto;top:calc(12px + var(--st))}
+[data-step]:disabled{opacity:.35;cursor:default}
+.crate-export{font-size:14px;color:var(--ink-2);margin:14px 0 0;overflow-wrap:anywhere}
+.crate-export .changed{color:#ff995f}
 .dcard{position:absolute;inset:0 0 auto 0;height:480px;border-radius:28px;overflow:hidden;background:var(--s1);border:1px solid var(--line);transform-origin:50% 100%;user-select:none;-webkit-user-select:none;box-shadow:0 2px 16px rgba(0,0,0,.6);transition:transform .42s var(--ease-drawer),opacity .3s ease}
 .dcard.top{cursor:grab}
 .dcard.drag{cursor:grabbing;transition:none}
@@ -237,7 +244,21 @@ a{color:inherit}
 .file .art{width:44px;height:44px;border-radius:10px;position:relative;overflow:hidden}
 .file .nm{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .file .sz{font-size:12.5px;color:var(--ink-3)}
-.file .fields{display:grid;grid-template-columns:1.3fr 1.3fr .6fr .6fr;gap:8px;margin-top:12px}
+.file .fields{display:grid;grid-template-columns:1.3fr 1.3fr .6fr .6fr;gap:8px;margin-top:12px;align-items:end}
+.file .fields label{display:grid;gap:4px;font-size:13px;font-weight:500;min-width:0}
+.file .fields label small{font-size:12px;color:var(--ink-2);font-weight:400}
+.file .fields input,.up-files,.upgrid>.dest{min-width:0}
+.page:has(#pick:focus-visible) .drop{outline:2px solid var(--ink);outline-offset:3px}
+@media (min-width:861px){.upgrid>.dest{grid-area:1/2}.upgrid>.up-files{grid-area:1/1}}
+@media (min-width:861px) and (max-width:1190px){.upgrid{grid-template-columns:minmax(0,1fr) 260px;gap:18px}.file .fields{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:860px){
+  .upgrid>.dest{padding:14px}
+  .dest .opt{padding:10px;margin-bottom:4px;min-height:44px}
+  .dest .opt[aria-checked=false] .opt-detail,.dest>.cta,.dest>p{display:none}
+  .upgrid:has(.upbar:not([hidden])){padding-bottom:84px}
+  .file .fields input{scroll-margin-block:32px 224px}
+  body.v-carica .main{scroll-padding-bottom:72px}
+}
 .file input{height:40px;border-radius:10px;border:1px solid var(--line);background:var(--bg);padding:0 12px;width:100%;outline:none;font-size:14px;transition:border-color .15s ease}
 .file input:focus{border-color:var(--line-2)}
 .file .types{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
@@ -251,7 +272,16 @@ a{color:inherit}
 @keyframes pop{from{opacity:0;transform:scale(.9)}}
 .upbar{display:none;position:fixed;left:10px;right:10px;bottom:calc(76px + var(--sb));z-index:22;padding:10px;border-radius:22px;background:rgba(22,22,25,.86);-webkit-backdrop-filter:blur(24px);backdrop-filter:blur(24px);border:1px solid var(--line);gap:10px;align-items:center;animation:up-in .35s var(--ease-drawer) both}
 .upbar[hidden]{display:none!important}
-.upbar span{flex:1;font-size:13px;color:var(--ink-2);padding-left:6px;line-height:1.25}
+.up-destination{flex:1;position:relative;text-align:left;font-size:13px;color:var(--ink);padding:4px 20px 4px 6px;line-height:1.35;min-height:44px}
+.up-destination svg{position:absolute;right:4px;top:calc(50% - 7px);width:14px;height:14px}
+#dest{scroll-margin-top:20px}
+.pnote small{display:block;color:var(--ink-2);font-size:13px;line-height:1.35;margin-top:6px}
+@media (max-width:860px){
+  .up-files:has(.file) .drop{display:flex;align-items:center;gap:12px;padding:8px 14px;border-radius:16px}
+  .up-files:has(.file) .drop .ico{margin:0;width:36px;height:36px;border-radius:12px}
+  .up-files:has(.file) .drop strong{font-size:16px;margin:0}
+  .up-files:has(.file) .drop small{display:none}
+}
 .upbar .cta{height:48px;padding:0 20px}
 @keyframes up-in{from{transform:translateY(calc(100% + 20px))}}
 .dest{border-radius:24px;border:1px solid var(--line);background:var(--glass);padding:18px;position:sticky;top:24px}
@@ -482,8 +512,12 @@ a{color:inherit}
   .row{cursor:pointer}
   .prop{grid-template-columns:1fr;gap:36px;margin-top:22px}
   .deck{height:clamp(320px,calc(100dvh - 390px),470px)}
-  .v-carica .player{transform:translateY(calc(100% + 90px));opacity:0;pointer-events:none}
-  .v-proposte .player{transform:translateY(calc(100% + 90px));opacity:0;pointer-events:none}
+  body:is(.v-carica,.v-proposte) .player{height:56px;border-radius:18px}
+  body:is(.v-carica,.v-proposte) .player .disc{width:38px;height:38px}
+  body.v-carica:has(.player:not(.idle)) .upbar{bottom:calc(140px + var(--sb))}
+  body.v-carica:has(.upbar:not([hidden])) .toasts{bottom:calc(222px + var(--sb))}
+  body.v-proposte:has(.player:not(.idle)) .deck{height:clamp(292px,calc(100dvh - 424px - var(--sb) - var(--st)),430px)}
+  body.v-proposte:has(.player:not(.idle)) .top{margin-bottom:16px}
   .dcard,.deck-done{height:calc(100% - 18px)}
   .bigplay{top:calc((100% - 118px) * .4)}
   .dcard .cover{inset:0 0 118px 0}.dcard .meta{height:118px;padding:14px 16px}.dcard .meta .t{font-size:22px}.dcard .badges{bottom:130px}
@@ -522,7 +556,9 @@ a{color:inherit}
   .picker .psearch{position:relative;inset:auto;opacity:1;pointer-events:auto;transform:none;z-index:auto}
   .picker .psearch .clear{display:none}
   .pk .tp{display:none}
-  .pf .note{display:none}
+  .pf{flex-wrap:wrap}
+  .pf .note{flex:1 0 100%;font-size:14px;line-height:1.35;color:var(--ink-2)}
+  .pf .note:empty{display:none}
   .pf .cta,.pf .ghost{flex:1}
   .cdrop{padding:18px 14px}
   .main{padding-bottom:calc(var(--bar) + 112px + var(--sb))}
@@ -704,24 +740,68 @@ body.cards .row.mixok .art::after{content:'Si mixa';position:absolute;left:10px;
   .b-cover .sleeve,.b-cover .vinyl{transition:none}
 }
 
-/* ---- Colpo d'occhio in libreria: quattro card che sono anche filtri veloci ---- */
-.glance{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:30px;max-width:820px}
-.gl{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:16px 18px;border-radius:22px;background:rgba(24,24,27,.5);border:1px solid var(--line);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);text-align:left;text-decoration:none;color:var(--ink);transition:transform 160ms var(--ease-out),border-color .15s ease,background .15s ease}
-.gl b{font:600 34px/1 var(--font);letter-spacing:-.03em;margin-bottom:6px}
-.gl span{font-weight:600;font-size:14px}
-.gl small{font-size:12px;color:var(--ink-3)}
-@media (hover:hover){.gl:hover{border-color:var(--line-2)}}
+/* Keep the counters attached to the filters, even with long labels. */
+.glance{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:22px}
+.gl{display:inline-flex;align-items:center;justify-content:center;gap:9px;font-weight:550;font-size:15px;min-height:42px;padding:0 16px;color:var(--ink);border-radius:24px;white-space:nowrap;background:#14141780;border:1px solid var(--line-2);transition:background .16s ease,color .16s ease,transform .16s var(--ease-out)}
+.gl b{color:var(--ink-2);font-size:.92em;font-weight:600}
+.gl.alert b{color:#ff995f}
+@media (hover:hover){.gl:hover{background:#ffffff24}}
+.gl.on{background:var(--ink);color:#111;border-color:var(--ink)}
+.gl.on b{color:#464247}
 .gl:active{transform:scale(.97)}
-.gl.on{background:var(--ink);color:#000;border-color:var(--ink)}
-.gl.on small{color:#0009}
-.gl.alert b{color:#ff8a4c}
-.gl.alert::after{content:'';position:absolute;right:14px;top:16px;width:8px;height:8px;border-radius:9px;background:#ff8a4c;box-shadow:0 0 12px #ff8a4c}
-.gl.on.alert b{color:#000}
+.reset-list{padding:8px 0;font-weight:550;color:var(--ink-2);text-decoration:underline;text-underline-offset:4px}
+.catalog>.sec-row{align-items:center;flex-wrap:wrap}
+.chips[hidden],.chip[hidden],.reset-list[hidden]{display:none}
+.crates a>span:not(.count){white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media(min-width:1061px){
+  .library-head{display:flex;align-items:center;justify-content:space-between;gap:20px}
+  .library-head .glance{margin:0;justify-content:flex-end}
+}
+@container sleeve (max-width:205px){
+  .card .badges{left:8px;right:8px;bottom:8px;gap:3px}
+  .card .gp{padding-inline:7px;gap:4px;font-size:11.5px}
+  .card .gp.btn{padding-inline:8px}
+}
+@container sleeve (max-width:176px){
+  .card .gp:not(.btn){padding-inline:6px;font-size:11px}
+  .card .gp:not(.btn) i{display:none}
+}
+[data-view="libreria"] .sec-row{margin:34px 0 16px}
+[data-view="libreria"] .sec-row p{margin-top:5px;color:var(--ink-2)}
+.card .artwork{height:auto;aspect-ratio:1}
+.card .artwork .play{background:linear-gradient(to bottom,#0004,transparent 30%,transparent 60%,#0004)}
+.card{container:sleeve / inline-size}
+.card .t{margin-top:10px;display:-webkit-box;white-space:normal;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere;line-height:1.24}
+.card .badges{pointer-events:none}
+.card .gp.btn{pointer-events:auto}
+@media(min-width:861px) and (max-width:1040px){
+  .card .a{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:7px;row-gap:2px;font-size:14px}
+  .card .a .d{grid-column:2}
+}
+.card .gp.btn{flex:none}
+.card .gp:not(.btn){flex-shrink:0}
+.card .a{margin-top:3px}
+@media (min-width:861px){
+  [data-view="libreria"] .top{margin-bottom:30px}
+  [data-view="libreria"] .h-display{font-size:clamp(54px,4.7vw,72px)}
+  [data-view="libreria"] .lede{margin-top:8px}
+  .rail{gap:20px}
+  .card{width:clamp(180px,16vw,224px)}
+  .catalog .list{margin-top:10px}
+  .catalog .sec-row{margin-bottom:10px}
+}
+@media(min-width:861px) and (max-height:820px){
+  [data-view="libreria"] .page{padding-top:22px}
+  [data-view="libreria"] .top{margin-bottom:20px}
+  [data-view="libreria"] .sec-row{margin:24px 0 12px}
+  .card{width:clamp(176px,14vw,208px)}
+}
 @media (max-width:860px){
-  .glance{display:flex;overflow-x:auto;margin:22px -18px 0;padding:0 18px;gap:10px;scrollbar-width:none}
-  .glance::-webkit-scrollbar{display:none}
-  .gl{flex:none;width:132px;padding:14px 16px;border-radius:20px}
-  .gl b{font-size:28px}
+  .glance{gap:8px;margin-top:18px}
+  .gl{min-height:44px;padding:0 12px;gap:6px;font-size:14px}
+  [data-view="libreria"] .sec-row{margin:28px 0 14px}
+  .catalog .reset-list{margin-left:auto;font-size:14px}
+  .card{width:clamp(160px,44vw,216px)}
   .sec-row{flex-wrap:wrap;row-gap:12px}
   .sec-row .ltools{margin-left:0;width:100%;justify-content:space-between}
 }
@@ -822,7 +902,7 @@ body.np-open #app{transform:translateY(calc(var(--st) + 2px)) scale(.94);border-
 /* Telefono: la card si scorre dentro, lo sfondo colorato resta fermo */
 .np:not(.bento-on){display:block;padding:0;overflow:hidden;touch-action:auto}
 .np:not(.bento-on) .aura{position:absolute;height:100%}
-.npscroll{position:absolute;inset:0;overflow-y:auto;overflow-x:hidden;padding:0 22px calc(22px + var(--sb));touch-action:pan-y;overscroll-behavior:contain;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.npscroll{position:absolute;inset:0;overflow-y:auto;overflow-x:hidden;padding:0 22px calc(22px + var(--sb));touch-action:pan-y pinch-zoom;overscroll-behavior:contain;scrollbar-width:none;-webkit-overflow-scrolling:touch}
 .npscroll::-webkit-scrollbar{display:none}
 .np .hero{min-height:calc(100dvh - 34px - var(--st) - var(--sb))}
 .np .grabber{display:grid;place-items:center;height:22px;margin:0 -22px}
@@ -841,13 +921,6 @@ body.np-open #app{transform:translateY(calc(var(--st) + 2px)) scale(.94);border-
 /* Cambiando sezione: la pagina nuova compare subito (la cascata lunga solo al primo avvio) */
 .enter-quick .page>*:not(.top){animation:fade .18s ease both}
 @media (max-width:860px){
-  /* Colpo d'occhio: le quattro card tutte visibili, senza scorrere di lato */
-  .glance{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));overflow:visible;margin:20px 0 0;padding:0;gap:8px}
-  .gl{width:auto;padding:12px 10px 11px;border-radius:18px;min-width:0}
-  .gl b{font-size:24px;margin-bottom:4px}
-  .gl span{font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
-  .gl small{display:none}
-  .gl.alert::after{right:9px;top:12px;width:6px;height:6px}
   /* Vista card su telefono: due per riga, solo il menu sulla copertina */
   body.cards .list{grid-template-columns:repeat(2,minmax(0,1fr));gap:22px 12px}
   body.cards .row .art{border-radius:14px}
@@ -1041,14 +1114,32 @@ body.scrubbing{user-select:none;-webkit-user-select:none}
    Prima erano parole una dopo l'altra: "Originale" spingeva BPM e tonalità più a destra di "Edit",
    e da una riga all'altra niente era allineato. Ora ogni dato ha la sua colonna e le cifre sono
    tabellari, così 100 e 128 occupano lo stesso spazio. */
-.mmeta{grid-template-columns:74px 54px 34px minmax(0,1fr);column-gap:6px;align-items:baseline;font-variant-numeric:tabular-nums}
+.artist-line{display:flex;align-items:baseline;gap:8px;min-width:0}
+.artist-line .ar{flex:1;min-width:0}
+.artist-line .m-st{display:none;color:var(--ink-2);font-size:12px;font-weight:550;white-space:nowrap}
+.artist-line .m-st.hot{color:#ff995f}
+@media(max-width:1100px){.artist-line .m-st{display:block}}
+body.cards .artist-line .m-st{display:block}
+.mmeta{grid-template-columns:minmax(0,74px) 54px 34px;column-gap:6px;align-items:baseline;font-variant-numeric:tabular-nums}
 .mmeta>span{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .mmeta .tp{justify-self:start;max-width:100%;height:auto;padding:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block}
 .mmeta .m-bpm{color:var(--ink-2)}
 .mmeta .m-bpm small{font-size:.78em;margin-left:3px;color:var(--ink-3);letter-spacing:.02em}
 .mmeta .m-key{font-weight:600}
-.mmeta .m-st{color:var(--ink-3)}
-.mmeta .m-st.hot{color:#ff8a4c}
+@media(max-width:369px){
+  .glance{gap:5px}
+  .gl{padding-inline:9px;gap:5px;font-size:13px}
+  .row .mmeta{grid-template-columns:auto auto auto;justify-content:start;column-gap:8px;font-size:12px}
+  .mmeta .m-bpm small{display:none}
+  .row .acts [data-dl]{display:none}
+}
+@media(min-width:861px) and (max-width:1060px){
+  :root{--side:198px}
+  .page{padding-inline:26px}
+  .top .sp{flex:0}
+  .top .search{max-width:none;min-width:0}
+  .rail{margin-inline:-26px;padding-inline:26px;scroll-padding-inline:26px}
+}
 @media (max-width:1100px){.row .mmeta{display:grid}}
 body.cards .row .mmeta{display:flex;column-gap:7px}
 body.cards .row .mmeta .m-bpm:empty,body.cards .row .mmeta .m-key:empty{display:none}
@@ -1074,10 +1165,7 @@ body.cards .row .mmeta .m-bpm:empty,body.cards .row .mmeta .m-key:empty{display:
 .meb:focus-visible{outline:2px solid var(--ink);outline-offset:1px}
 .me:not(:has(.pushst))>:first-child{grid-row:1}
 
-/* ---- Niente zoom ----
-   Col pizzico la pagina si ingrandiva, la barra sotto si spostava e il lettore si bloccava.
-   pan-x pan-y lascia solo lo scorrimento: niente pizzico, niente doppio tocco. */
-html{touch-action:pan-x pan-y;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 
 /* ---- Testata della serata: immagine modificabile accanto al nome ----
    Desktop: immagine a sinistra, nome e dettagli a destra, allineati in basso.
@@ -1106,10 +1194,10 @@ html{touch-action:pan-x pan-y;-webkit-text-size-adjust:100%;text-size-adjust:100
 /* ---- Desktop: più spazio al titolo ----
    A 1440 px il titolo si fermava a 20 caratteri mentre l'onda aveva spazio in avanzo. */
 .row{grid-template-columns:56px minmax(180px,2fr) minmax(0,1fr) 108px 52px 40px 26px 104px 120px}
-.sortable .row{grid-template-columns:56px minmax(180px,2fr) minmax(0,1fr) 108px 52px 40px 26px 104px 162px}
+.sortable .row{grid-template-columns:56px minmax(180px,2fr) minmax(0,1fr) 108px 52px 40px 26px 162px}
 @media (max-width:1240px){
   .row{grid-template-columns:56px minmax(170px,2fr) minmax(0,1fr) 108px 52px 40px 104px 84px}
-  .sortable .row{grid-template-columns:56px minmax(170px,2fr) minmax(0,1fr) 108px 52px 40px 104px 126px}
+  .sortable .row{grid-template-columns:56px minmax(170px,2fr) minmax(0,1fr) 108px 52px 40px 126px}
 }
 @media (max-width:1100px){.row,.sortable .row{grid-template-columns:56px minmax(0,1fr) auto}}
 @media (max-width:860px){.row,.sortable .row{grid-template-columns:52px minmax(0,1fr) auto}}

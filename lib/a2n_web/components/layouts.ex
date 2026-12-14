@@ -22,6 +22,9 @@ defmodule A2NWeb.Layouts do
   slot :inner_block, required: true
 
   def app(assigns) do
+    upload_to = if assigns.active == "personale", do: ~p"/carica?dest=personal", else: ~p"/carica"
+    assigns = assign(assigns, :upload_to, upload_to)
+
     ~H"""
     <div
       class={["app", @body_class]}
@@ -29,6 +32,7 @@ defmodule A2NWeb.Layouts do
       phx-hook="Page"
       data-view={@active}
       data-crates={@nav.crates_json}
+      data-other={A2NWeb.LibraryLive.other_name(@ctx, @current_user)}
     >
       <aside class="side" id="side">
         <.link class="brand" navigate={~p"/"} aria-label="A2N, vai alla libreria"><.mark /></.link>
@@ -57,7 +61,7 @@ defmodule A2NWeb.Layouts do
             label="La mia lista"
             count={@nav.mine}
           />
-          <.nav_link to={~p"/carica"} id="carica" active={@active} icon="up" label="Carica" />
+          <.nav_link to={@upload_to} id="carica" active={@active} icon="up" label="Carica" />
           <.nav_link
             :if={@nav.trash > 0 or @active == "cestino"}
             to={~p"/cestino"}
@@ -129,7 +133,7 @@ defmodule A2NWeb.Layouts do
         badge={@nav.pending}
       />
       <.link
-        navigate={~p"/carica"}
+        navigate={@upload_to}
         class={["plus", @active == "carica" && "on"]}
         aria-current={@active == "carica" && "page"}
       >

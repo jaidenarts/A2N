@@ -20,7 +20,7 @@ export const isPlaying = () => !!cur && !paused()
 export function setUrlFetcher(fn) { fetchUrl = fn }
 
 // Indirizzi firmati già pronti, così al tocco il brano parte senza chiedere niente al server:
-// - all'apertura di una pagina arrivano in blocco quelli di tutti i brani della lista (warmUrls);
+// - all'apertura di una pagina arrivano in blocco quelli delle prime tracce (warmUrls);
 // - appena il dito tocca una riga si chiede il suo, se manca (warm): arriva prima del rilascio;
 // - mentre ascolti si preparano il brano dopo e quello prima.
 // Gli indirizzi valgono un'ora dalla firma; si riusano per 30 minuti.
@@ -76,14 +76,37 @@ export function dropPoint(peaks) {
   return Math.max(0, at / L - 0.012)
 }
 
-// Ascolto veloce: parte dal drop (o ci salta, se il brano è già in ascolto)
+const cueSeconds = text => {
+  const match = /^(\d{1,3}):([0-5]\d)$/.exec(text)
+  return match ? Number(match[1]) * 60 + Number(match[2]) : null
+}
+export const validCue = (text, duration) => {
+  const at = cueSeconds(text)
+  return at !== null && (!duration || at < duration)
+}
+export const positionFor = id => cur?.id === id && !switching ? fmt(audio.currentTime) : null
+
+function preview(t) {
+  if (t.cue && validCue(t.cue, t.dur)) return {seconds: cueSeconds(t.cue), label: "Da " + t.cue}
+  const peaks = latestPeaks(t.id, t.peaks)
+  if (peaks.length >= 40 && t.dur > 0) {
+    const seconds = Math.floor(dropPoint(peaks) * t.dur)
+    return {seconds, label: "Dal drop · " + fmt(seconds)}
+  }
+  return {seconds: 0, label: "Ascolta dall’inizio"}
+}
+
+export const previewLabel = t => preview(t).label
+
 export function playDrop(track, list) {
   if (!track) return
-  track.peaks = latestPeaks(track.id, track.peaks)
-  const at = dropPoint(track.peaks)
-  if (cur && cur.id === track.id) { seek(at); if (audio.paused) audio.play(); return }
-  play(track, list, {at})
-  toast(`Dal drop · ${fmt(at * (track.dur || 0))}`)
+  const {seconds, label} = preview(track)
+  if (cur?.id === track.id) {
+    if (list) queue = list
+    audio.currentTime = seconds
+    if (audio.paused) audio.play().catch(() => toast("Non riesco a far partire il brano"))
+  } else play(track, list, {seconds})
+  toast(label)
 }
 
 let shownRow = null
@@ -95,8 +118,8 @@ function clearRow(id) {
 
 export async function play(track, list, opts = {}) {
   if (!track) return
+  if (list) queue = list
   if (cur && cur.id === track.id) { audio.paused ? audio.play() : audio.pause(); return }
-  if (list && list.length) queue = list
   track.peaks = latestPeaks(track.id, track.peaks)
   // Il brano di prima riparte comunque dall'inizio: la sua riga torna senza la parte ascoltata
   if (shownRow && shownRow !== track.id) clearRow(shownRow)
@@ -115,7 +138,7 @@ export async function play(track, list, opts = {}) {
     if (!cur || cur.id !== track.id) return
     switching = false
     // Partenza da un punto preciso (drop): il frammento #t lo capiscono Safari e Chrome
-    audio.src = opts.at && track.dur ? `${url}#t=${Math.floor(opts.at * track.dur)}` : url
+    audio.src = opts.seconds ? `${url}#t=${opts.seconds}` : url
     await audio.play()
     setTimeout(() => prefetchAround(track.id), 1500)
     upgradeWave(track, url)
@@ -209,6 +232,7 @@ export function toggle() { if (cur) audio.paused ? audio.play() : audio.pause() 
 export function step(d) {
   if (!queue.length) return
   const i = queue.findIndex(t => t.id === (cur && cur.id))
+  if (i < 0) return
   const next = queue[(i + d + queue.length) % queue.length]
   if (next) { cur = null; play(next) }
   if ($("#np")) fillNP()
@@ -218,7 +242,10 @@ export function seek(frac) { if (audio.duration) audio.currentTime = frac * audi
 
 // Se il brano cambia (tipo, "In set") aggiorna i dati senza interrompere
 export function refresh(track) {
-  if (cur && track && cur.id === track.id) {
+  if (!track) return
+  const queued = queue.find(q => q.id === track.id)
+  if (queued) Object.assign(queued, track)
+  if (cur && cur.id === track.id) {
     cur = {...cur, ...track}
     if ("key" in track || "bpm" in track) mixCache.delete(cur.id)
     if ($("#np")) fillNP()
@@ -227,6 +254,18 @@ export function refresh(track) {
     if (t) t.textContent = cur.title
     if (a) a.textContent = `${cur.artist || ""}${cur.bpm ? " · " + cur.bpm + " BPM" : ""}${cur.key ? " · " + cur.key : ""}`
   }
+}
+
+// Sharing can change while the bottom player survives a LiveView navigation.
+export function syncDetails(root) {
+  if (!cur) return
+  const row = root.querySelector(`[data-id="${cur.id}"][data-track], [data-card="${cur.id}"][data-track]`)
+  if (row) {
+    const fresh = JSON.parse(row.dataset.track)
+    Object.assign(cur, fresh)
+  }
+  const life = $("#np .b-life")
+  if (life) life.innerHTML = lifeHtml(cur)
 }
 
 // I colori del brano vanno solo sugli sfondi colorati (e sul lettore grande), non su tutta la pagina:
@@ -283,7 +322,11 @@ const mixMemo = new Map()
 export function syncButtons() {
   const pl = !paused(), curId = cur && cur.id
   for (const b of document.querySelectorAll("[data-play]")) setHref(b.querySelector("use"), curId === b.dataset.play && pl ? "#pause" : "#play")
-  for (const u of document.querySelectorAll("[data-toggle] use")) setHref(u, pl ? "#pause" : "#play")
+  for (const b of document.querySelectorAll("[data-toggle]")) {
+    setHref(b.querySelector("use"), pl ? "#pause" : "#play")
+    b.setAttribute("aria-label", pl ? "Pausa" : "Riproduci")
+  }
+  for (const b of document.querySelectorAll("[data-step]")) b.disabled = queue.length < 2
   if (mixMemo.get("_cur") !== curId) { mixMemo.clear(); mixMemo.set("_cur", curId) }
   for (const r of document.querySelectorAll(".row[data-id]")) {
     const id = r.dataset.id
@@ -427,12 +470,17 @@ function wheelLegend(key) {
 
 function lifeHtml(t) {
   let head, cls = "safe"
-  if (t.scope !== "shared") head = ["Nella tua lista", "Lo vedi solo tu e non scade."]
+  const crates = (window.A2N_PAGE?.crates() || []).filter(c => c.ids.includes(t.id))
+  const shared = crates.filter(c => !c.personal).map(c => esc(c.name))
+  if (t.scope === "proposal") head = ["In proposta", "Visibile a entrambi in Proposte."]
+  else if (t.scope === "personal" && shared.length) head = ["In serata condivisa", "Entrambi potete ascoltare e scaricare il brano in “" + shared.join("”, “") + "”."]
+  else if (t.scope === "personal") head = t.mine ? ["Nella tua lista", "Solo per te. Non scade."] : ["Brano personale", "La disponibilità dipende dalla serata condivisa."]
   else if (t.inSet) head = ["In set", "Non scade finché resta spuntato."]
-  else if (t.inCrate) head = ["In una serata", "Non scade finché resta in una serata."]
+  else if (crates.length) head = ["In una serata", "Non scade finché resta in una serata."]
   else if (t.left) { head = [`Scade tra ${t.left}`, "Scaricalo o mettilo in set per tenerlo."]; cls = t.hot ? "hot" : "warn" }
   else head = ["In libreria", "Si tiene se qualcuno lo usa."]
   return `<h3>Stato</h3><div class="lstate ${cls}"><b>${esc(head[0])}</b><span>${esc(head[1])}</span></div>
+    ${t.note ? `<p class="proposal-note">${esc(t.note)}</p>` : ""}
     <dl><div><dt>Caricato da</dt><dd>${esc(t.by || "—")}${t.added ? ` · ${esc(t.added)}` : ""}</dd></div>
     <div><dt>Scaricato</dt><dd class="num">${t.dl ? `${t.dl} ${t.dl === 1 ? "volta" : "volte"}` : "mai"}</dd></div></dl>`
 }
@@ -467,7 +515,7 @@ function nextHtml(t) {
 
 export function playFromNP(kind, id) {
   if (kind === "q") { const q = queue.find(x => x.id === id); if (q) { cur = null; play(q) } }
-  else { const list = mixCache.get(cur && cur.id) || []; const m = list.find(x => x.id === id); if (m) { cur = null; play(m) } }
+  else { const list = mixCache.get(cur && cur.id) || []; const m = list.find(x => x.id === id); if (m) { cur = null; play(m, list) } }
 }
 
 export function closeNP(instant, speed = 0) {
@@ -621,7 +669,7 @@ async function tryMix(id, btn) {
   try {
     m.peaks = latestPeaks(m.id, m.peaks)
     const [urlA, urlB] = await Promise.all([urlFor(t.id, t), urlFor(m.id, m)])
-    const drop = dropPoint(m.peaks) * (m.dur || 0)
+    const drop = preview(m).seconds
     const res = await previewTransition({ctx, a: t, b: m, urlA, urlB, dropB: drop,
       onTick: (s, total, dropAt) => bar.tick(s, total, dropAt),
       onEnd: () => { bar.close(); if (cur && cur.id === t.id) { try { audio.currentTime = pos } catch (_) {} if (wasPlaying) audio.play() } }})
@@ -693,6 +741,7 @@ document.addEventListener("pointerup", endScrub)
 document.addEventListener("pointercancel", endScrub)
 // Tastiera: spazio play/pausa, ← → brano precedente/successivo, F lettore grande, / cerca, Esc chiude
 document.addEventListener("keydown", e => {
+  if (e.defaultPrevented || e.target.closest("#deck")) return
   if (e.key === "Escape" && $("#np") && !document.querySelector(".menu,.sheet,.modal")) closeNP()
   if (e.metaKey || e.ctrlKey || e.altKey) return
   if (e.target.closest("input,textarea,select,[contenteditable]") || document.querySelector(".menu,.sheet,.modal")) return

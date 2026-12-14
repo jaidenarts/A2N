@@ -29,6 +29,14 @@ defmodule A2NWeb.AccessTest do
     assert {:ok, %{downloads_count: 0}} = Ash.get(A2N.Library.Track, t.id, actor: nico)
   end
 
+  test "il download di un brano privato resta vietato e non viene contato", %{conn: conn} do
+    owner = dj("Nico")
+    other = dj("Andrea")
+    t = track(owner, :personal)
+    assert conn |> log_in(other) |> get("/download/#{t.id}") |> response(404)
+    assert %{downloads_count: 0} = Ash.get!(A2N.Library.Track, t.id, actor: owner)
+  end
+
   test "un download vero conta e allunga la vita del brano", %{conn: conn} do
     nico = dj("Nico")
     t = track(nico, :shared)

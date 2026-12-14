@@ -22,8 +22,7 @@ defmodule A2NWeb.DownloadController do
 
     with %{} <- user,
          {:ok, id} <- Ecto.UUID.cast(id),
-         {:ok, track} <- Ash.get(A2N.Library.Track, id, actor: user),
-         {:ok, track} <- A2N.Library.download_track(track, actor: user) do
+         {:ok, track} <- A2N.Library.record_download(id, user) do
       url =
         A2N.Storage.url(track.file_key,
           disposition: :attachment,

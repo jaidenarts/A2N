@@ -101,6 +101,8 @@ defmodule A2N.ExportTest do
 
     {:ok, parts} = Zip.write(files, [], fn data, acc -> {:ok, [acc, data]} end)
     bin = IO.iodata_to_binary(parts)
+    sizes = Enum.map(files, fn {name, content} -> {name, IO.iodata_length(content)} end)
+    assert Zip.check_size(sizes) == {:ok, byte_size(bin)}
     {:ok, list} = :zip.unzip(bin, [:memory])
 
     assert list == [
@@ -108,6 +110,23 @@ defmodule A2N.ExportTest do
              {String.to_charlist("Crate/02 - Due è.mp3"), "efg"},
              {~c"Crate/Crate.m3u8", "#EXTM3U\n"}
            ]
+  end
+
+  test "il limite ZIP comprende il nome UTF-8, le intestazioni e l'indice" do
+    {:ok, overhead} = Zip.check_size([{"è.mp3", 0}])
+    max = Zip.max_bytes()
+    assert {:ok, ^max} = Zip.check_size([{"è.mp3", max - overhead}])
+    assert {:error, :too_large} = Zip.check_size([{"è.mp3", max - overhead + 1}])
+    assert {:error, :too_large} = Zip.check_size([{String.duplicate("è", 32_768), 0}])
+  end
+
+  test "la versione dipende dall'ordine e dai tag esportati, non dai contatori" do
+    a = %{id: "a", title: "Prima", bpm: 132, downloads_count: 0}
+    b = %{id: "b", title: "Seconda"}
+    version = Zip.version("Sabato", [a, b])
+    assert version == Zip.version("Sabato", [%{a | downloads_count: 3}, b])
+    refute version == Zip.version("Sabato", [b, a])
+    refute version == Zip.version("Sabato", [%{a | bpm: 130}, b])
   end
 
   test "nomi di file sicuri per chiavette" do

@@ -16,6 +16,7 @@ export function toast(m) {
   // Lo stesso avviso già a schermo non si ripete in pila: resta lì un po' di più
   const same = [...box.children].find(t => t.textContent === m && !t.classList.contains("out"))
   if (same) { clearTimeout(same._t); same._t = setTimeout(() => dismiss(same), 2600); return }
+  if (document.body.classList.contains("v-proposte")) box.replaceChildren()
   const el = document.createElement("div"); el.className = "toast"; el.textContent = m; box.append(el)
   el._t = setTimeout(() => dismiss(el), 2600)
 }

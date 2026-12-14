@@ -40,14 +40,24 @@ defmodule A2NWeb.Uploads do
 
   @doc "Dati letti dal browser (tag, copertina, colori)."
   def put_meta(socket, %{"key" => key} = params) do
+    sources = %{
+      "title" => if(params["title_tag"], do: "tag", else: "file"),
+      "artist" => if(params["artist_tag"], do: "tag", else: "file"),
+      "bpm" => "tag",
+      "tonality" => "tag"
+    }
+
     meta =
       params
-      |> Map.take(~w(title artist genre bpm tonality type cover cover_bad palette))
+      |> Map.take(
+        ~w(title artist genre bpm tonality type cover cover_bad palette duration analysis)
+      )
       |> Map.update("cover", nil, &valid_cover/1)
       |> Map.update("palette", nil, &valid_palette/1)
+      |> Map.put("sources", sources)
 
     socket
-    |> update(:metas, &Map.update(&1, key, meta, fn old -> Map.merge(old, meta) end))
+    |> update(:metas, &Map.put(&1, key, meta))
     |> check_dupe(key)
   end
 
@@ -110,27 +120,39 @@ defmodule A2NWeb.Uploads do
   end
 
   def put_shape(socket, %{"key" => key} = params) do
-    shape = %{"peaks" => sanitize_peaks(params["peaks"]), "duration" => params["duration"]}
+    case socket.assigns.metas[key] do
+      nil ->
+        socket
+
+      meta ->
+        if meta["analysis"] == params["analysis"] do
+          socket
+          |> update(:metas, &Map.put(&1, key, merge_shape(meta, params)))
+          |> check_dupe(key)
+        else
+          socket
+        end
+    end
+  end
+
+  @doc "Le stime completano solo i campi mancanti, mai quelli cancellati a mano."
+  def merge_shape(meta, params) do
     guesses = [{"bpm", bpm_guess(params["bpm"])}, {"tonality", key_guess(params["tonality"])}]
 
-    # BPM e tonalità stimati nel browser valgono solo se il tag non li aveva e nessuno li ha scritti a mano
-    update(socket, :metas, fn metas ->
-      old = Map.get(metas, key, %{})
+    meta =
+      Map.merge(meta, %{
+        "peaks" => sanitize_peaks(params["peaks"]),
+        "duration" => params["duration"] || meta["duration"],
+        "analyzed" => true
+      })
 
-      merged =
-        Enum.reduce(guesses, Map.merge(old, shape), fn
-          {_field, nil}, acc ->
-            acc
-
-          {field, value}, acc ->
-            if old[field] in [nil, ""],
-              do: acc |> Map.put(field, value) |> Map.put(field <> "_auto", true),
-              else: acc
-        end)
-
-      Map.put(metas, key, merged)
+    Enum.reduce(guesses, meta, fn {field, value}, acc ->
+      if value && acc[field] in [nil, ""] && get_in(acc, ["sources", field]) != "manual" do
+        set_field(acc, field, value, "estimate")
+      else
+        acc
+      end
     end)
-    |> check_dupe(key)
   end
 
   @doc "Completa un brano già creato con i dati arrivati dopo (onda, durata, BPM e tonalità stimati)."
@@ -142,7 +164,9 @@ defmodule A2NWeb.Uploads do
 
       attrs =
         %{}
-        |> then(&if(peaks != [], do: Map.put(&1, :peaks, peaks), else: &1))
+        |> then(
+          &if(peaks != [] and track.peaks in [nil, []], do: Map.put(&1, :peaks, peaks), else: &1)
+        )
         |> then(
           &if(track.duration_s in [nil, 0] and to_int(meta["duration"]),
             do: Map.put(&1, :duration_s, to_int(meta["duration"])),
@@ -150,13 +174,17 @@ defmodule A2NWeb.Uploads do
           )
         )
         |> then(
-          &if(is_nil(track.bpm) and to_int(meta["bpm"]),
+          &if(
+            is_nil(track.bpm) and get_in(meta, ["sources", "bpm"]) == "estimate" and
+              to_int(meta["bpm"]),
             do: Map.put(&1, :bpm, to_int(meta["bpm"])),
             else: &1
           )
         )
         |> then(
-          &if(is_nil(track.key) and present(meta["tonality"]),
+          &if(
+            is_nil(track.key) and get_in(meta, ["sources", "tonality"]) == "estimate" and
+              present(meta["tonality"]),
             do: Map.put(&1, :key, present(meta["tonality"])),
             else: &1
           )
@@ -180,14 +208,18 @@ defmodule A2NWeb.Uploads do
   def put_field(socket, entry, field, value) when field in ~w(title artist bpm tonality type) do
     k = key(entry)
 
-    update(
-      socket,
-      :metas,
-      &Map.update(&1, k, %{field => value}, fn old -> Map.put(old, field, value) end)
-    )
+    update(socket, :metas, fn metas ->
+      Map.put(metas, k, set_field(Map.get(metas, k, %{}), field, value, "manual"))
+    end)
   end
 
   def put_field(socket, _entry, _field, _value), do: socket
+
+  defp set_field(meta, field, value, source) do
+    meta
+    |> Map.put(field, value)
+    |> Map.update("sources", %{field => source}, &Map.put(&1, field, source))
+  end
 
   def meta(socket, entry), do: Map.get(socket.assigns.metas, key(entry), %{})
 
@@ -222,7 +254,7 @@ defmodule A2NWeb.Uploads do
       file_name: entry.client_name,
       content_type: content_type(entry),
       cover_key: store_cover(m["cover"]),
-      palette: m["palette"] || [],
+      palette: if(m["cover"], do: m["palette"] || [], else: []),
       peaks: m["peaks"] || [],
       note: if(destination == :propose, do: present(note)),
       destination: destination

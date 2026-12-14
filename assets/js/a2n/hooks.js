@@ -54,14 +54,15 @@ export const Page = {
     }
     applyListState()
     if (pushSupported() && Notification.permission === "granted") markPushLinks()
-    // Su telefono il mini lettore si nasconde in Proposte e Carica (lascia spazio ai pulsanti)
+    Player.syncDetails(this.el)
+    this.exportState()
     document.body.classList.toggle("v-proposte", this.el.dataset.view === "proposte")
     document.body.classList.toggle("v-carica", this.el.dataset.view === "carica")
     requestAnimationFrame(() => drawAll(this.el))
     Player.syncButtons()
     Player.applyAura(this.el)
-    // Indirizzi dei file di tutti i brani della pagina, in una richiesta sola (al tocco si parte subito)
-    Player.warmUrls($$("[data-track]", this.el).map(r => r.dataset.id || r.dataset.card || trackOf(r)?.id), ids => new Promise(res => this.pushEvent("urls", {ids}, res)))
+    // Warm the first screen. Pointer down and playback prefetch cover subsequent tracks.
+    Player.warmUrls($$("[data-track]", this.el).slice(0, 24).map(r => r.dataset.id || r.dataset.card || trackOf(r)?.id), ids => new Promise(res => this.pushEvent("urls", {ids}, res)))
     this.bindDeck()
     this.bindSort()
   },
@@ -70,13 +71,28 @@ export const Page = {
   // Coda nell'ordine che vedi: solo i brani visibili coi filtri attivi, nell'ordinamento scelto
   // Senza chiedere al telefono di misurare la pagina: visibilità dai filtri, ordine dalle posizioni nelle righe
   queue() {
-    const rows = $$("#list [data-track]", this.el).filter(rowVisible)
+    const rows = $$("#list [data-track]", this.el).filter(r => rowVisible(r))
     const ord = {bpm: "--ob", key: "--ok", title: "--ot"}[listState.sort]
     if (ord && $("#list[data-filterable]", this.el)) rows.sort((a, b) => (+a.style.getPropertyValue(ord) || 0) - (+b.style.getPropertyValue(ord) || 0))
     return rows.map(r => { try { return JSON.parse(r.dataset.track) } catch (_) { return null } }).filter(Boolean)
   },
 
+  exportState(requested = false) {
+    const link = $("#crate-zip", this.el), state = $("#crate-last-request", this.el)
+    if (!link || !state || !link.dataset.version) return
+    const key = "a2n-zip:" + link.dataset.crateId
+    try {
+      if (requested) localStorage.setItem(key, link.dataset.version)
+      const last = localStorage.getItem(key)
+      state.textContent = !last ? "" : last === link.dataset.version
+        ? " · Ultima versione richiesta su questo dispositivo"
+        : " · Scaletta aggiornata, scarica di nuovo"
+      state.classList.toggle("changed", !!last && last !== link.dataset.version)
+    } catch (_) { state.textContent = "" }
+  },
+
   onClick(e) {
+    if (e.target.closest("#crate-zip") && !e.defaultPrevented) this.exportState(true)
     const b = e.target.closest("button,[data-play],a[data-dl]")
     if (!b) {
       const r = e.target.closest(".row[data-track]")
@@ -84,10 +100,14 @@ export const Page = {
       return
     }
     const d = b.dataset
+    if ("changeDest" in d) {
+      $("#dest [aria-checked=true]")?.focus({preventScroll: true})
+      return $("#dest")?.scrollIntoView({block: "start", behavior: RM() ? "instant" : "smooth"})
+    }
     if ("ftype" in d) return setList({type: d.ftype})
     if (d.sortby) return setList({sort: d.sortby})
     if ("sortmenu" in d) return openMenu(b, SORTS.map(([v, l]) => ({label: l, on: listState.sort === v, run: () => setList({sort: v})})), `<div class="sh-h">Ordina per</div>`)
-    if (d.focus) return setList({focus: listState.focus === d.focus ? "" : d.focus})
+    if (d.focus) return setList({focus: listState.focus === d.focus ? "" : d.focus, type: ""})
     if ("resetfilters" in d) return setList({type: "", focus: "", q: ""})
     if ("clearq" in d) { const q = $("#q"); if (q) q.value = ""; return setList({q: ""}) }
     if (d.dropplay) { e.preventDefault(); return Player.playDrop(trackOf(b), this.queue()) }
@@ -140,7 +160,7 @@ export const Page = {
   trackMenu(anchor, t, items) {
     if (!t) return
     // In cima al menu: ascolto veloce dal drop
-    items = [{label: "Ascolta dal drop", icon: "play", drop: true}, ...items]
+    items = [{label: Player.previewLabel(t), icon: "play", drop: true}, ...items]
     const run = it => {
       if (it.drop) return () => Player.playDrop(t, this.queue())
       if (it.href) return () => { window.location.href = it.href }
@@ -165,8 +185,21 @@ export const Page = {
     const crates = this.crates()
     openMenu(anchor, [{label: "Aggiungi a"},
       ...crates.map(c => ({label: c.name + (c.personal ? " · solo tua" : ""), icon: "crate", on: c.ids.includes(t.id),
-        run: () => this.pushEvent("toggle_crate", {crate_id: c.id, id: t.id})})),
+        run: () => {
+          const toggle = () => this.pushEvent("toggle_crate", {crate_id: c.id, id: t.id})
+          if (c.personal || c.ids.includes(t.id) || t.scope === "shared") return toggle()
+          later(() => this.confirmAccess(t, c, toggle))()
+        }})),
       "-", {label: "Nuova serata", icon: "plus", run: () => setTimeout(() => this.newCrate(t), 200)}], isPhone() ? sheetHead(t) : "")
+  },
+
+  confirmAccess(t, c, confirm) {
+    modal(`<h3>Aggiungere “${esc(t.title)}”?</h3>
+      <p>${esc(this.el.dataset.other)} potrà ascoltare e scaricare il brano in “${esc(c.name)}”.</p>
+      <div class="row-b"><button class="ghost" data-x>Annulla</button><button class="cta" data-ok>Aggiungi</button></div>`, (m, close) => {
+      $("[data-x]", m).onclick = close
+      $("[data-ok]", m).onclick = () => { close(); confirm() }
+    })
   },
 
   confirmTrash(t) {
@@ -177,11 +210,32 @@ export const Page = {
   },
 
   proposeModal(t, label) {
-    modal(`<h3>${esc(label)}</h3><p>“${esc(t.title)}” gli arriva con una notifica: lo ascolta e decide.</p><form>
+    const pos = Player.positionFor(t.id)
+    modal(`<h3>${esc(label)}</h3><p>“${esc(t.title)}” arriverà nelle Proposte.</p><form>
+      <label class="pnote"><span>Ascolta da (facoltativo)</span><input id="pcue" placeholder="0:00" maxlength="6" autocomplete="off"></label>
+      ${pos ? `<button type="button" class="cue-here" data-here>Usa il punto in ascolto · ${pos}</button>` : ""}
       <label class="pnote"><span>Nota (facoltativa)</span><textarea id="pnote" maxlength="240" placeholder="Es. Per la chiusura di sabato"></textarea></label>
       <div class="row-b"><button type="button" class="ghost" data-x>Annulla</button><button class="cta">Proponi</button></div></form>`, (m, close) => {
       setTimeout(() => $("#pnote", m).focus(), 60); $("[data-x]", m).onclick = close
-      $("form", m).onsubmit = e => { e.preventDefault(); close(); this.pushEvent("propose", {id: t.id, note: $("#pnote", m).value}) }
+      const cue = $("#pcue", m), note = $("#pnote", m)
+      const here = $("[data-here]", m)
+      if (here) here.onclick = () => { cue.value = pos; cue.setCustomValidity("") }
+      cue.oninput = () => cue.setCustomValidity("")
+      note.oninput = () => note.setCustomValidity("")
+      $("form", m).onsubmit = e => {
+        e.preventDefault()
+        const at = cue.value.trim(), value = note.value.trim()
+        if (at && !Player.validCue(at, t.dur)) {
+          cue.setCustomValidity("Usa minuti e secondi (es. 1:15) entro la durata del brano.")
+          return cue.reportValidity()
+        }
+        const text = [at, value].filter(Boolean).join(" · ")
+        if (text.length > 240) {
+          note.setCustomValidity("Accorcia la nota per includere il punto di ascolto.")
+          return note.reportValidity()
+        }
+        close(); this.pushEvent("propose", {id: t.id, note: text})
+      }
     })
   },
 
@@ -227,9 +281,10 @@ export const Page = {
   newCrate(t) {
     modal(`<h3>Nuova serata</h3><p>Dalle il nome del locale o della data. Poi la riempi dalla libreria, dalla tua lista o caricando i file.</p><form><input id="cname" placeholder="Es. Sabato al Molo" maxlength="40" autocomplete="off" data-1p-ignore data-lpignore="true" aria-label="Nome della serata">
       <div class="seg" role="radiogroup" aria-label="Chi la vede"><button type="button" role="radio" aria-checked="true" data-sc="shared">Condivisa</button><button type="button" role="radio" aria-checked="false" data-sc="personal">Solo mia</button></div>
+      ${t && t.scope !== "shared" ? `<p data-access>${esc(this.el.dataset.other)} potrà ascoltare e scaricare questo brano.</p>` : ""}
       <div class="row-b"><button type="button" class="ghost" data-x>Annulla</button><button class="cta">Crea serata</button></div></form>`, (m, close) => {
       const inp = $("#cname", m); setTimeout(() => inp.focus(), 60); let sc = "shared"
-      $$("[data-sc]", m).forEach(b => { b.onclick = () => { sc = b.dataset.sc; $$("[data-sc]", m).forEach(x => x.setAttribute("aria-checked", x === b)) } })
+      $$("[data-sc]", m).forEach(b => { b.onclick = () => { sc = b.dataset.sc; const info = $("[data-access]", m); if (info) info.hidden = sc === "personal"; $$("[data-sc]", m).forEach(x => x.setAttribute("aria-checked", x === b)) } })
       $("[data-x]", m).onclick = close
       $("form", m).onsubmit = e => {
         e.preventDefault(); const n = inp.value.trim(); if (!n) return inp.focus()
@@ -309,14 +364,14 @@ export const Page = {
           <div class="seg" role="tablist"><button type="button" role="tab" aria-selected="true" data-tab="lib">Libreria <span class="n">${data.lib.length}</span></button><button type="button" role="tab" aria-selected="false" data-tab="mine">La mia lista <span class="n">${data.mine.length}</span></button></div>
           <label class="search psearch"><span class="sr">Cerca</span>${use("search")}<input type="search" placeholder="Cerca titolo o artista" autocomplete="off" data-1p-ignore data-lpignore="true" data-pq></label></div>
         <div class="pk-list" role="group" aria-label="Brani"></div>
-        <div class="pf"><span class="note"></span><button type="button" class="ghost" data-x>Annulla</button><button type="button" class="cta" data-go disabled>Aggiungi</button></div>`, (m, close) => {
+        <div class="pf"><span class="note" role="status"></span><button type="button" class="ghost" data-x>Annulla</button><button type="button" class="cta" data-go disabled>Aggiungi</button></div>`, (m, close) => {
         m.classList.add("picker")
         const listEl = $(".pk-list", m), note = $(".note", m), go = $("[data-go]", m)
         const mineIds = new Set(data.mine.map(t => t.id))
         const foot = () => {
           const n = sel.size, fromMine = [...sel].some(id => mineIds.has(id))
           go.disabled = !n; go.textContent = n ? `Aggiungi ${n} ${n > 1 ? "brani" : "brano"}` : "Aggiungi"
-          note.textContent = crateScope !== "personal" && fromMine ? "I brani della tua lista diventano visibili all’altro DJ dentro questa serata." : n ? "" : "Tocca i brani da aggiungere."
+          note.textContent = crateScope !== "personal" && fromMine ? `${this.el.dataset.other} potrà ascoltare e scaricare anche i brani della tua lista.` : ""
         }
         const paint = () => {
           const qq = q.trim().toLowerCase()
@@ -382,23 +437,35 @@ export const Page = {
   async addFiles(files) {
     const audio = files.filter(f => /^audio\//.test(f.type) || /\.(mp3|wav|aiff?|flac|m4a)$/i.test(f.name))
     if (!audio.length) return toast("File illeggibile. Scegli un altro brano.")
+    const active = () => this.el.isConnected && window.A2N_PAGE === this
+    const pending = new Set($$("[data-up-key]", this.el).map(row => row.dataset.upKey))
     const good = []
     for (const f of audio) {
-      const tags = await readTags(f)
+      const key = `${f.name}|${f.size}`
+      if (pending.has(key)) { toast(`“${f.name}” è già in caricamento.`); continue }
+      if (f.size > 400_000_000) { toast(`“${f.name}” supera il limite di 400 MB.`); continue }
+      if (pending.size >= 30) { toast("Puoi caricare fino a 30 brani alla volta."); break }
+      const tags = await readTags(f).catch(() => ({ok: false}))
+      if (!active()) return
       if (!tags.ok) { toast(`“${f.name}”: file illeggibile. Scegli un altro brano.`); continue }
       const base = f.name.replace(/\.[^.]+$/, ""), k = base.indexOf(" - ")
       const title = tags.title || (k > 0 ? base.slice(k + 3) : base)
+      const analysis = this.analysisId = (this.analysisId || 0) + 1
       const meta = {
-        key: `${f.name}|${f.size}`, title, artist: tags.artist || (k > 0 ? base.slice(0, k) : ""),
+        key, analysis, title: title.slice(0, 200), artist: (tags.artist || (k > 0 ? base.slice(0, k) : "")).slice(0, 200),
+        title_tag: !!tags.title, artist_tag: !!tags.artist, duration: tags.duration || null,
         genre: tags.genre || "", bpm: tags.bpm || null, tonality: tags.key || "", type: guessType(title + " " + base),
         cover: tags.cover || null, cover_bad: !!tags.coverBad, palette: tags.pal || null,
       }
       this.pushEvent("meta", meta)
+      pending.add(key)
       good.push(f)
-      // La forma d'onda (e BPM e tonalità stimati se il tag non li ha) arriva dopo: non blocca il caricamento
-      audioShape(f).then(s => { if (s.peaks) this.pushEvent("meta_shape", {key: meta.key, peaks: s.peaks, duration: s.duration, bpm: meta.bpm ? null : s.bpm, tonality: meta.tonality ? null : s.key}) })
+      // Anche un'analisi senza risultati chiude la relativa attesa sul server.
+      audioShape(f, {active, bpm: tags.bpm, key: tags.key}).then(s => {
+        if (active()) this.pushEvent("meta_shape", {key, analysis, peaks: s.peaks, duration: s.duration, bpm: s.bpm, tonality: s.key})
+      })
     }
-    if (good.length) this.upload("audio", good)
+    if (good.length && active()) this.upload("audio", good)
   },
 
   // ---- Mazzo delle proposte (fisica dello Swipe Deck di 21st.dev) ----
@@ -458,7 +525,7 @@ export const Page = {
     const list = $("#list.sortable", this.el); if (!list || list._sortBound) return
     list._sortBound = true
     const crateId = list.dataset.crate
-    const send = ids => this.pushEvent("reorder", {crate_id: crateId, ids})
+    const send = (ids, rows) => this.pushEvent("reorder", {crate_id: crateId, ids, before: rows.map(r => r.dataset.id)})
     const say = (id, ids) => { const n = ids.indexOf(id); const live = $("#sortlive", this.el); if (live) live.textContent = `Posizione ${n + 1} di ${ids.length}` }
     list.addEventListener("keydown", e => {
       const g = e.target.closest("[data-grip]"); if (!g || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return
@@ -467,7 +534,7 @@ export const Page = {
       if (j < 0 || j >= ids.length) return
       const [x] = ids.splice(i, 1); ids.splice(j, 0, x)
       if (j < i) rows[j].before(rows[i]); else rows[j].after(rows[i])
-      g.focus(); say(x, ids); send(ids)
+      g.focus(); say(x, ids); send(ids, rows)
     })
     list.addEventListener("pointerdown", e => {
       const g = e.target.closest("[data-grip]"); if (!g || e.button > 0) return
@@ -495,7 +562,7 @@ export const Page = {
         setTimeout(() => {
           const ids = rows.map(r => r.dataset.id), [x] = ids.splice(i0, 1); ids.splice(to, 0, x)
           rows.forEach(r => { r.style.transform = ""; r.style.transition = "" }); rowEl.classList.remove("lift"); list.classList.remove("sorting")
-          if (to !== i0) { if (to > i0) rows[to].after(rowEl); else rows[to].before(rowEl); say(x, ids); send(ids) }
+          if (to !== i0) { if (to > i0) rows[to].after(rowEl); else rows[to].before(rowEl); say(x, ids); send(ids, rows) }
         }, RM() ? 0 : 210)
       }
       g.addEventListener("pointermove", move); g.addEventListener("pointerup", up); g.addEventListener("pointercancel", up)
@@ -620,11 +687,6 @@ if (inApp) {
   window.addEventListener("resize", () => setTimeout(fixShrink, 150))
   window.addEventListener("orientationchange", () => setTimeout(fixShrink, 300))
 }
-// Niente zoom col pizzico né col doppio tocco. iOS ignora user-scalable=no nel meta viewport,
-// ma i suoi eventi "gesture" si possono annullare; il doppio tocco lo ferma il CSS (touch-action).
-if (/iP(hone|ad|od)/.test(navigator.userAgent) || navigator.maxTouchPoints > 1) {
-  for (const ev of ["gesturestart", "gesturechange", "gestureend"]) document.addEventListener(ev, e => e.preventDefault(), {passive: false})
-}
 document.addEventListener("focusout", () => setTimeout(resetViewport, 80))
 window.visualViewport?.addEventListener("resize", () => setTimeout(resetViewport, 120))
 document.addEventListener("visibilitychange", () => { if (!document.hidden) setTimeout(resetViewport, 120) })
@@ -644,7 +706,7 @@ export function splash() {
 document.addEventListener("click", e => {
   const b = e.target.closest("[data-menu-track],[data-np-inset],[data-np-crate],[data-np-edit]"); if (!b) return
   const page = window.A2N_PAGE, t = Player.current(); if (!page || !t) return
-  if (b.dataset.npInset) { page.pushEvent("toggle_set", {id: t.id}); t.inSet = !t.inSet; b.classList.toggle("on", t.inSet); b.setAttribute("aria-pressed", String(t.inSet)); return }
+  if (b.dataset.npInset) return page.pushEvent("toggle_set", {id: t.id})
   if ("npCrate" in b.dataset) return page.crateSub(b, t)
   if ("npEdit" in b.dataset) return page.metaModal(t)
   // Se il brano è nella pagina, stesso menu della sua riga (con Modifica info, Elimina…)
@@ -709,7 +771,8 @@ function applyListState() {
   if (st.type) css += `${L} .row:not([data-type="${cssq(st.type)}"]){display:none}`
   if (st.focus) css += `${L} .row:not([data-${st.focus}]){display:none}`
   const words = st.q.trim().toLowerCase().split(/\s+/).filter(Boolean)
-  if (words.length) css += `${L} .row:not(${words.map(w => `[data-s*="${cssq(w)}"]`).join("")}){display:none}.rail-sec{display:none}`
+  if (words.length) css += `${L} .row:not(${words.map(w => `[data-s*="${cssq(w)}"]`).join("")}){display:none}`
+  if (filtering()) css += ".rail-sec{display:none}"
   const ord = {bpm: "--ob", key: "--ok", title: "--ot"}[st.sort]
   if (ord) css += `${L} .row{order:var(${ord})}`
   let el = document.getElementById("a2n-list-style")
@@ -722,7 +785,7 @@ function applyListState() {
   $$("[data-sortby]").forEach(b => { const on = b.dataset.sortby === st.sort; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)) })
   $$("[data-focus]").forEach(b => {
     const on = b.dataset.focus === st.focus
-    b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); b.title = on ? "Mostra tutti" : "Mostra solo questi"
+    b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on))
   })
   const q = $("#q"); if (q && document.activeElement !== q && q.value !== st.q) q.value = st.q
 
@@ -730,16 +793,38 @@ function applyListState() {
   const list = $(L), ce = $("#cempty")
   if (list && ce) {
     const rows = list.querySelectorAll(".row")
-    ce.hidden = !rows.length || !filtering() || [...rows].some(rowVisible)
+    const active = filtering()
+    const counts = new Map()
+    for (const row of rows) {
+      if (!rowVisible(row, true)) continue
+      for (const type of ["", row.dataset.type]) counts.set(type, (counts.get(type) || 0) + 1)
+    }
+    const count = counts.get(st.type) || 0
+    const chips = $(".chips[role=tablist]")
+    if (chips) chips.hidden = !st.type && counts.size <= 2
+    for (const chip of $$("[data-ftype]")) {
+      const n = counts.get(chip.dataset.ftype) || 0
+      const label = $(".n", chip)
+      if (label && label.textContent !== String(n)) label.textContent = n
+      chip.hidden = !!chip.dataset.ftype && !n && st.type !== chip.dataset.ftype
+    }
+    ce.hidden = !rows.length || !active || count > 0
+    const heading = $("[data-list-title]"), reset = $(".reset-list")
+    if (heading) {
+      const name = $("[data-focus].on span")?.textContent || "Risultati"
+      const title = active ? `${name} · ${count}` : "Tutti i brani"
+      if (heading.textContent !== title) heading.textContent = title
+    }
+    if (reset) reset.hidden = !active || !count
   }
 }
 
 // Una riga passa i filtri attivi? (stesse regole del foglio di stile, senza misurare niente)
 const filtering = () => !!(listState.type || listState.focus || listState.q.trim())
-function rowVisible(r) {
+function rowVisible(r, ignoreType = false) {
   if (!r.closest(".list[data-filterable]")) return true
   const st = listState
-  if (st.type && r.dataset.type !== st.type) return false
+  if (!ignoreType && st.type && r.dataset.type !== st.type) return false
   if (st.focus && !(st.focus in r.dataset)) return false
   const words = st.q.trim().toLowerCase().split(/\s+/).filter(Boolean)
   return !words.length || words.every(w => (r.dataset.s || "").includes(w))
@@ -762,7 +847,7 @@ const VIEW_KEY = "a2n-view"
 export function applyViewMode() {
   let mode = "list"
   try { mode = localStorage.getItem(VIEW_KEY) || "list" } catch (_) {}
-  document.body.classList.toggle("cards", mode === "cards")
+  document.body.classList.toggle("cards", mode === "cards" && !!$("#list[data-filterable]"))
   $$("[data-viewmode]").forEach(b => { const on = b.dataset.viewmode === mode; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)) })
 }
 document.addEventListener("click", e => {

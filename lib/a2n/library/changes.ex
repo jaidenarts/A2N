@@ -23,11 +23,28 @@ defmodule A2N.Library.Changes.RecomputeExpiry do
           _ -> in_crate?(changeset.data.id)
         end
 
-      Ash.Changeset.force_change_attribute(
-        changeset,
-        :expires_at,
-        A2N.Library.Lifecycle.expires_at(attrs, in_crate?)
-      )
+      # La rimozione dell'ultima crate non modifica il brano direttamente.
+      released? =
+        changeset.action.name == :recompute_expiry and is_nil(changeset.data.expires_at) and
+          attrs.scope == :shared and is_nil(attrs.trashed_at) and not attrs.in_set and
+          not in_crate?
+
+      changeset =
+        if released? do
+          Ash.Changeset.force_change_attribute(changeset, :last_used_at, DateTime.utc_now())
+        else
+          changeset
+        end
+
+      attrs = %{attrs | last_used_at: Ash.Changeset.get_attribute(changeset, :last_used_at)}
+      expiry = A2N.Library.Lifecycle.expires_at(attrs, in_crate?)
+      changeset = Ash.Changeset.force_change_attribute(changeset, :expires_at, expiry)
+
+      if changeset.data.expires_at != expiry do
+        Ash.Changeset.force_change_attribute(changeset, :warned_at, nil)
+      else
+        changeset
+      end
     end)
   end
 
@@ -85,14 +102,28 @@ defmodule A2N.Library.Changes.Reopen do
 
   @impl true
   def change(changeset, _opts, _context) do
-    decided_at = changeset.data.decided_at
-    state = changeset.data.proposal_state
+    track = changeset.data
+    decided_at = track.decided_at
 
     recent? =
-      decided_at && DateTime.diff(DateTime.utc_now(), decided_at, :second) <= @window_seconds
+      not is_nil(decided_at) and
+        DateTime.diff(DateTime.utc_now(), decided_at, :second) in 0..@window_seconds
 
-    if state in [:accepted, :passed] and recent? and changeset.data.downloads_count == 0 do
+    decided? =
+      {track.proposal_state, track.scope} in [{:accepted, :shared}, {:passed, :personal}]
+
+    if decided? and recent? and track.downloads_count == 0 and is_nil(track.trashed_at) do
+      # Anche una nuova proposta dello stesso brano può avere la stessa risposta.
       changeset
+      |> Ash.Changeset.filter(
+        scope: track.scope,
+        proposal_state: track.proposal_state,
+        proposed_to_id: track.proposed_to_id,
+        decided_at: decided_at,
+        updated_at: track.updated_at,
+        downloads_count: 0,
+        trashed_at: [is_nil: true]
+      )
       |> Ash.Changeset.force_change_attribute(:scope, :proposal)
       |> Ash.Changeset.force_change_attribute(:proposal_state, :pending)
       |> Ash.Changeset.force_change_attribute(:decided_at, nil)

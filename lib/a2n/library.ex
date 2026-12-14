@@ -8,6 +8,8 @@ defmodule A2N.Library do
   Un brano scaduto va nel cestino per 7 giorni, poi il file viene cancellato.
   """
   use Ash.Domain, otp_app: :a2n
+  alias A2N.Library.Track
+  require Ash.Query
 
   resources do
     resource A2N.Library.Track do
@@ -38,5 +40,24 @@ defmodule A2N.Library do
     resource A2N.Library.PushSubscription do
       define :subscribe_push, action: :subscribe
     end
+  end
+
+  # Durante lo streaming dello ZIP il brano può essere stato scaricato, protetto o
+  # reso privato. Serializziamo solo il conteggio e rileggiamo lo stato con l'attore.
+  def record_download(id, actor) do
+    Ash.transact(Track, fn ->
+      query =
+        Track
+        |> Ash.Query.filter(id == ^id)
+        |> Ash.Query.lock("FOR NO KEY UPDATE")
+
+      with {:ok, %Track{} = track} <- Ash.read_one(query, actor: actor),
+           {:ok, updated} <- download_track(track, actor: actor) do
+        updated
+      else
+        {:ok, nil} -> {:error, :not_found}
+        {:error, _} = error -> error
+      end
+    end)
   end
 end

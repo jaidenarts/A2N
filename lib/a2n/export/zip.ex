@@ -8,12 +8,39 @@ defmodule A2N.Export.Zip do
 
   `write/3` riceve le voci `{nome, contenuto}` (contenuto: binario o Enumerable di binari) e una
   funzione `emit.(iodata, acc)` che manda i pezzi al browser: `{:ok, acc}` o `{:error, motivo}`.
-  Limite: 4 GB in tutto (formato ZIP classico, senza ZIP64).
+  Limite: meno di 4 GiB in tutto (formato ZIP classico, senza ZIP64).
   """
   import Bitwise
 
   @flags 0x0808
   @max 0xFFFFFFFF
+
+  def max_bytes, do: @max
+
+  @doc "Codice di confronto tra la scaletta visibile e il file richiesto, indipendente dagli ascolti."
+  def version(name, tracks) do
+    fields = ~w(id file_key file_name title artist genre bpm key type duration_s)a
+    manifest = {name, Enum.map(tracks, &Map.take(&1, fields))}
+
+    <<version::binary-size(4), _::binary>> =
+      :crypto.hash(:sha256, :erlang.term_to_binary(manifest, [:deterministic]))
+
+    Base.encode16(version)
+  end
+
+  @doc "Verifica le dimensioni prima di avviare lo stream, inclusi nomi, indice e fine archivio."
+  def check_size(entries) do
+    # Header locale, descrittore e record centrale. Il nome UTF-8 è scritto due volte.
+    size =
+      Enum.reduce(entries, 22, fn {name, bytes}, sum ->
+        sum + 30 + 16 + 46 + 2 * IO.iodata_length(name) + bytes
+      end)
+
+    if size > @max or length(entries) > 0xFFFF or
+         Enum.any?(entries, fn {name, _} -> IO.iodata_length(name) > 0xFFFF end),
+       do: {:error, :too_large},
+       else: {:ok, size}
+  end
 
   def write(entries, acc, emit, now \\ NaiveDateTime.utc_now()) do
     {time, date} = dos_time(now)
@@ -61,7 +88,9 @@ defmodule A2N.Export.Zip do
         <<0x06054B50::little-32, 0::little-16, 0::little-16, n::little-16, n::little-16,
           byte_size(dir)::little-32, offset::little-32, 0::little-16>>
 
-      emit.([dir, tail], acc)
+      if offset + byte_size(dir) + byte_size(tail) <= @max and n <= 0xFFFF,
+        do: emit.([dir, tail], acc),
+        else: {:error, :too_large}
     end
   end
 

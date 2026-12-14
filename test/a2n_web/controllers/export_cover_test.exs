@@ -30,6 +30,9 @@ defmodule A2NWeb.ExportCoverTest do
     assert conn.status == 200
     assert get_resp_header(conn, "content-type") |> hd() =~ "application/zip"
 
+    assert hd(get_resp_header(conn, "content-disposition")) =~
+             A2N.Export.Zip.version(crate.name, [a, b])
+
     {:ok, files} = :zip.unzip(conn.resp_body, [:memory])
     names = Enum.map(files, fn {n, _} -> List.to_string(n) end)
 
@@ -46,9 +49,70 @@ defmodule A2NWeb.ExportCoverTest do
     assert first =~ "TKEY"
     {_, m3u} = Enum.at(files, 2)
     assert m3u =~ "01 - Uno - Primo.mp3"
+    assert m3u =~ "#EXTINF:-1,"
 
     # scaricare la serata conta come scaricare i brani
     assert {:ok, %{downloads_count: 1}} = Ash.get(Library.Track, a.id, actor: nico)
+  end
+
+  test "a ZIP concluso conserva download e protezioni cambiati dopo la lettura della scaletta", %{
+    conn: conn
+  } do
+    nico = dj("Nico")
+    andrea = dj("Andrea")
+    t = track(nico, :shared)
+    put_file(t.file_key, @mp3)
+    crate = serata(nico, [t])
+
+    conn =
+      conn
+      |> log_in(nico)
+      |> register_before_send(fn conn ->
+        # La scaletta è già stata letta ma lo ZIP è ancora da inviare.
+        {:ok, downloaded} = Library.record_download(t.id, andrea)
+        {:ok, _} = Library.toggle_set(downloaded, actor: andrea)
+        :ok = Library.destroy_crate(crate, actor: nico)
+        conn
+      end)
+      |> get("/crate/#{crate.id}/export.zip")
+
+    assert conn.status == 200
+    assert {:ok, _} = :zip.unzip(conn.resp_body, [:memory])
+
+    assert %{downloads_count: 2, in_set: true, expires_at: nil} =
+             Ash.get!(Library.Track, t.id, actor: nico)
+  end
+
+  test "non inizia lo ZIP né registra download se manca un file", %{conn: conn} do
+    nico = dj("Nico")
+    one = track(nico, :shared)
+    put_file(one.file_key, @mp3)
+    missing = track(nico, :shared, %{file_key: "audio/#{Ecto.UUID.generate()}.mp3"})
+    crate = serata(nico, [one, missing])
+    conn = conn |> log_in(nico) |> get("/crate/#{crate.id}/export.zip")
+    assert response(conn, 409) =~ missing.title
+    assert get_resp_header(conn, "content-disposition") == []
+    assert {:ok, %{downloads_count: 0}} = Ash.get(Library.Track, one.id, actor: nico)
+  end
+
+  test "la dimensione fuori limite si rileva prima di leggere i file", %{conn: conn} do
+    nico = dj("Nico")
+    tracks = for _ <- 1..3, do: track(nico, :shared, %{size_bytes: 1_500_000_000})
+    crate = serata(nico, tracks)
+    conn = conn |> log_in(nico) |> get("/crate/#{crate.id}/export.zip")
+    assert response(conn, 413) =~ "4 GiB"
+    assert get_resp_header(conn, "content-disposition") == []
+  end
+
+  test "rifiuta la versione superata prima di contare un download", %{conn: conn} do
+    nico = dj("Nico")
+    a = track(nico, :shared)
+    b = track(nico, :shared)
+    crate = serata(nico, [a, b])
+    version = A2N.Export.Zip.version(crate.name, [b, a])
+    conn = conn |> log_in(nico) |> get("/crate/#{crate.id}/export.zip?v=#{version}")
+    assert response(conn, 409) =~ "scaletta è cambiata"
+    assert {:ok, %{downloads_count: 0}} = Ash.get(Library.Track, a.id, actor: nico)
   end
 
   test "lo ZIP di una serata vuota non c'è", %{conn: conn} do

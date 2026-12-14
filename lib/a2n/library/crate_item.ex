@@ -111,14 +111,15 @@ defmodule A2N.Library.CrateItem do
   end
 
   def next_position(crate_id) do
-    __MODULE__
-    |> Ash.Query.filter(crate_id == ^crate_id)
-    |> Ash.count!(authorize?: false)
+    # Dopo una rimozione le posizioni rimaste non sono necessariamente consecutive.
+    query = Ash.Query.filter(__MODULE__, crate_id == ^crate_id)
+    (Ash.max!(query, :position, authorize?: false) || -1) + 1
   end
 
   def track_ids(crate_id) do
     __MODULE__
     |> Ash.Query.filter(crate_id == ^crate_id)
+    |> Ash.Query.sort(track_id: :asc)
     |> Ash.Query.select([:track_id])
     |> Ash.read!(authorize?: false)
     |> Enum.map(& &1.track_id)
@@ -126,14 +127,13 @@ defmodule A2N.Library.CrateItem do
 
   @doc "Dentro o fuori da una crate cambia la scadenza del brano."
   def recompute_track(track_id) do
-    case Ash.get(A2N.Library.Track, track_id, authorize?: false) do
-      {:ok, track} ->
-        track
-        |> Ash.Changeset.for_update(:recompute_expiry, %{}, authorize?: false)
-        |> Ash.update(authorize?: false)
-
-      _ ->
-        :ok
-    end
+    # Due rimozioni simultanee da crate diverse devono vedere l'ultima protezione
+    # cadere una sola volta, nella transazione che la rimuove davvero.
+    A2N.Library.Track
+    |> Ash.Query.filter(id == ^track_id)
+    |> Ash.Query.lock("FOR NO KEY UPDATE")
+    |> Ash.read_one!(authorize?: false)
+    |> Ash.Changeset.for_update(:recompute_expiry, %{}, authorize?: false)
+    |> Ash.update!(authorize?: false)
   end
 end

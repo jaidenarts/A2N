@@ -7,10 +7,14 @@ defmodule A2N.Workers.Push do
   def perform(%Oban.Job{args: %{"only_if" => %{"track_id" => id, "state" => state}} = args}) do
     # Notifica di una decisione: parte solo se nel frattempo nessuno ha premuto "Annulla"
     case Ash.get(A2N.Library.Track, id, authorize?: false) do
-      {:ok, %{proposal_state: s}} when is_atom(s) and not is_nil(s) ->
-        if Atom.to_string(s) == state,
-          do: perform(%Oban.Job{args: Map.delete(args, "only_if")}),
-          else: :ok
+      {:ok, %{proposal_state: s, decided_at: %DateTime{} = at, trashed_at: nil}} ->
+        # I job già in coda prima di questo controllo non hanno decided_at.
+        timestamp = args["only_if"]["decided_at"]
+
+        if Atom.to_string(s) == state and
+             (is_nil(timestamp) or DateTime.to_iso8601(at) == timestamp),
+           do: perform(%Oban.Job{args: Map.delete(args, "only_if")}),
+           else: :ok
 
       _ ->
         :ok

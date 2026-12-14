@@ -29,9 +29,11 @@ defmodule A2NWeb.PersonalLive do
     ~H"""
     <Layouts.app flash={@flash} current_user={@current_user} nav={@nav} ctx={@ctx} active="personale">
       <div class="page">
-        <.top_bar user={@me} />
+        <.top_bar user={@me} upload_to={~p"/carica?dest=personal"} />
         <h1 class="h-display">La mia lista</h1>
-        <p class="lede">Solo per te. I brani qui non scadono.</p>
+        <p class="lede">
+          I brani qui non scadono. Quelli in una serata condivisa sono accessibili a entrambi.
+        </p>
         <.link :if={@nav.trash > 0} navigate={~p"/cestino"} class="minilink m-only"><.ic name="trash" />Cestino ({@nav.trash})</.link>
         <div>
           <div class="sec-row">
@@ -45,7 +47,7 @@ defmodule A2NWeb.PersonalLive do
             <.empty :if={@shown == []} title="Ancora niente">
               Carica un brano con “Solo per me”, o qui finiscono le proposte che l’altro DJ passa.
               <:action>
-                <.link navigate={~p"/carica"} class="cta"><.ic name="up" />Carica un brano</.link>
+                <.link navigate={~p"/carica?dest=personal"} class="cta"><.ic name="up" />Carica un brano</.link>
               </:action>
             </.empty>
           </div>

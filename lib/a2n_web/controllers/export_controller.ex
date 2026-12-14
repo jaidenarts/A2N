@@ -14,48 +14,125 @@ defmodule A2NWeb.ExportController do
   require Logger
   alias A2N.Export.{Id3, Zip}
   alias A2N.Library.Queries
+  alias A2N.Storage
 
-  def zip(conn, %{"id" => id}) do
+  def zip(conn, %{"id" => id} = params) do
     user = conn.assigns.current_user
 
     with false <- prefetch?(conn),
          {:ok, crate} <- Queries.crate(id, user),
-         [_ | _] = tracks <- Queries.crate_tracks(crate) do
-      folder = Zip.safe_name(crate.name, 80)
-      width = tracks |> length() |> Integer.to_string() |> String.length() |> max(2)
-      numbered = Enum.with_index(tracks, 1)
-
-      entries =
-        Enum.map(numbered, fn {t, i} ->
-          {"#{folder}/#{file_name(t, i, width)}", track_stream(t, user)}
-        end) ++
-          [
-            {"#{folder}/#{folder}.m3u8", playlist(crate, numbered, width)},
-            {"#{folder}/Come importarla.txt", readme(crate)}
-          ]
-
+         [_ | _] = tracks <- Queries.crate_tracks(crate),
+         version = Zip.version(crate.name, tracks),
+         true <- is_nil(params["v"]) or version == params["v"] or {:error, :stale},
+         {:ok, folder, entries} <- prepare(crate, tracks) do
       conn =
         conn
         |> put_resp_content_type("application/zip", nil)
         |> put_resp_header(
           "content-disposition",
-          A2N.Storage.content_disposition(folder <> ".zip")
+          Storage.content_disposition("#{folder} - #{version}.zip")
         )
         |> put_resp_header("cache-control", "no-store")
         |> send_chunked(200)
 
       case Zip.write(entries, conn, fn data, conn -> chunk(conn, data) end) do
         {:ok, conn} ->
+          Enum.each(tracks, &count_download(&1, user))
           conn
 
-        {:error, reason} ->
-          Logger.info("ZIP della crate #{crate.id} interrotto: #{inspect(reason)}")
+        {:error, _} ->
+          Logger.info("ZIP della serata #{crate.id} interrotto")
           conn
       end
     else
-      true -> send_resp(conn, 204, "")
-      [] -> conn |> put_status(:not_found) |> text("La serata è vuota")
-      _ -> conn |> put_status(:not_found) |> text("Serata non trovata")
+      true ->
+        send_resp(conn, 204, "")
+
+      [] ->
+        conn |> put_status(:not_found) |> text("La serata è vuota")
+
+      {:error, :stale} ->
+        conn |> put_status(409) |> text("La scaletta è cambiata. Torna alla serata e riprova.")
+
+      {:error, :too_large} ->
+        conn
+        |> put_status(413)
+        |> text(
+          "Lo ZIP supera il limite di 4 GiB. Dividi la scaletta in più serate o scarica soltanto la playlist."
+        )
+
+      {:error, {:missing, title}} ->
+        conn
+        |> put_status(409)
+        |> text("File audio mancante per “#{title}”. Ricarica il brano o toglilo dalla scaletta.")
+
+      {:error, :storage} ->
+        conn
+        |> put_status(503)
+        |> text("Non riesco a verificare i file della serata. Riprova tra poco.")
+
+      _ ->
+        conn |> put_status(:not_found) |> text("Serata non trovata")
+    end
+  end
+
+  defp prepare(crate, tracks) do
+    folder = Zip.safe_name(crate.name, 80)
+    width = max(2, String.length(Integer.to_string(length(tracks))))
+    numbered = Enum.with_index(tracks, 1)
+    audio = Enum.map(numbered, fn {t, i} -> {"#{folder}/#{file_name(t, i, width)}", t} end)
+
+    extras = [
+      {"#{folder}/#{folder}.m3u8", playlist(crate, numbered, width)},
+      {"#{folder}/Come importarla.txt", readme(crate)}
+    ]
+
+    docs = Enum.map(extras, fn {name, bin} -> {name, byte_size(bin)} end)
+    declared = Enum.map(audio, fn {name, t} -> {name, t.size_bytes || 0} end)
+
+    with {:ok, _} <- Zip.check_size(declared ++ docs),
+         {:ok, sizes} <- file_sizes(tracks),
+         nil <- Enum.find(tracks, &(Map.get(sizes, &1.file_key, 0) <= 0)),
+         actual = Enum.map(audio, fn {name, t} -> {name, sizes[t.file_key] + tag_margin(t)} end),
+         {:ok, _} <- Zip.check_size(actual ++ docs) do
+      entries = Enum.map(audio, fn {name, t} -> {name, track_stream(t)} end)
+      {:ok, folder, entries ++ extras}
+    else
+      %{title: title} -> {:error, {:missing, title}}
+      {:error, _} = error -> error
+    end
+  end
+
+  # In remoto basta una lista paginata delle chiavi audio. Nessun download preventivo
+  # e nessuna richiesta aggiuntiva per ogni singolo brano.
+  # sobelow_skip ["Traversal.FileModule"]
+  defp file_sizes(tracks) do
+    case Storage.adapter() do
+      :s3 ->
+        {:ok, Map.new(Storage.objects("audio/"), &{&1.key, &1.size})}
+
+      :local ->
+        sizes =
+          Map.new(tracks, fn track ->
+            case File.stat(Storage.local_path(track.file_key)) do
+              {:ok, %{type: :regular, size: size}} -> {track.file_key, size}
+              _ -> {track.file_key, 0}
+            end
+          end)
+
+        {:ok, sizes}
+    end
+  rescue
+    _ -> {:error, :storage}
+  end
+
+  # Al massimo si aggiungono tutti i nuovi frame. Le due versioni ID3 usano codifiche diverse.
+  defp tag_margin(track) do
+    if mp3?(track) do
+      info = tags(track)
+      max(byte_size(Id3.rewrite(<<>>, info)), byte_size(Id3.rewrite(<<"ID3", 4, 0::48>>, info)))
+    else
+      0
     end
   end
 
@@ -74,38 +151,30 @@ defmodule A2NWeb.ExportController do
   end
 
   # Il file del brano mentre arriva dal bucket; per gli MP3 con i dati di A2N nei tag.
-  # Lo stream è pigro: il download si conta quando il brano entra davvero nel ZIP.
-  defp track_stream(track, user) do
-    body =
-      Stream.resource(
-        fn -> count_download(track, user) end,
-        fn
-          :go -> {[A2N.Storage.stream(track.file_key)], :done}
-          :done -> {:halt, :done}
-        end,
-        fn _ -> :ok end
-      )
-      |> Stream.flat_map(& &1)
+  defp track_stream(track) do
+    body = Stream.flat_map([track.file_key], &Storage.stream/1)
+    if mp3?(track), do: Id3.stream(body, tags(track)), else: body
+  end
 
-    if mp3?(track) do
-      Id3.stream(body, %{
-        title: track.title,
-        artist: track.artist,
-        genre: track.genre,
-        bpm: track.bpm,
-        key: track.key,
-        comment: type_label(track)
-      })
-    else
-      body
-    end
+  defp tags(track) do
+    %{
+      title: track.title,
+      artist: track.artist,
+      genre: track.genre,
+      bpm: track.bpm,
+      key: track.key,
+      comment: type_label(track)
+    }
   end
 
   defp count_download(track, user) do
-    A2N.Library.download_track(track, actor: user)
-    :go
+    case A2N.Library.record_download(track.id, user) do
+      {:ok, _} -> :ok
+      {:error, :not_found} -> :ok
+      {:error, _} -> Logger.warning("Conteggio ZIP non riuscito per il brano #{track.id}")
+    end
   rescue
-    _ -> :go
+    _ -> Logger.warning("Conteggio ZIP non riuscito per il brano #{track.id}")
   end
 
   defp mp3?(track),
@@ -130,7 +199,8 @@ defmodule A2NWeb.ExportController do
           Path.rootname(A2N.Storage.download_name(t)) <>
             if(info == "", do: "", else: " (#{info})")
 
-        ["#EXTINF:#{t.duration_s || -1},#{label}", name]
+        seconds = if (t.duration_s || 0) > 0, do: t.duration_s, else: -1
+        ["#EXTINF:#{seconds},#{label}", name]
       end)
 
     Enum.join(["#EXTM3U", "#PLAYLIST:#{crate.name}" | lines], "\n") <> "\n"

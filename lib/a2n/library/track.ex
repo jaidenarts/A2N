@@ -105,7 +105,8 @@ defmodule A2N.Library.Track do
 
     read :inbox do
       filter expr(
-               scope == :proposal and proposal_state == :pending and proposed_to_id == ^actor(:id)
+               scope == :proposal and proposal_state == :pending and proposed_to_id == ^actor(:id) and
+                 is_nil(trashed_at)
              )
 
       prepare build(sort: [inserted_at: :asc])
@@ -207,6 +208,11 @@ defmodule A2N.Library.Track do
       require_atomic? false
       accept []
       validate attribute_equals(:scope, :proposal), message: "Questa proposta è già stata decisa"
+
+      change filter(
+               expr(scope == :proposal and proposal_state == :pending and is_nil(trashed_at))
+             )
+
       change set_attribute(:scope, :shared)
       change set_attribute(:proposal_state, :accepted)
       change set_attribute(:shared_at, &DateTime.utc_now/0)
@@ -218,6 +224,11 @@ defmodule A2N.Library.Track do
       require_atomic? false
       accept []
       validate attribute_equals(:scope, :proposal), message: "Questa proposta è già stata decisa"
+
+      change filter(
+               expr(scope == :proposal and proposal_state == :pending and is_nil(trashed_at))
+             )
+
       change set_attribute(:scope, :personal)
       change set_attribute(:proposal_state, :passed)
       change set_attribute(:decided_at, &DateTime.utc_now/0)

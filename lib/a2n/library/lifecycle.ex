@@ -3,7 +3,7 @@ defmodule A2N.Library.Lifecycle do
   Quando scade un brano condiviso.
 
     * 72 ore dall'ingresso in libreria per essere scaricato o messo "In set";
-    * dopo il primo download, 21 giorni dall'ultimo uso (download o "In set");
+    * 21 giorni dall'ultimo download o dalla rimozione dell'ultima protezione;
     * "In set" e la presenza in una crate lo proteggono finché restano;
     * i brani personali e le proposte non scadono;
     * un brano scaduto passa 7 giorni nel cestino, poi il file viene cancellato.
@@ -31,15 +31,21 @@ defmodule A2N.Library.Lifecycle do
     shared_at = shared_at || DateTime.utc_now()
     first = DateTime.add(shared_at, @first_window, :second)
 
-    case attrs[:downloads_count] || 0 do
-      0 ->
-        first
-
-      _ ->
-        idle = DateTime.add(attrs[:last_used_at] || shared_at, @idle_window, :second)
-        if DateTime.compare(idle, first) == :gt, do: idle, else: first
+    if renewed?(attrs) do
+      idle = DateTime.add(Map.get(attrs, :last_used_at) || shared_at, @idle_window, :second)
+      if DateTime.compare(idle, first) == :gt, do: idle, else: first
+    else
+      first
     end
   end
+
+  # Il ripristino di un brano mai scaricato imposta entrambe le date allo stesso istante.
+  defp renewed?(%{downloads_count: n}) when is_integer(n) and n > 0, do: true
+
+  defp renewed?(%{last_used_at: %DateTime{} = used, shared_at: %DateTime{} = shared}),
+    do: DateTime.after?(used, shared)
+
+  defp renewed?(_), do: false
 
   @doc "Etichetta breve del tempo residuo, come nel prototipo: \"5 h\", \"2 g 3 h\"."
   def left_label(nil), do: nil
@@ -63,8 +69,11 @@ defmodule A2N.Library.Lifecycle do
   @doc "Quanto manca, da 0 a 1, per l'anello del tempo residuo."
   def left_fraction(nil, _), do: 1.0
 
-  def left_fraction(%DateTime{} = at, downloads) do
-    total = if (downloads || 0) > 0, do: @idle_window, else: @first_window
+  def left_fraction(%DateTime{} = at, downloads) when is_integer(downloads) or is_nil(downloads),
+    do: left_fraction(at, %{downloads_count: downloads})
+
+  def left_fraction(%DateTime{} = at, attrs) do
+    total = if renewed?(attrs), do: @idle_window, else: @first_window
     secs = DateTime.diff(at, DateTime.utc_now(), :second)
     secs |> Kernel./(total) |> max(0.0) |> min(1.0)
   end

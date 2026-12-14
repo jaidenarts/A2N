@@ -9,16 +9,18 @@ defmodule A2NWeb.UploadLive do
 
   @dests [
     {:shared, "Libreria condivisa",
-     "Subito per tutti e due. Scade in 72 h se nessuno lo scarica."},
-    {:propose, "Proponi", "Gli arriva una notifica: lo ascolta e decide."},
-    {:personal, "Solo per me", "Nella tua lista. Non scade."}
+     "Per entrambi. Hai 72 ore per scaricarli, metterli in set o in una serata."},
+    {:propose, "Proponi", "Li ascolta e decide quali aggiungere alla libreria."},
+    {:personal, "Solo per me", "Nella tua lista privata, senza scadenza."}
   ]
 
   @impl true
-  def mount(_params, _session, socket) do
+  def mount(params, _session, socket) do
+    dest = if params["dest"] == "personal", do: :personal, else: :shared
+
     {:ok,
      socket
-     |> assign(page_title: "Carica", dest: :shared, note: "", done: [])
+     |> assign(page_title: "Carica", dest: dest, note: "", done: [], pending_shapes: %{})
      |> reload()
      |> Uploads.allow()}
   end
@@ -63,11 +65,52 @@ defmodule A2NWeb.UploadLive do
           class="upload-input"
         />
         <form id="upload-form" phx-change="validate" phx-submit="save" class="upgrid">
-          <div>
-            <label class="drop" id="drop" for="pick" tabindex="0" data-dropzone="box">
+          <aside class="dest" id="dest">
+            <h3>Destinazione dei brani</h3>
+            <p>La scelta vale per tutti i file.</p>
+            <div role="radiogroup" aria-label="Destinazione">
+              <button
+                :for={{v, b, s} <- @dests}
+                type="button"
+                class="opt"
+                phx-click="dest"
+                phx-value-dest={v}
+                role="radio"
+                aria-checked={to_string(@dest == v)}
+              >
+                <span class="dot"></span>
+                <div>
+                  <b>{if v == :propose, do: "Proponi a #{@other}", else: b}</b><span class="opt-detail">{s}</span>
+                </div>
+              </button>
+            </div>
+            <label :if={@dest == :propose} class="pnote">
+              <span>Nota per {@other} (facoltativa)</span>
+              <textarea
+                name="note"
+                maxlength="240"
+                placeholder="0:42 · Ascolta il cambio dopo il break"
+              >{@note}</textarea>
+              <small>Inizia con minuti e secondi per scegliere da dove far partire l’ascolto.</small>
+            </label>
+            <button
+              class="cta"
+              style="width:100%;margin-top:8px"
+              type="submit"
+              disabled={@ready == 0 or @busy}
+            >
+              {cond do
+                @busy -> "Carico…"
+                @dest == :propose -> "Proponi" <> if(@ready > 1, do: " #{@ready} brani", else: "")
+                true -> "Carica" <> if(@ready > 1, do: " #{@ready} brani", else: "")
+              end}
+            </button>
+          </aside>
+          <div class="up-files">
+            <label class="drop" id="drop" for="pick" data-dropzone="box">
               <div class="ico"><.ic name="up" /></div>
               <strong><span class="d-only">Trascina qui i brani</span><span class="m-only">Scegli i file</span></strong>
-              <small>MP3, WAV, AIFF, FLAC · titolo, BPM, tonalità e copertina letti dai tag</small>
+              <small>MP3, WAV, AIFF, FLAC e M4A · Leggo i tag e la copertina quando ci sono.</small>
             </label>
             <.live_file_input upload={@uploads.audio} class="upload-input" />
             <p :for={err <- upload_errors(@uploads.audio)} class="err">{Uploads.error_text(err)}</p>
@@ -90,51 +133,21 @@ defmodule A2NWeb.UploadLive do
               </div>
             </div>
           </div>
-          <aside class="dest" id="dest">
-            <h3>Destinazione</h3>
-            <p>Vale per tutti i brani pronti.</p>
-            <div role="radiogroup" aria-label="Destinazione">
-              <button
-                :for={{v, b, s} <- @dests}
-                type="button"
-                class="opt"
-                phx-click="dest"
-                phx-value-dest={v}
-                role="radio"
-                aria-checked={to_string(@dest == v)}
-              >
-                <span class="dot"></span>
-                <div>
-                  <b>{if v == :propose, do: "Proponi a #{@other}", else: b}</b><span>{s}</span>
-                </div>
-              </button>
-            </div>
-            <label :if={@dest == :propose} class="pnote">
-              <span>Nota per {@other} (facoltativa)</span>
-              <textarea name="note" maxlength="240" placeholder="Es. Per la chiusura di sabato">{@note}</textarea>
-            </label>
-            <button
-              class="cta"
-              style="width:100%;margin-top:8px"
-              type="submit"
-              disabled={@ready == 0 or @busy}
-            >
-              {cond do
-                @busy -> "Carico…"
-                @dest == :propose -> "Proponi" <> if(@ready > 1, do: " #{@ready} brani", else: "")
-                true -> "Carica" <> if(@ready > 1, do: " #{@ready} brani", else: "")
-              end}
-            </button>
-          </aside>
           <div :if={@ready > 0} class="upbar" id="upbar">
-            <span>
+            <button
+              type="button"
+              class="up-destination"
+              data-change-dest
+              aria-label="Cambia destinazione"
+            >
               {@ready} {if @ready > 1, do: "brani pronti", else: "brano pronto"}<br />
               {case @dest do
                 :propose -> "Proposta a #{@other}"
                 :personal -> "Solo per te"
                 _ -> "Libreria condivisa"
               end}
-            </span>
+              <.ic name="down" />
+            </button>
             <button class="cta" type="submit" disabled={@busy}>{if @dest == :propose,
               do: "Proponi",
               else: "Carica"}</button>
@@ -145,22 +158,28 @@ defmodule A2NWeb.UploadLive do
     """
   end
 
-  attr :entry, :map, required: true
-  attr :meta, :map, required: true
-  attr :errors, :list, required: true
-
-  defp auto_note(meta) do
-    case {meta["bpm_auto"], meta["tonality_auto"]} do
-      {true, true} -> " · BPM e tonalità stimati dall’audio"
-      {true, _} -> " · BPM stimati dall’audio"
-      {_, true} -> " · Tonalità stimata dall’audio"
+  defp source(meta, field) do
+    case {meta[field], get_in(meta, ["sources", field])} do
+      {_, "manual"} -> "manuale"
+      {value, _} when value in [nil, ""] -> "mancante"
+      {_, "estimate"} -> "stima"
+      {_, "file"} -> "nome file"
+      {_, "tag"} -> "tag"
       _ -> ""
     end
   end
 
+  attr :entry, :map, required: true
+  attr :meta, :map, required: true
+  attr :errors, :list, required: true
+
   defp file_row(assigns) do
     ~H"""
-    <div class={["file", @errors != [] && "bad"]} data-up={@entry.ref}>
+    <div
+      class={["file", @errors != [] && "bad"]}
+      data-up={@entry.ref}
+      data-up-key={Uploads.key(@entry)}
+    >
       <div class="hd">
         <div class="art">
           <div
@@ -181,11 +200,13 @@ defmodule A2NWeb.UploadLive do
               !@entry.done? ->
                 "#{Float.round(@entry.client_size / 1_048_576, 1)} MB · Carico… #{@entry.progress}%"
 
-              @meta["title"] ->
-                "#{Float.round(@entry.client_size / 1_048_576, 1)} MB · Dati letti dai tag#{auto_note(@meta)}"
-
               true ->
-                "#{Float.round(@entry.client_size / 1_048_576, 1)} MB · Pronto"
+                cover = if @meta["cover"], do: "Copertina dal file", else: "Immagine A2N"
+
+                suffix =
+                  if @meta["analysis"] && !@meta["analyzed"], do: " · Analisi in corso", else: ""
+
+                "#{Float.round(@entry.client_size / 1_048_576, 1)} MB · #{cover}#{suffix}"
             end}
           </div>
         </div>
@@ -198,39 +219,25 @@ defmodule A2NWeb.UploadLive do
         ><.ic name="x" /></button>
       </div>
       <div :if={@errors == []} class="fields">
-        <input
-          name={"f[#{@entry.ref}][title]"}
-          value={@meta["title"]}
-          placeholder="Titolo"
-          aria-label="Titolo"
-          autocomplete="off"
-          data-1p-ignore
-        />
-        <input
-          name={"f[#{@entry.ref}][artist]"}
-          value={@meta["artist"]}
-          placeholder="Artista"
-          aria-label="Artista"
-          autocomplete="off"
-          data-1p-ignore
-        />
-        <input
-          name={"f[#{@entry.ref}][bpm]"}
-          value={@meta["bpm"]}
-          placeholder="BPM"
-          inputmode="decimal"
-          aria-label="BPM"
-          autocomplete="off"
-          data-1p-ignore
-        />
-        <input
-          name={"f[#{@entry.ref}][tonality]"}
-          value={@meta["tonality"]}
-          placeholder="Key"
-          aria-label="Tonalità"
-          autocomplete="off"
-          data-1p-ignore
-        />
+        <label :for={
+          {field, label, limit} <- [
+            {"title", "Titolo", 200},
+            {"artist", "Artista", 200},
+            {"bpm", "BPM", 3},
+            {"tonality", "Tonalità", 8}
+          ]
+        }>
+          <span>{label} <small>{source(@meta, field)}</small></span>
+          <input
+            name={"f[#{@entry.ref}][#{field}]"}
+            value={@meta[field]}
+            maxlength={limit}
+            placeholder={if field == "tonality", do: "Es. 8A", else: label}
+            inputmode={if field == "bpm", do: "numeric"}
+            autocomplete="off"
+            data-1p-ignore
+          />
+        </label>
       </div>
       <div :if={@errors == []} class="types" role="radiogroup" aria-label="Tipo">
         <button
@@ -263,21 +270,36 @@ defmodule A2NWeb.UploadLive do
   @impl true
   def handle_event("meta", params, socket), do: {:noreply, Uploads.put_meta(socket, params)}
 
-  def handle_event("meta_shape", params, socket),
-    do: {:noreply, Uploads.put_shape(socket, params)}
+  def handle_event("meta_shape", %{"key" => key} = params, socket) do
+    # Lo stesso file può essere riselezionato mentre l'analisi precedente è ancora in coda.
+    case Map.pop(socket.assigns.pending_shapes, {key, params["analysis"]}) do
+      {nil, _} ->
+        {:noreply, Uploads.put_shape(socket, params)}
+
+      {{id, fields}, pending} ->
+        {:noreply,
+         socket
+         |> assign(:pending_shapes, pending)
+         |> Uploads.apply_shape(id, Uploads.merge_shape(fields, params))}
+    end
+  end
 
   def handle_event("validate", params, socket) do
     socket = assign(socket, :note, params["note"] || socket.assigns.note)
 
-    socket =
-      Enum.reduce(params["f"] || %{}, socket, fn {ref, fields}, acc ->
-        case Enum.find(acc.assigns.uploads.audio.entries, &(&1.ref == ref)) do
-          nil -> acc
-          entry -> Enum.reduce(fields, acc, fn {f, v}, a -> Uploads.put_field(a, entry, f, v) end)
-        end
-      end)
+    # LiveView invia l'intero form. Solo il campo modificato ha precedenza su una stima in arrivo.
+    case params["_target"] do
+      ["f", ref, field] ->
+        entry = Enum.find(socket.assigns.uploads.audio.entries, &(&1.ref == ref))
+        value = get_in(params, ["f", ref, field])
 
-    {:noreply, socket}
+        if entry && is_binary(value),
+          do: {:noreply, Uploads.put_field(socket, entry, field, value)},
+          else: {:noreply, socket}
+
+      _ ->
+        {:noreply, socket}
+    end
   end
 
   def handle_event("utype", %{"ref" => ref, "type" => type}, socket) do
@@ -287,8 +309,18 @@ defmodule A2NWeb.UploadLive do
     end
   end
 
-  def handle_event("cancel", %{"ref" => ref}, socket),
-    do: {:noreply, cancel_upload(socket, :audio, ref)}
+  def handle_event("cancel", %{"ref" => ref}, socket) do
+    entry = Enum.find(socket.assigns.uploads.audio.entries, &(&1.ref == ref))
+
+    if entry do
+      {:noreply,
+       socket
+       |> cancel_upload(:audio, ref)
+       |> Phoenix.Component.update(:metas, &Map.delete(&1, Uploads.key(entry)))}
+    else
+      {:noreply, socket}
+    end
+  end
 
   def handle_event("dest", %{"dest" => dest}, socket) do
     {:noreply,
@@ -305,10 +337,19 @@ defmodule A2NWeb.UploadLive do
 
     results =
       consume_uploaded_entries(socket, :audio, fn upload_meta, entry ->
-        {:ok, Uploads.create_track(socket, upload_meta, entry, dest, note)}
+        {:ok, {Uploads.key(entry), Uploads.create_track(socket, upload_meta, entry, dest, note)}}
       end)
 
-    ok = for {:ok, t} <- results, do: t
+    # Si conservano solo i campi necessari all'analisi tardiva, senza tenere in memoria le copertine.
+    pending =
+      for {key, {:ok, track}} <- results,
+          meta = Map.get(socket.assigns.metas, key, %{}),
+          meta["analysis"] && !meta["analyzed"],
+          into: socket.assigns.pending_shapes do
+        {{key, meta["analysis"]}, {track.id, Map.take(meta, ~w(bpm tonality sources))}}
+      end
+
+    ok = for {_, {:ok, t}} <- results, do: t
     failed = length(results) - length(ok)
 
     label =
@@ -347,6 +388,7 @@ defmodule A2NWeb.UploadLive do
      |> Uploads.add_dupes(ok)
      |> assign(:done, Enum.map(ok, &%{track: &1, label: label}) ++ socket.assigns.done)
      |> assign(:note, "")
+     |> assign(:pending_shapes, pending)
      |> assign(:metas, %{})
      |> TrackActions.toast(msg)}
   end

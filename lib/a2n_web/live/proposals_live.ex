@@ -23,6 +23,7 @@ defmodule A2NWeb.ProposalsLive do
       inbox: inbox,
       sent: sent,
       top: Enum.take(inbox, 3),
+      top_note: String.trim(List.first(inbox, %{note: nil}).note || ""),
       pending: Enum.filter(sent, &(&1.proposal_state == :pending)),
       decided: Enum.reject(sent, &(&1.proposal_state == :pending))
     )
@@ -76,6 +77,7 @@ defmodule A2NWeb.ProposalsLive do
                 <button phx-click="undo" disabled={@history == []}><.ic name="undo" />Annulla</button>
               </span>
             </div>
+            <p :if={@top_note != ""} class="proposal-note">{@top_note}</p>
           </div>
           <div :if={@top == []} class="pempty" id="pempty">
             <span class="ok"><.ic name="check" /></span>
@@ -142,6 +144,8 @@ defmodule A2NWeb.ProposalsLive do
   attr :ctx, :map, required: true
 
   defp dcard(assigns) do
+    assigns = assign(assigns, :preview, preview_label(assigns.track))
+
     ~H"""
     <div
       class={["dcard", @depth == 0 && "top"]}
@@ -149,6 +153,7 @@ defmodule A2NWeb.ProposalsLive do
       data-track={Present.track_json_light(@track, @ctx)}
       style={"transform:translateY(#{@depth * 10}px) scale(#{1 - @depth * 0.045});z-index:#{10 - @depth}"}
       aria-hidden={@depth > 0 && "true"}
+      inert={@depth > 0}
     >
       <.cover track={@track} />
       <div class="from">
@@ -160,14 +165,13 @@ defmodule A2NWeb.ProposalsLive do
       <button
         class="dropbtn"
         data-dropplay={@track.id}
-        aria-label={"Ascolta #{@track.title} dal drop"}
-      >Dal drop</button>
+        aria-label={"#{@preview} · Ascolta #{@track.title}"}
+      >{@preview}</button>
       <div class="badges">
         <span class="gp" style={"--tc:#{type_color(@track.type)}"}><i></i>Va in {type_plural(
           @track.type
         )}</span>
         <span :if={@track.bpm} class="gp num">{@track.bpm} BPM · {@track.key}</span>
-        <span :if={@track.note} class="gp note">“{@track.note}”</span>
       </div>
       <span class="stamp no">PASSA</span><span class="stamp yes">ACCETTA</span>
       <div class="meta">
@@ -182,6 +186,14 @@ defmodule A2NWeb.ProposalsLive do
       </div>
     </div>
     """
+  end
+
+  defp preview_label(track) do
+    cond do
+      cue = Present.cue(track) -> "Da #{cue}"
+      length(Present.peaks(track)) >= 40 and (track.duration_s || 0) > 0 -> "Dal drop"
+      true -> "Anteprima"
+    end
   end
 
   @impl true
@@ -206,8 +218,9 @@ defmodule A2NWeb.ProposalsLive do
               "Passato: resta nella lista di " <>
                 Present.user_name(Present.owner(t, socket.assigns.ctx))
 
-        {:noreply,
-         socket |> update(:history, &[t.id | &1]) |> reload() |> TrackActions.toast(msg)}
+        # Dopo “Passa” la lettura torna privata. Conserviamo sul server la decisione
+        # esatta, che :reopen può annullare solo se è ancora valida nel database.
+        {:noreply, socket |> update(:history, &[t | &1]) |> reload() |> TrackActions.toast(msg)}
 
       _ ->
         {:noreply, socket |> reload() |> TrackActions.toast("Questa proposta è già stata decisa")}
@@ -216,14 +229,21 @@ defmodule A2NWeb.ProposalsLive do
 
   def handle_event("undo", _params, socket) do
     case socket.assigns.history do
-      [id | rest] ->
-        with {:ok, t} <- Ash.get(A2N.Library.Track, id, actor: socket.assigns.current_user),
-             {:ok, _} <- Library.reopen_proposal(t, actor: socket.assigns.current_user) do
-          {:noreply, socket |> assign(:history, rest) |> reload()}
-        else
+      [decision | rest] ->
+        case Library.reopen_proposal(decision, actor: socket.assigns.current_user) do
+          {:ok, _} ->
+            {:noreply,
+             socket
+             |> assign(:history, rest)
+             |> reload()
+             |> TrackActions.toast("Scelta annullata")}
+
           _ ->
             {:noreply,
-             socket |> assign(:history, rest) |> TrackActions.toast("Non si può più annullare")}
+             socket
+             |> assign(:history, rest)
+             |> reload()
+             |> TrackActions.toast("Non si può più annullare")}
         end
 
       [] ->

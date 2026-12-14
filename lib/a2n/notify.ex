@@ -63,7 +63,11 @@ defmodule A2N.Notify do
         url: "/proposte",
         tag: "decisione-#{track.id}"
       },
-      only_if: %{track_id: track.id, state: to_string(track.proposal_state)}
+      only_if: %{
+        track_id: track.id,
+        state: to_string(track.proposal_state),
+        decided_at: DateTime.to_iso8601(track.decided_at)
+      }
     }
     |> A2N.Workers.Push.new(schedule_in: 90)
     |> Oban.insert()

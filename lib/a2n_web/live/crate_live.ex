@@ -6,6 +6,7 @@ defmodule A2NWeb.CrateLive do
   """
   use A2NWeb, :live_view
   import A2NWeb.A2NComponents
+  alias A2N.Export.Zip
   alias A2N.Library
   alias A2N.Library.Queries
   alias A2NWeb.{Present, TrackActions, Uploads}
@@ -14,7 +15,7 @@ defmodule A2NWeb.CrateLive do
   def mount(%{"id" => id}, _session, socket) do
     socket =
       socket
-      |> assign(crate_id: id, created: %{})
+      |> assign(crate_id: id, pending_shapes: %{}, order_reset: 0)
       |> Uploads.allow(progress: &handle_progress/3)
       |> Uploads.index_dupes()
       |> assign(:warned, MapSet.new())
@@ -49,12 +50,15 @@ defmodule A2NWeb.CrateLive do
   end
 
   def render(assigns) do
-    secs = assigns.tracks |> Enum.map(&(&1.duration_s || 0)) |> Enum.sum()
+    bytes = Enum.reduce(assigns.tracks, 0, &((&1.size_bytes || 0) + &2))
 
     assigns =
       assigns
       |> assign(:me, Present.owner(%{owner_id: assigns.current_user.id}, assigns.ctx))
-      |> assign(:length, length_label(secs))
+      |> assign(:length, duration_label(assigns.tracks))
+      |> assign(:version, Zip.version(assigns.crate.name, assigns.tracks))
+      |> assign(:audio_size, audio_size(bytes))
+      |> assign(:too_large, bytes > Zip.max_bytes())
       |> assign(:other, A2NWeb.LibraryLive.other_name(assigns.ctx, assigns.current_user))
       |> assign(:uploading, Enum.reject(assigns.uploads.audio.entries, & &1.done?))
 
@@ -106,23 +110,28 @@ defmodule A2NWeb.CrateLive do
         </div>
         <div class="crate-acts">
           <a
-            :if={@tracks != []}
+            :if={@tracks != [] && !@too_large}
             class="cta"
             id="crate-zip"
-            href={~p"/crate/#{@crate.id}/export.zip"}
+            href={~p"/crate/#{@crate.id}/export.zip?#{[v: @version]}"}
             download
             data-zipdl
-            title="Un unico file ZIP: brani in ordine con BPM e tonalità nei tag, playlist per rekordbox e Serato"
+            data-version={@version}
+            data-crate-id={@crate.id}
+            aria-describedby="crate-export"
+            title="File ZIP con brani numerati in ordine e playlist M3U8"
           ><.ic name="dl" />Scarica la serata</a>
-          <button :if={@tracks == []} class="cta" disabled><.ic name="dl" />Scarica la serata</button>
+          <a :if={@too_large} class="cta" href={~p"/crate/#{@crate.id}/playlist.m3u8"} download>
+            <.ic name="dl" />Scarica solo la playlist
+          </a>
           <button
-            class="ghost"
+            class={if @tracks == [], do: "cta", else: "ghost"}
             data-addto={@crate.id}
             data-cratename={@crate.name}
             data-cratescope={@crate.scope}
           ><.ic name="plus" />Aggiungi brani</button>
           <button class="ghost" data-upcrate><.ic name="up" />Carica file</button>
-          <button class="ghost" data-copy data-cratename={@crate.name} disabled={@tracks == []}><.ic name="copy" />Copia tracklist</button>
+          <button :if={@tracks != []} class="ghost" data-copy data-cratename={@crate.name}><.ic name="copy" />Copia tracklist</button>
           <button
             class="ib"
             data-cratemore={@crate.id}
@@ -131,6 +140,12 @@ defmodule A2NWeb.CrateLive do
             aria-label="Altre azioni sulla serata"
           ><.ic name="more" /></button>
         </div>
+        <p :if={@tracks != [] && !@too_large} class="crate-export num" id="crate-export">
+          ZIP · {@audio_size} · Versione {@version}<span id="crate-last-request" phx-update="ignore"></span>
+        </p>
+        <p :if={@too_large} class="crate-export num" role="status">
+          {@audio_size}. Lo ZIP deve restare sotto 4 GiB. Dividi la scaletta in più serate oppure scarica la playlist senza audio.
+        </p>
         <input
           type="file"
           id="pick"
@@ -141,34 +156,29 @@ defmodule A2NWeb.CrateLive do
         <form id="crate-upload" phx-change="validate" class="upload-input">
           <.live_file_input upload={@uploads.audio} class="upload-input" />
         </form>
-        <div
-          class="list sortable"
-          id="list"
-          data-crate={@crate.id}
-          style="margin-top:28px"
-          aria-describedby="sorthelp"
-        >
-          <.track_row :for={t <- @tracks} :key={t.id} track={t} ctx={@ctx} crate={@crate} />
-          <div :for={e <- @uploading} :key={e.ref} class="row pending">
-            <span class="art"><span class="cover fb"></span></span>
-            <div>
-              <div class="tt">{e.client_name}</div>
-              <div class="prog"><i style={"width:#{e.progress}%"}></i></div>
+        <div id={"order-#{@order_reset}"}>
+          <div
+            class="list sortable"
+            id="list"
+            data-crate={@crate.id}
+            style="margin-top:28px"
+            aria-describedby="sorthelp"
+          >
+            <.track_row :for={t <- @tracks} :key={t.id} track={t} ctx={@ctx} crate={@crate} />
+            <div :for={e <- @uploading} :key={e.ref} class="row pending" data-up-key={Uploads.key(e)}>
+              <span class="art"><span class="cover fb"></span></span>
+              <div>
+                <div class="tt">{e.client_name}</div>
+                <div class="prog"><i style={"width:#{e.progress}%"}></i></div>
+              </div>
             </div>
-          </div>
-          <div :if={@tracks == [] and @uploading == []} class="empty cempty">
-            <h3>Serata vuota</h3>
-            <p>
-              Prendi i brani dalla libreria o dalla tua lista, oppure trascina qui i file dal computer.
-            </p>
-            <div class="row-b">
-              <button
-                class="cta"
-                data-addto={@crate.id}
-                data-cratename={@crate.name}
-                data-cratescope={@crate.scope}
-              ><.ic name="plus" />Aggiungi brani</button>
-              <button class="ghost" data-upcrate><.ic name="up" />Carica file</button>
+            <div :if={@tracks == [] and @uploading == []} class="empty cempty">
+              <h3>Serata vuota</h3>
+              <p>
+                Aggiungi brani dalla libreria o dalla tua lista. {if @crate.scope == :personal,
+                  do: "I file caricati qui vanno anche nella tua lista.",
+                  else: "I file caricati qui entrano anche nella libreria condivisa con #{@other}."}
+              </p>
             </div>
           </div>
         </div>
@@ -186,6 +196,25 @@ defmodule A2NWeb.CrateLive do
     """
   end
 
+  defp audio_size(0), do: "dimensione audio da verificare"
+  defp audio_size(bytes) when bytes < 1_000_000, do: "#{ceil(bytes / 1000)} KB di audio"
+  defp audio_size(bytes) when bytes < 1_000_000_000, do: "#{round(bytes / 1_000_000)} MB di audio"
+  defp audio_size(bytes), do: "#{Float.round(bytes / 1_000_000_000, 2)} GB di audio"
+
+  defp duration_label([]), do: nil
+
+  defp duration_label(tracks) do
+    {known, missing} = Enum.split_with(tracks, &(is_integer(&1.duration_s) and &1.duration_s > 0))
+    total = length_label(Enum.reduce(known, 0, &(&1.duration_s + &2)))
+
+    case {total, length(missing)} do
+      {nil, _} -> "durata da verificare"
+      {total, 0} -> total
+      {total, 1} -> "#{total} + 1 durata mancante"
+      {total, n} -> "#{total} + #{n} durate mancanti"
+    end
+  end
+
   @doc "Durata della scaletta: \"meno di un minuto\", \"1 minuto\", \"42 minuti\", \"1 h 25 min\"."
   def length_label(0), do: nil
   def length_label(secs) when secs < 60, do: "meno di un minuto"
@@ -194,6 +223,7 @@ defmodule A2NWeb.CrateLive do
     case round(secs / 60) do
       1 -> "1 minuto"
       m when m < 60 -> "#{m} minuti"
+      m when rem(m, 60) == 0 -> "#{div(m, 60)} h"
       m -> "#{div(m, 60)} h #{rem(m, 60)} min"
     end
   end
@@ -209,14 +239,26 @@ defmodule A2NWeb.CrateLive do
           {:ok, Uploads.create_track(socket, upload_meta, entry, dest)}
         end)
 
+      key = Uploads.key(entry)
+      meta = Uploads.meta(socket, entry)
+      socket = Phoenix.Component.update(socket, :metas, &Map.delete(&1, key))
+
       socket =
         case result do
           {:ok, track} ->
-            Library.add_to_crate(crate.id, track.id, actor: socket.assigns.current_user)
+            message =
+              case Library.add_to_crate(crate.id, track.id, actor: socket.assigns.current_user) do
+                {:ok, _} ->
+                  "“#{track.title}” caricato in “#{crate.name}”"
+
+                _ ->
+                  "“#{track.title}” caricato, ma non aggiunto alla serata. Riprova con Aggiungi brani."
+              end
 
             socket
-            |> Phoenix.Component.update(:created, &Map.put(&1, Uploads.key(entry), track.id))
-            |> TrackActions.toast("“#{track.title}” caricato in “#{crate.name}”")
+            |> Uploads.add_dupes([track])
+            |> remember_analysis(key, meta, track.id)
+            |> TrackActions.toast(message)
 
           _ ->
             TrackActions.toast(socket, "Non sono riuscito a caricare #{entry.client_name}")
@@ -228,21 +270,36 @@ defmodule A2NWeb.CrateLive do
     end
   end
 
+  # Un nuovo file può avere lo stesso nome e la stessa dimensione del precedente.
+  defp remember_analysis(socket, key, meta, id) do
+    if meta["analysis"] && !meta["analyzed"] do
+      pending = {id, Map.take(meta, ~w(bpm tonality sources))}
+
+      Phoenix.Component.update(
+        socket,
+        :pending_shapes,
+        &Map.put(&1, {key, meta["analysis"]}, pending)
+      )
+    else
+      socket
+    end
+  end
+
   @impl true
   def handle_event("meta", %{"key" => key} = params, socket),
     do: {:noreply, socket |> Uploads.put_meta(params) |> warn_dupe(key)}
 
   def handle_event("meta_shape", %{"key" => key} = params, socket) do
-    socket = socket |> Uploads.put_shape(params) |> warn_dupe(key)
+    case Map.pop(socket.assigns.pending_shapes, {key, params["analysis"]}) do
+      {nil, _} ->
+        {:noreply, socket |> Uploads.put_shape(params) |> warn_dupe(key)}
 
-    # Se il brano è già nato (upload più veloce dell'analisi), gli si aggiungono onda, durata, BPM e tonalità
-    case Map.get(socket.assigns.created, key) do
-      nil ->
-        {:noreply, socket}
-
-      id ->
+      {{id, fields}, pending} ->
         {:noreply,
-         socket |> Uploads.apply_shape(id, Map.get(socket.assigns.metas, key, %{})) |> reload()}
+         socket
+         |> assign(:pending_shapes, pending)
+         |> Uploads.apply_shape(id, Uploads.merge_shape(fields, params))
+         |> reload()}
     end
   end
 

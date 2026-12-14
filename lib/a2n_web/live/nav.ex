@@ -64,6 +64,13 @@ defmodule A2NWeb.Nav do
       |> Enum.flat_map(fn c -> Enum.map(c.items || [], & &1.track_id) end)
       |> MapSet.new()
 
+    shared_ids =
+      for crate <- crates,
+          crate.scope == :shared,
+          item <- crate.items || [],
+          into: MapSet.new(),
+          do: item.track_id
+
     nav = %{
       pending: Queries.count(:inbox, user),
       library: Queries.count(:library, user),
@@ -76,6 +83,6 @@ defmodule A2NWeb.Nav do
 
     socket
     |> assign(:nav, nav)
-    |> assign(:ctx, Present.ctx(user, users, in_crates))
+    |> assign(:ctx, Map.put(Present.ctx(user, users, in_crates), :shared_ids, shared_ids))
   end
 end

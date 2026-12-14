@@ -109,6 +109,7 @@ defmodule A2NWeb.A2NComponents do
   attr :q, :string, default: ""
   attr :user, :map, required: true
   attr :search, :boolean, default: true
+  attr :upload_to, :string, default: "/carica"
 
   def top_bar(assigns) do
     ~H"""
@@ -120,7 +121,7 @@ defmodule A2NWeb.A2NComponents do
           id="q"
           name="q"
           type="search"
-          placeholder="Cerca titolo, artista, genere, tonalità"
+          placeholder="Titolo, artista, BPM o tonalità"
           value={@q}
           autocomplete="off"
           data-1p-ignore
@@ -131,7 +132,7 @@ defmodule A2NWeb.A2NComponents do
       </form>
       <span class="sp"></span>
       <button :if={@search} type="button" class="ib m-only" data-opensearch aria-label="Cerca"><.ic name="search" /></button>
-      <.link class="cta d-only" navigate={~p"/carica"}><.ic name="up" />Carica brani</.link>
+      <.link class="cta d-only" navigate={@upload_to}><.ic name="up" />Carica brani</.link>
       <button
         type="button"
         class="m-only avbtn"
@@ -213,7 +214,7 @@ defmodule A2NWeb.A2NComponents do
           <a class="gp btn" href={~p"/download/#{@track.id}"} aria-label={"Scarica #{@track.title}"}><.ic name="dl" /></a>
         </div>
       </div>
-      <div class="t">{@track.title}</div>
+      <div class="t" title={@track.title}>{@track.title}</div>
       <div class="a">
         <.avatar user={Present.owner(@track, @ctx)} />
         <span class="an">{@track.artist}</span>
@@ -239,11 +240,12 @@ defmodule A2NWeb.A2NComponents do
       assign(assigns,
         hot: Lifecycle.hot?(t.expires_at),
         left: Lifecycle.left_label(t.expires_at),
-        frac: Lifecycle.left_fraction(t.expires_at, t.downloads_count),
+        frac: Lifecycle.left_fraction(t.expires_at, t),
         in_crate: MapSet.member?(assigns.ctx.in_crates, t.id),
+        shared_access: t.scope == :personal && MapSet.member?(assigns.ctx.shared_ids, t.id),
         menu: Present.menu_json(t, assigns.ctx, assigns.crate),
         search:
-          [t.title, t.artist, t.genre, t.key]
+          [t.title, t.artist, t.genre, t.key, t.bpm]
           |> Enum.reject(&is_nil/1)
           |> Enum.join(" ")
           |> String.downcase(),
@@ -274,15 +276,18 @@ defmodule A2NWeb.A2NComponents do
         <span class="pp"><span><.ic name="play" /></span></span>
       </button>
       <div>
-        <div class="tt">{@track.title}</div>
-        <div class="ar">{@track.artist}</div>
+        <div class="tt" title={@track.title}>{@track.title}</div>
+        <div class="artist-line">
+          <div class="ar">{@track.artist}</div>
+          <span :if={@shared_access && !@crate} class="m-st">In comune</span>
+          <span :if={@left && !@crate} class={["m-st num", @hot && "hot"]}>{@left}</span>
+          <span :if={!@left && @track.in_set && !@crate} class="m-st">In set</span>
+        </div>
         <%!-- Colonne fisse (tipo · BPM · tonalità · stato): una riga sotto l'altra i valori stanno in colonna --%>
         <div class="mmeta">
           <span class="tp" style={"--tc:#{type_color(@track.type)}"}>{type_label(@track.type)}</span>
           <span class="m-bpm num">{@track.bpm}<small :if={@track.bpm}>BPM</small></span>
           <span class="m-key" style={@track.key && "color:#{key_color(@track.key)}"}>{@track.key}</span>
-          <span :if={@left} class={["m-st num", @hot && "hot"]}>{@left}</span>
-          <span :if={!@left && @track.in_set && !@crate} class="m-st">In set</span>
         </div>
       </div>
       <div class="c-wave">
@@ -308,8 +313,13 @@ defmodule A2NWeb.A2NComponents do
       <div class="c-bpm bpm num">{@track.bpm}<small>{fmt(@track.duration_s)}</small></div>
       <div class="c-key key" style={"--kc:#{key_color(@track.key)}"}>{@track.key}</div>
       <div class="c-who"><.avatar user={Present.owner(@track, @ctx)} /></div>
-      <div class="c-life">
-        <span :if={@track.scope != :shared} class="life safe">Non scade</span>
+      <div :if={!@crate} class="c-life">
+        <span
+          :if={@shared_access}
+          class="life safe"
+          title="Entrambi potete ascoltare e scaricare il brano"
+        ><.ic name="crate" />In comune</span>
+        <span :if={@track.scope != :shared && !@shared_access} class="life safe">Non scade</span>
         <span :if={@track.scope == :shared && !@track.in_set && @in_crate} class="life safe"><.ic name="crate" />In una serata</span>
         <span
           :if={@track.scope == :shared && !@track.in_set && !@in_crate && @left}
