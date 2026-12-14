@@ -3,7 +3,7 @@ defmodule A2NWeb.TrackActions do
   Le azioni sui brani e sulle crate, uguali in ogni pagina (menu ⋯, "In set", lettore, crate).
   Ogni LiveView passa qui gli eventi che non gestisce lei.
   """
-  import Phoenix.LiveView, only: [push_event: 3, put_flash: 3]
+  import Phoenix.LiveView, only: [push_event: 3]
   alias A2N.Library
   alias A2N.Library.{Crate, CrateItem, Queries, Track}
   require Ash.Query
@@ -388,7 +388,6 @@ defmodule A2NWeb.TrackActions do
 
   def me(socket), do: socket.assigns.current_user
   def toast(socket, msg), do: push_event(socket, "toast", %{msg: msg})
-  def flash(socket, msg), do: put_flash(socket, :info, msg)
 
   def get_track(id, socket) do
     case Ecto.UUID.cast(id) do

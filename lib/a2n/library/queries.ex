@@ -1,6 +1,6 @@
 defmodule A2N.Library.Queries do
   @moduledoc "Le letture che servono alle pagine, sempre con l'utente come attore (le regole di visibilità valgono)."
-  alias A2N.Library.{Crate, CrateItem, Track}
+  alias A2N.Library.{Crate, Track}
 
   def library(actor), do: Track |> Ash.Query.for_read(:library, %{}, actor: actor) |> Ash.read!()
   def mine(actor), do: Track |> Ash.Query.for_read(:mine, %{}, actor: actor) |> Ash.read!()
@@ -43,13 +43,6 @@ defmodule A2N.Library.Queries do
     items
     |> Enum.map(& &1.track)
     |> Enum.reject(&(is_nil(&1) or not is_nil(&1.trashed_at)))
-  end
-
-  def track_ids_in_crates(actor) do
-    CrateItem
-    |> Ash.Query.select([:track_id])
-    |> Ash.read!(actor: actor)
-    |> MapSet.new(& &1.track_id)
   end
 
   @doc "Nuovo ordine della scaletta: `track_ids` nella sequenza voluta."

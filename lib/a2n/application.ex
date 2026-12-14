@@ -22,7 +22,6 @@ defmodule A2N.Application do
     children = [
       A2NWeb.Telemetry,
       A2N.Repo,
-      {DNSCluster, query: Application.get_env(:a2n, :dns_cluster_query) || :ignore},
       {Phoenix.PubSub, name: A2N.PubSub},
       {Oban, Application.fetch_env!(:a2n, Oban)},
       {AshAuthentication.Supervisor, otp_app: :a2n},

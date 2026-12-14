@@ -9,6 +9,9 @@ defmodule A2NWeb.CoverController do
   """
   use A2NWeb, :controller
 
+  # Il tipo è solo image/png o image/jpeg (scelto qui, non dall'utente), con nosniff; il contenuto
+  # è la copertina salvata dal server sotto una chiave generata dal server.
+  # sobelow_skip ["XSS.ContentType", "XSS.SendResp"]
   def show(conn, %{"id" => id}) do
     user = conn.assigns.current_user
 

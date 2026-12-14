@@ -11,7 +11,6 @@ defmodule A2N.Library do
 
   resources do
     resource A2N.Library.Track do
-      define :get_track, action: :read, get_by: [:id]
       define :upload_track, action: :upload
       define :download_track, action: :download
       define :toggle_set, action: :toggle_set
@@ -27,8 +26,6 @@ defmodule A2N.Library do
     end
 
     resource A2N.Library.Crate do
-      define :get_crate, action: :read, get_by: [:id]
-      define :list_crates, action: :read
       define :create_crate, action: :create, args: [:name]
       define :rename_crate, action: :rename, args: [:name]
       define :destroy_crate, action: :destroy
@@ -36,7 +33,6 @@ defmodule A2N.Library do
 
     resource A2N.Library.CrateItem do
       define :add_to_crate, action: :add, args: [:crate_id, :track_id]
-      define :remove_from_crate, action: :destroy
     end
 
     resource A2N.Library.PushSubscription do
