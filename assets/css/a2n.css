@@ -1119,8 +1119,11 @@ body.scrubbing{user-select:none;-webkit-user-select:none}
 .pass-deck h3{margin:8px 0 5px;color:#fff;font:650 clamp(20px,2.4vw,27px)/1.07 var(--font);letter-spacing:-.04em;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .pass-deck p,.pass-meta{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#fffd;font-size:15px}
 .pass-meta{font-size:13px;font-weight:550;margin-top:8px;color:#fffb}
-.pass-wait{display:grid;place-content:center;height:300px;font-size:16px;color:var(--ink-2)}
-.pass-status{font:600 17px/1.2 var(--font);letter-spacing:-.02em}
+.pass-panel{display:grid}
+.pass-panel>*{grid-area:1/1;min-width:0}
+.pass-scene[inert]{visibility:hidden}
+.pass-wait{display:grid;place-content:center;font-size:16px;color:var(--ink-2)}
+.pass-status{min-height:1.2em;font:600 17px/1.2 var(--font);letter-spacing:-.02em}
 .pass-tuning,.pass-stamps{font:500 13px/1.25 var(--font);color:var(--ink-2);letter-spacing:0}
 .pass-timeline{position:relative;padding-top:26px;margin:14px 0 10px;isolation:isolate;touch-action:none}
 .pass-timeline input{position:absolute;inset:0;width:100%;height:100%;padding:0;margin:0;cursor:ew-resize;opacity:0;touch-action:none}
@@ -1169,7 +1172,6 @@ body.scrubbing{user-select:none;-webkit-user-select:none}
   .pass-controls{margin-top:21px;gap:6vw}
   .pass-timeline{margin-top:10px}
   .pass-stamps,.pass-source{font-size:11.5px}
-  .pass-wait{height:256px}
 }
 @media (max-height:730px){
   .pass-body{padding-block:12px calc(16px + var(--sb))}
@@ -1179,12 +1181,11 @@ body.scrubbing{user-select:none;-webkit-user-select:none}
   .pass-controls{margin-top:12px}
   .pass-plot{height:clamp(72px,12dvh,90px)}
   .pass-controls .pass-play{width:56px;height:56px}
-  .pass-wait{height:220px}
 }
 @media(prefers-reduced-motion:no-preference){
   .rehearsal[open]{animation:pass-open .26s var(--ease-out)}
   .rehearsal[open]::backdrop{animation:fade .2s ease}
-  .pass-scene{animation:fade .18s ease}
+  .pass-scene:not([inert]){animation:fade .18s ease}
 }
 @keyframes pass-open{from{opacity:0;transform:translateY(16px) scale(.98)}}
 @media(prefers-reduced-motion:reduce){.pass-controls button,.tryx{transition:none}}

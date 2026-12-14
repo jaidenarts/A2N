@@ -36,23 +36,25 @@ function markup(a, b) {
       </div>
       ${deck(b, "B")}
     </div>
-    <div class="pass-wait" role="status"><span>Preparo il passaggio…</span></div>
-    <div class="pass-scene" hidden>
-      <div class="pass-status"><span class="pass-stage"></span><span class="pass-tuning num"></span></div>
-      <div class="pass-timeline">
-        <span class="pass-in">Entra B</span><span class="pass-out">Esce A</span>
-        <div class="pass-plot" aria-hidden="true">
-          <div class="pass-cross"></div>
-          <canvas></canvas>
-          <span class="pass-cursor"></span>
+    <div class="pass-panel">
+      <div class="pass-wait" role="status"><span>Preparo il passaggio…</span></div>
+      <div class="pass-scene" inert>
+        <div class="pass-status"><span class="pass-stage"></span><span class="pass-tuning num"></span></div>
+        <div class="pass-timeline">
+          <span class="pass-in">Entra B</span><span class="pass-out">Esce A</span>
+          <div class="pass-plot" aria-hidden="true">
+            <div class="pass-cross"></div>
+            <canvas></canvas>
+            <span class="pass-cursor"></span>
+          </div>
+          <input type="range" min="0" step="0.01" value="0" aria-label="Posizione nella prova" />
         </div>
-        <input type="range" min="0" step="0.01" value="0" aria-label="Posizione nella prova" />
-      </div>
-      <div class="pass-stamps num"><span data-time>0:00</span><span class="pass-source"></span><span data-length></span></div>
-      <div class="pass-controls">
-        <button data-repeat aria-pressed="false" title="Ripeti la parte in cui i brani si sovrappongono">${repeatIcon}<span>Loop mix</span></button>
-        <button class="pass-play" data-listen aria-label="Pausa" autofocus>${use("pause")}</button>
-        <button data-continue title="Continua nel player con il secondo brano">${use("next")}<span>Passa a B</span></button>
+        <div class="pass-stamps num"><span data-time>0:00</span><span class="pass-source"></span><span data-length></span></div>
+        <div class="pass-controls">
+          <button data-repeat aria-pressed="false" title="Ripeti la parte in cui i brani si sovrappongono">${repeatIcon}<span>Loop mix</span></button>
+          <button class="pass-play" data-listen aria-label="Pausa" autofocus>${use("pause")}</button>
+          <button data-continue title="Continua nel player con il secondo brano">${use("next")}<span>Passa a B</span></button>
+        </div>
       </div>
     </div>
   </div>`
@@ -130,11 +132,25 @@ function bindCopy(el, text) {
   }
 }
 
-function timeline(el, plan, source, first, second) {
+function artwork(el) {
+  const at = sel => $(sel, el)
+  const a = at(".sleeve-a"), b = at(".sleeve-b"), lightA = at(".glow-a"), lightB = at(".glow-b")
+  return mix => {
+    const turn = Math.sin(mix * Math.PI)
+    a.style.transform = `translateX(${-35 - turn * 13}%) rotate(${-4 - mix * 9}deg) scale(${1 - mix * .19})`
+    b.style.transform = `translateX(${35 + turn * 13}%) rotate(${13 - mix * 9}deg) scale(${.81 + mix * .19})`
+    a.style.zIndex = mix >= .5 ? "0" : "1"
+    a.style.opacity = 1 - mix * .34
+    b.style.opacity = .66 + mix * .34
+    lightA.style.opacity = .62 - .42 * mix
+    lightB.style.opacity = .2 + .42 * mix
+  }
+}
+
+function timeline(el, plan, source, first, second, renderArt) {
   const at = sel => $(sel, el)
   const slider = at("input"), canvas = at("canvas")
   const cursor = at(".pass-cursor"), stamp = at("[data-time]"), stage = at(".pass-stage")
-  const a = at(".sleeve-a"), b = at(".sleeve-b"), lightA = at(".glow-a"), lightB = at(".glow-b")
   const {enter, exit, total, rate} = plan
   slider.max = total
   el.style.setProperty("--enter", percent(enter / total))
@@ -169,14 +185,7 @@ function timeline(el, plan, source, first, second) {
     if (reduce) return
     const [outgoing, incoming] = plan.gains(Math.min(time, total - .1))
     const mix = time >= exit ? 1 : incoming / Math.max(.001, outgoing + incoming)
-    const turn = Math.sin(mix * Math.PI)
-    a.style.transform = `translateX(${-35 - turn * 13}%) rotate(${-4 - mix * 9}deg) scale(${1 - mix * .19})`
-    b.style.transform = `translateX(${35 + turn * 13}%) rotate(${13 - mix * 9}deg) scale(${.81 + mix * .19})`
-    a.style.zIndex = mix >= .5 ? "0" : "1"
-    a.style.opacity = 1 - mix * .34
-    b.style.opacity = .66 + mix * .34
-    lightA.style.opacity = .62 - .42 * mix
-    lightB.style.opacity = .2 + .42 * mix
+    renderArt(mix)
   }
   return {render, destroy: () => observer.disconnect()}
 }
@@ -189,6 +198,7 @@ export function openRehearsal({a, b, source, urls, finish}) {
   document.body.append(el)
   const at = sel => $(sel, el)
   const play = at("[data-listen]"), repeat = at("[data-repeat]"), slider = at("input")
+  const renderArt = artwork(el)
   const controller = new AbortController()
   let ctx, plan, view, time = 0, playing = false, loop = false, drag = null
   let loopStart, loopEnd
@@ -295,6 +305,7 @@ export function openRehearsal({a, b, source, urls, finish}) {
   document.addEventListener("visibilitychange", () => { if (document.hidden) pause() }, {signal: controller.signal})
   async function prepare() {
     try {
+      if (!RM()) renderArt(0)
       el.showModal()
       ctx = audioContext()
       const [urlA, urlB] = await urls()
@@ -306,8 +317,8 @@ export function openRehearsal({a, b, source, urls, finish}) {
       loopStart = Math.max(0, plan.enter - 1.5)
       loopEnd = Math.min(plan.total, plan.exit + 1.5)
       at(".pass-wait").hidden = true
-      at(".pass-scene").hidden = false
-      view = timeline(el, plan, source, a, b)
+      at(".pass-scene").removeAttribute("inert")
+      view = timeline(el, plan, source, a, b, renderArt)
       play.focus({preventScroll: true})
       if (document.hidden) { status(false); view.render(0, true) }
       else start(0)
