@@ -1,127 +1,225 @@
-// "Prova il passaggio": la fine del brano in ascolto sfuma nel drop di un brano compatibile,
-// portato agli stessi BPM e con le battute allineate. Serve a capire in 20 secondi se la
-// transizione funziona, prima di arrivare in console.
-//
-// Come funziona:
-// 1. si scaricano solo i pezzi che servono (gli ultimi ~34 s del brano A, ~34 s di B intorno al drop),
-//    con una richiesta "Range" sul file; se il formato non si lascia tagliare si scarica tutto (file piccoli);
-// 2. si trova dove cadono le battute in ciascun pezzo (inviluppo della cassa + pettine al passo dei BPM);
-// 3. B suona più veloce o più lento quanto serve per avere i BPM di A (come un giradischi senza
-//    keylock: con differenze entro il 6% l'intonazione cambia di meno di un semitono);
-// 4. B entra sulla battuta giusta, A sfuma mentre B sale, il drop di B arriva circa 8 secondi dopo.
-import {decodeAudio} from "./tags"
+import {mixPlan, timelinePeaks} from "./mix_plan.js"
 
-const SEG = 34          // secondi di ogni pezzo
-const B_LEAD = 8        // secondi di B prima del suo drop
-const ENTER = 6         // quando entra B (secondi dall'inizio della prova)
-
+const SEG = 34
+const MAX_FILE = 45e6
 let current = null
 
-export function stopPreview(fast = false) {
-  if (!current) return
-  const {ctx, gA, gB, srcs, done} = current
-  const t = ctx.currentTime, f = fast ? 0.05 : 0.6
-  for (const g of [gA, gB]) { g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(g.gain.value, t); g.gain.linearRampToValueAtTime(0, t + f) }
-  setTimeout(() => { for (const s of srcs) try { s.stop() } catch (_) {} }, f * 1000 + 50)
-  current = null
-  done && done()
-}
+export const previewing = () => current !== null
+export function stopPreview() { current?.stop() }
 
-export const previewing = () => !!current
-
-// Da chiamare dentro il tocco (iOS vuole l'audio avviato da un gesto)
+// Called from a user gesture, including resume on mobile.
 export function audioContext() {
   const C = window.AudioContext || window.webkitAudioContext
-  window.__a2nCtx = window.__a2nCtx || new C()
-  window.__a2nCtx.resume && window.__a2nCtx.resume()
+  if (!window.__a2nCtx || window.__a2nCtx.state === "closed") window.__a2nCtx = new C()
+  window.__a2nCtx.resume?.()
   return window.__a2nCtx
 }
 
-/**
- * a, b: brani ({bpm, dur, size}); urlA, urlB: indirizzi dei file; dropB: secondi del drop di B.
- * onTick(t, total) durante la prova; onEnd() alla fine. Ritorna una promessa che si risolve quando parte.
- */
-export async function previewTransition({ctx, a, b, urlA, urlB, dropB, onTick, onEnd}) {
-  stopPreview(true)
-  const durA = a.dur || 0, durB = b.dur || 0
-  const startA = Math.max(0, durA - SEG)
-  const startB = Math.max(0, (dropB || durB * 0.3) - (SEG - 10))
-  const [segA, segB] = await Promise.all([segment(ctx, urlA, a.size, durA, startA, SEG), segment(ctx, urlB, b.size, durB, startB, SEG)])
-
-  // Velocità di B per arrivare ai BPM di A (contando anche metà e doppio tempo)
-  let r = 1
-  if (a.bpm && b.bpm) {
-    r = a.bpm / b.bpm
-    if (r > 1.5) r /= 2; else if (r < 0.67) r *= 2
-    if (r < 0.88 || r > 1.12) r = 1
-  }
-  const bpmA = a.bpm || (b.bpm ? b.bpm * r : 0)
-  const pA = bpmA ? 60 / bpmA : 0
-  const phA = bpmA ? beatPhase(segA.buf, bpmA) : 0
-  // (se B va a metà o doppio tempo le sue battute cadono comunque su quelle di A)
-  const phB = b.bpm ? beatPhase(segB.buf, b.bpm) : 0
-
-  // Punto di B da cui partire: B_LEAD secondi (di prova) prima del drop
-  const dropRel = Math.max(0, (dropB || 0) - segB.from)
-  let offB = Math.max(0, Math.min(segB.buf.duration - 12, dropRel - B_LEAD * r))
-  // Entrata sulla battuta: le battute di B (phB + k·pB nel pezzo) devono cadere su quelle di A
-  let tB = ENTER
-  if (pA) {
-    const base = phA - (phB - offB) / r
-    tB = base + Math.round((ENTER - base) / pA) * pA
-    if (tB < 1) tB += pA
-  }
-  const dropAt = tB + (dropRel - offB) / r
-  const total = Math.min(tB + (segB.buf.duration - offB) / r, Math.max(dropAt, tB + B_LEAD) + 8)
-
-  const T0 = ctx.currentTime + 0.12
-  const gA = ctx.createGain(), gB = ctx.createGain()
-  gA.connect(ctx.destination); gB.connect(ctx.destination)
-  const sA = ctx.createBufferSource(); sA.buffer = segA.buf; sA.connect(gA)
-  const sB = ctx.createBufferSource(); sB.buffer = segB.buf; sB.playbackRate.value = r; sB.connect(gB)
-  // A piena finché B è dentro da qualche battuta, poi giù fino al drop; B sale in 6 secondi
-  gA.gain.setValueAtTime(1, T0); gA.gain.setValueAtTime(1, T0 + tB + 3); gA.gain.linearRampToValueAtTime(0, T0 + Math.max(tB + 6, dropAt))
-  gB.gain.setValueAtTime(0, T0); gB.gain.setValueAtTime(0.0001, T0 + tB); gB.gain.linearRampToValueAtTime(1, T0 + tB + 6)
-  gB.gain.setValueAtTime(1, T0 + total - 1.5); gB.gain.linearRampToValueAtTime(0, T0 + total)
-  sA.start(T0, 0); sB.start(T0 + tB, offB)
-  sA.stop(T0 + total); sB.stop(T0 + total + 0.05)
-
-  let raf = 0
-  const me = {ctx, gA, gB, srcs: [sA, sB], done: () => { cancelAnimationFrame(raf); onEnd && onEnd() }}
-  current = me
-  const tick = () => {
-    if (current !== me) return
-    const t = ctx.currentTime - T0
-    if (t >= total) { current = null; me.done(); return }
-    onTick && onTick(Math.max(0, t), total, dropAt)
-    raf = requestAnimationFrame(tick)
-  }
-  raf = requestAnimationFrame(tick)
-  return {total, dropAt, rate: r, bpm: bpmA}
+function check(signal) {
+  if (signal?.aborted) throw signal.reason || new DOMException("Interrotto", "AbortError")
 }
 
-// Un pezzo di brano: prima prova a scaricare solo i byte che servono (MP3 a bitrate costante si
-// lascia tagliare), poi tutto il file se è piccolo. `from` = secondo del brano a cui corrisponde l'inizio.
-async function segment(ctx, url, size, dur, start, len) {
-  if (size && dur) {
-    const bps = size / dur, s = Math.max(0, Math.floor(start * bps)), e = Math.min(size - 1, Math.ceil((start + len) * bps) + 65536)
-    try {
-      const res = await fetch(url, {headers: {Range: `bytes=${s}-${e}`}})
-      if (res.ok) {
-        const whole = res.status === 200
-        const buf = await decodeAudio(await res.arrayBuffer())
-        if (buf && buf.duration > 4) return whole ? {buf, from: 0} : {buf, from: s / bps}
-      }
-    } catch (_) {}
+export async function prepareTransition({ctx, a, b, urlA, urlB, dropB = null, signal}) {
+  check(signal)
+  const controller = new AbortController()
+  const abort = () => controller.abort(signal.reason)
+  signal?.addEventListener("abort", abort, {once: true})
+  let segments
+  try {
+    segments = await Promise.all([
+      segment(ctx, urlA, a, true, null, controller.signal),
+      segment(ctx, urlB, b, false, dropB, controller.signal)
+    ])
+  } catch (error) {
+    controller.abort()
+    throw error
+  } finally {
+    signal?.removeEventListener("abort", abort)
   }
-  if (size && size > 45e6) throw new Error("troppo grande")
-  const res = await fetch(url); if (!res.ok) throw new Error("file")
-  return {buf: await decodeAudio(await res.arrayBuffer()), from: 0}
+  check(signal)
+  const [first, second] = segments
+  const describe = ({buf, from}, bpm) => ({
+    from, duration: buf.duration, bpm, phase: a.bpm && b.bpm ? beatPhase(buf, bpm) : 0
+  })
+  const plan = mixPlan(describe(first, a.bpm), {...describe(second, b.bpm), trackDuration: b.dur}, dropB)
+  const {total, enter, exit, rate, fromA, fromB} = plan
+  const tracks = [
+    {buf: first.buf, start: 0, end: exit, offset: Math.max(0, fromA - first.from), speed: 1},
+    {buf: second.buf, start: enter, end: total, offset: Math.max(0, fromB - second.from), speed: rate}
+  ]
+  const [peaksA, peaksB] = tracks.map(({buf, start, end, offset, speed}) =>
+    timelinePeaks(buf, total, start, end, offset, speed))
+  return {...plan, peaksA, peaksB, play: options => play(ctx, tracks, plan, signal, options)}
+}
+
+function play(ctx, tracks, plan, signal, {from = 0, until, onTick, onEnd} = {}) {
+  check(signal)
+  stopPreview()
+  const {enter, exit, fade, total, gains} = plan
+  until = Number.isFinite(until) ? Math.max(0, Math.min(total, until)) : total
+  from = Number.isFinite(from) ? Math.max(0, from) : 0
+  if (from >= until) { onTick?.(until); onEnd?.(); return }
+  const startTime = ctx.currentTime + 0.008
+  const clock = t => startTime + (t - from)
+  const position = () => Math.min(until, from + Math.max(0, ctx.currentTime - startTime))
+  const nodes = []
+  let raf
+  const session = {stop: () => finish(false)}
+  function finish(natural) {
+    if (current !== session) return
+    current = null
+    signal?.removeEventListener("abort", session.stop)
+    cancelAnimationFrame(raf)
+    for (const {source, gain, start, end} of nodes) {
+      source.onended = null
+      const release = () => { source.disconnect(); gain.disconnect() }
+      const now = ctx.currentTime
+      // Silence the previous slice just before the new one starts when seeking mid-beat.
+      if (!natural && ctx.state === "running" && now > start && now < end) {
+        const stop = Math.min(now + 0.005, end)
+        const level = gain.gain.value
+        gain.gain.cancelScheduledValues(now)
+        gain.gain.setValueAtTime(level, now)
+        gain.gain.linearRampToValueAtTime(0, stop)
+        source.onended = release
+        source.stop(stop)
+        continue
+      }
+      try { source.stop() } catch (_) {}
+      release()
+    }
+    if (natural) { onTick?.(until); onEnd?.() }
+  }
+  function tick() {
+    if (current !== session) return
+    const t = position()
+    if (t >= until) return finish(true)
+    onTick?.(t)
+    if (current === session) raf = requestAnimationFrame(tick)
+  }
+
+  current = session
+  signal?.addEventListener("abort", session.stop, {once: true})
+  try {
+    tracks.forEach(({buf, start, end, offset, speed}, i) => {
+      if (from >= end || until <= start) return
+      // Only source nodes are single-use. Pause, seek and replay all reuse the decoded buffers.
+      const source = ctx.createBufferSource(), gain = ctx.createGain()
+      const at = Math.max(start, from), stop = Math.min(end, until)
+      nodes.push({source, gain, start: clock(at), end: clock(stop)})
+      source.buffer = buf
+      source.playbackRate.value = speed
+      source.connect(gain)
+      gain.connect(ctx.destination)
+      // Short ramps avoid clicks when a seek or a loop cuts through a non-zero waveform.
+      const edge = Math.min(0.005, (stop - at) / 3)
+      const first = at + edge, last = stop - edge
+      gain.gain.setValueAtTime(0, clock(at))
+      gain.gain.linearRampToValueAtTime(gains(first)[i], clock(first))
+      for (const t of [enter, exit, fade]) {
+        if (t > first && t < last) gain.gain.linearRampToValueAtTime(gains(t)[i], clock(t))
+      }
+      gain.gain.linearRampToValueAtTime(gains(last)[i], clock(last))
+      gain.gain.linearRampToValueAtTime(0, clock(stop))
+      // End on the audio clock even if the browser suspends animation frames.
+      if (i === 1 || until <= enter) source.onended = () => finish(true)
+      source.start(clock(at), offset + (at - start) * speed)
+      source.stop(clock(stop))
+    })
+    raf = requestAnimationFrame(tick)
+  } catch (error) {
+    session.stop()
+    throw error
+  }
+}
+
+// A ends at the tail of the decoded file. B keeps room on both sides of the requested cue.
+function windowStart(duration, tail, cue) {
+  const last = Math.max(0, duration - SEG)
+  if (tail) return last
+  const target = Number.isFinite(cue) && cue >= 0 && cue < duration ? cue : duration * 0.3
+  return Math.min(last, Math.max(0, target - (SEG - 10)))
+}
+
+async function segment(ctx, url, track, tail, cue, signal) {
+  const {size, dur} = track
+  const start = windowStart(dur || 0, tail, cue)
+  const partial = size > 1e6 && dur > SEG
+  const begin = partial ? Math.floor(start * size / dur) : 0
+  const end = partial ? Math.min(size - 1, Math.ceil((start + SEG) * size / dur) + 65536) : 0
+  if (partial) {
+    let whole = false
+    try {
+      const response = await fetch(url, {signal, headers: {Range: `bytes=${begin}-${end}`}})
+      if (response.ok) {
+        whole = response.status === 200
+        if (whole && size > MAX_FILE) {
+          await response.body?.cancel()
+          throw new Error("File troppo grande per la prova")
+        }
+        const buf = await decode(ctx, response, signal)
+        if (whole) return fullWindow(ctx, buf, tail, cue)
+        const range = /^bytes (\d+)-(\d+)\/(\d+)/i.exec(response.headers.get("Content-Range") || "")
+        const first = range ? Number(range[1]) : begin
+        const last = range ? Number(range[2]) : end
+        const bytes = range ? Number(range[3]) : size
+        if (!first && last + 1 >= bytes) return fullWindow(ctx, buf, tail, cue)
+        // The bitrate can vary. At EOF the decoded duration gives a better origin than a byte ratio.
+        const from = !first ? 0 : last + 1 >= bytes ? Math.max(0, dur - buf.duration) : first * dur / bytes
+        const needsCue = !tail && Number.isFinite(cue) && cue >= 0 && cue < dur
+        if (buf.duration >= 8 && (!needsCue || (cue >= from && cue < from + buf.duration))) return {buf, from}
+      }
+    } catch (error) {
+      check(signal)
+      if (whole || size > MAX_FILE) throw error
+    }
+  }
+  check(signal)
+  if (size > MAX_FILE) throw new Error("File troppo grande per la prova")
+  const response = await fetch(url, {signal})
+  if (!response.ok) throw new Error("File non disponibile")
+  return fullWindow(ctx, await decode(ctx, response, signal), tail, cue)
+}
+
+// decodeAudioData cannot be cancelled by the browser. Discard its result on abort immediately.
+async function decode(ctx, response, signal) {
+  if (Number(response.headers.get("Content-Length")) > MAX_FILE) {
+    await response.body?.cancel()
+    throw new Error("File troppo grande per la prova")
+  }
+  const bytes = await response.arrayBuffer()
+  check(signal)
+  if (bytes.byteLength > MAX_FILE) throw new Error("File troppo grande per la prova")
+  let abort
+  const cancelled = new Promise((_, reject) => {
+    abort = () => reject(signal.reason || new DOMException("Interrotto", "AbortError"))
+    signal.addEventListener("abort", abort, {once: true})
+  })
+  try {
+    const buf = await Promise.race([ctx.decodeAudioData(bytes), cancelled])
+    if (!buf?.duration) throw new Error("Audio vuoto")
+    return buf
+  } finally {
+    signal.removeEventListener("abort", abort)
+  }
+}
+
+// Some servers ignore Range. Keep only the selected PCM window for subsequent seeks.
+function fullWindow(ctx, buf, tail, cue) {
+  if (buf.duration <= SEG) return {buf, from: 0}
+  const length = Math.round(SEG * buf.sampleRate)
+  const first = tail ? buf.length - length : Math.round(windowStart(buf.duration, false, cue) * buf.sampleRate)
+  const part = ctx.createBuffer(buf.numberOfChannels, length, buf.sampleRate)
+  for (let i = 0; i < buf.numberOfChannels; i++) {
+    part.getChannelData(i).set(buf.getChannelData(i).subarray(first, first + length))
+  }
+  return {buf: part, from: first / buf.sampleRate}
 }
 
 // Dove cade la prima battuta (secondi) nel pezzo: inviluppo della cassa (passa-basso ~160 Hz),
 // salite di energia, poi un pettine al passo dei BPM: vince lo sfasamento che somma più colpi.
 export function beatPhase(buf, bpm) {
+  if (!Number.isFinite(bpm) || bpm <= 0) return 0
   const ch = buf.getChannelData(0), sr = buf.sampleRate
   const hop = Math.max(64, Math.round(sr / 344)), fps = sr / hop, frames = Math.floor(ch.length / hop)
   const a = 1 - Math.exp(-2 * Math.PI * 160 / sr), c = 1 - Math.exp(-2 * Math.PI * 25 / sr)

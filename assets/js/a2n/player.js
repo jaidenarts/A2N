@@ -5,7 +5,7 @@ import {$, $$, esc, use, fmt, isPhone, RM, T, coverHtml, toast, parseKey, keySco
 import {drawWave, peaksStore, latestPeaks, decodePeaks} from "./wave"
 import {decodeAudio, peaksOf} from "./tags"
 import {expiryLabel} from "./expiry"
-import {previewTransition, stopPreview, previewing, audioContext} from "./transition"
+import {openRehearsal} from "./rehearsal"
 
 const audio = new Audio()
 audio.preload = "none"
@@ -14,6 +14,7 @@ let queue = []          // coda: i brani della lista da cui è partito l'ascolto
 let fetchUrl = null     // funzione che chiede al server un URL firmato fresco
 
 export const current = () => cur
+let rehearsal = null
 let switching = false
 const paused = () => audio.paused && !switching
 export const isPlaying = () => !!cur && !paused()
@@ -101,6 +102,7 @@ export const previewLabel = t => preview(t).label
 
 export function playDrop(track, list) {
   if (!track) return
+  rehearsal?.close("switch")
   const {seconds, label} = preview(track)
   if (cur?.id === track.id) {
     if (list) queue = list
@@ -119,6 +121,7 @@ function clearRow(id) {
 
 export async function play(track, list, opts = {}) {
   if (!track) return
+  rehearsal?.close("switch")
   if (list) queue = list
   if (cur && cur.id === track.id) { audio.paused ? audio.play() : audio.pause(); return }
   track.peaks = latestPeaks(track.id, track.peaks)
@@ -170,7 +173,15 @@ function lockScreen(t) {
     const ty = T[t.type] || T.original
     MS.metadata = new MediaMetadata({title: t.title, artist: [t.artist, t.bpm && `${t.bpm} BPM`, t.key].filter(Boolean).join(" · "), album: `A2N · ${ty.label}`, artwork: art})
   } catch (_) {}
-  const on = (a, f) => { try { MS.setActionHandler(a, f) } catch (_) {} }
+  const on = (a, f) => {
+    try {
+      MS.setActionHandler(a, event => {
+        if (!rehearsal) return f(event)
+        if (a === "play") rehearsal.resume()
+        if (a === "pause") rehearsal.pause()
+      })
+    } catch (_) {}
+  }
   on("play", () => audio.play()); on("pause", () => audio.pause())
   on("nexttrack", () => step(1)); on("previoustrack", () => { if (audio.currentTime > 4) audio.currentTime = 0; else step(-1) })
   on("seekto", d => { if (d.seekTime != null) { if (d.fastSeek && "fastSeek" in audio) audio.fastSeek(d.seekTime); else audio.currentTime = d.seekTime; setPos() } })
@@ -214,7 +225,7 @@ function upgradeWave(track, url) {
   const idle = window.requestIdleCallback || (f => setTimeout(f, 1))
   setTimeout(() => idle(async () => {
     // cambiato brano o prova del passaggio in corso? niente scaricamenti in più adesso
-    if (!cur || cur.id !== track.id || previewing()) { upgraded.delete(track.id); return }
+    if (!cur || cur.id !== track.id || rehearsal) { upgraded.delete(track.id); return }
     try {
       const res = await fetch(url); if (!res.ok) return
       const peaks = peaksOf(await decodeAudio(await res.arrayBuffer()))
@@ -228,10 +239,13 @@ function upgradeWave(track, url) {
   }), 4000)
 }
 
-export function toggle() { if (cur) audio.paused ? audio.play() : audio.pause() }
+export function toggle() {
+  if (rehearsal) return rehearsal.toggle()
+  if (cur) audio.paused ? audio.play() : audio.pause()
+}
 
 export function step(d) {
-  if (!queue.length) return
+  if (rehearsal || !queue.length) return
   const i = queue.findIndex(t => t.id === (cur && cur.id))
   if (i < 0) return
   const next = queue[(i + d + queue.length) % queue.length]
@@ -239,7 +253,7 @@ export function step(d) {
   if ($("#np")) fillNP()
 }
 
-export function seek(frac) { if (audio.duration) audio.currentTime = frac * audio.duration }
+export function seek(frac) { if (!rehearsal && audio.duration) audio.currentTime = frac * audio.duration }
 
 // Se il brano cambia (tipo, "In set") aggiorna i dati senza interrompere
 export function refresh(track) {
@@ -407,7 +421,7 @@ function fillPhone(el, t) {
       <canvas id="npwave" data-seek aria-label="Posizione nel brano"></canvas><div class="tm num"><span data-cur>${fmt(audio.currentTime)}</span><span data-dur>${fmt(t.dur || audio.duration)}</span></div>
       ${ctlHtml()}
       ${npActs(t)}
-      <div class="more-hint" aria-hidden="true">${use("down")}</div>
+      ${nextShortcut(t)}
     </div>
     <div class="npmore">${statsCard(t)}${mixCard(t, false)}${wheelCard(t)}${lifeCard(t)}${nextCard(t)}</div></div>`
   if (!mixCache.has(t.id)) loadMix(t)
@@ -501,22 +515,40 @@ function loadMix(t) {
   })
 }
 
+function mixRow(t, m, queued) {
+  const delta = queued ? (m.bpm ? m.bpm + " BPM" : "") : bpmDelta(t.bpm, m.bpm)
+  return `<div class="mxrow">
+    <button class="mx" ${queued ? "data-qplay" : "data-mixplay"}="${m.id}">
+      <span class="art">${coverHtml(m)}</span>
+      <span class="tx"><b>${esc(m.title)}</b><span>${esc(m.artist || "")}</span></span>
+      <span class="kk" style="--kc:${keyColor(m.key)}">${esc(m.key || "")}</span>
+      <span class="dd num">${esc(delta)}</span>
+    </button>
+    <button class="tryx" data-trymix="${m.id}" ${queued ? "data-queued" : ""} aria-label="Prova il passaggio verso ${esc(m.title)}" title="Prova il passaggio">${use("mix")}<span>Prova</span></button>
+  </div>`
+}
+
 function mixHtml(t, list) {
   if (!list.length) return `<p class="none">${parseKey(t.key) || t.bpm ? "Nessun brano compatibile in libreria o nella tua lista, per ora." : "Servono BPM o tonalità: aggiungili da <b>Info</b>."}</p>`
-  return list.map(m => `<div class="mxrow"><button class="mx" data-mixplay="${m.id}">
-    <span class="art">${coverHtml(m)}</span>
-    <span class="tx"><b>${esc(m.title)}</b><span>${esc(m.artist || "")}</span></span>
-    <span class="kk" style="--kc:${keyColor(m.key)}">${esc(m.key || "")}</span>
-    <span class="dd num">${bpmDelta(t.bpm, m.bpm)}</span></button>
-    <button class="tryx" data-trymix="${m.id}" aria-label="Prova il passaggio verso ${esc(m.title)}" title="Prova il passaggio">${use("mix")}<span>Prova</span></button></div>`).join("")
+  return list.map(m => mixRow(t, m, false)).join("")
+}
+
+function upcoming(t) {
+  const i = queue.findIndex(q => q.id === t.id)
+  if (i < 0) return []
+  return Array.from({length: Math.min(3, queue.length - 1)}, (_, n) => queue[(i + n + 1) % queue.length])
+}
+
+function nextShortcut(t) {
+  const next = upcoming(t)[0]
+  if (!next) return `<div class="more-hint" aria-hidden="true">${use("down")}</div>`
+  return `<button class="pass-shortcut" data-trymix="${next.id}" data-queued>${use("mix")}<span>Prova con <b>${esc(next.title)}</b></span></button>`
 }
 
 function nextHtml(t) {
-  const i = queue.findIndex(q => q.id === t.id)
-  const up = queue.length > 1 ? [1, 2, 3].map(d => queue[(i + d + queue.length) % queue.length]).filter(q => q && q.id !== t.id) : []
-  const seen = new Set(); const list = up.filter(q => !seen.has(q.id) && seen.add(q.id))
+  const list = upcoming(t)
   if (!list.length) return `<p class="none">Avvia un brano da una lista per avere la coda.</p>`
-  return list.map(q => `<button class="mx" data-qplay="${q.id}"><span class="art">${coverHtml(q)}</span><span class="tx"><b>${esc(q.title)}</b><span>${esc(q.artist || "")}</span></span><span class="kk" style="--kc:${keyColor(q.key)}">${esc(q.key || "")}</span><span class="dd num">${q.bpm ? q.bpm + " BPM" : ""}</span></button>`).join("")
+  return list.map(q => mixRow(t, q, true)).join("")
 }
 
 export function playFromNP(kind, id) {
@@ -526,7 +558,7 @@ export function playFromNP(kind, id) {
 
 export function closeNP(instant, speed = 0) {
   const el = $("#np"); if (!el || el.classList.contains("out")) return
-  if (previewing()) stopPreview()
+  rehearsal?.close()
   const scrim = $("#np-scrim"), app = document.getElementById("app")
   if (instant || RM()) { document.body.classList.remove("np-open"); el.remove(); scrim?.remove(); return }
   // Scende dal punto in cui si trova (anche a metà di un trascinamento) e, dopo un gesto veloce,
@@ -660,52 +692,45 @@ audio.addEventListener("pause", syncButtons)
 audio.addEventListener("ended", () => step(1))
 audio.addEventListener("loadedmetadata", () => { $$("[data-dur]").forEach(el => { el.textContent = fmt(audio.duration) }) })
 
-// ---- Prova il passaggio (dal lettore grande, "Si mixa con") ----
-// Il brano in ascolto si mette in pausa, si sente la sua fine che sfuma nel drop dell'altro,
-// poi si torna al punto di prima (e se stava suonando riprende).
-async function tryMix(id, btn) {
-  const t = cur, m = (mixCache.get(t && t.id) || []).find(x => x.id === id)
-  if (!t || !m) return
-  if (previewing()) { stopPreview(); return }
-  const ctx = audioContext()            // dentro il tocco: su iPhone l'audio parte solo così
-  const wasPlaying = !audio.paused, pos = audio.currentTime
+// The original player stays parked at its current position throughout the rehearsal.
+function tryMix(btn) {
+  if (rehearsal || !cur || switching) return
+  const a = cur, id = btn.dataset.trymix
+  const list = btn.hasAttribute("data-queued") ? queue : mixCache.get(a.id) || []
+  const b = list.find(x => x.id === id)
+  if (!b || a.id === b.id) return
+  const wasPlaying = !audio.paused
+  const cue = validCue(b.cue, b.dur) ? {seconds: cueSeconds(b.cue), label: "Cue"} : null
+  const peaks = latestPeaks(b.id, b.peaks)
+  const source = cue || (peaks.length >= 40 && b.dur && peaks.some(x => Math.abs(x - peaks[0]) > 5)
+    ? {seconds: Math.floor(dropPoint(peaks) * b.dur), label: "Drop stimato"} : null)
   audio.pause()
-  const bar = tryBar(t, m)
-  btn && btn.classList.add("busy")
-  try {
-    m.peaks = latestPeaks(m.id, m.peaks)
-    const [urlA, urlB] = await Promise.all([urlFor(t.id, t), urlFor(m.id, m)])
-    const drop = preview(m).seconds
-    const res = await previewTransition({ctx, a: t, b: m, urlA, urlB, dropB: drop,
-      onTick: (s, total, dropAt) => bar.tick(s, total, dropAt),
-      onEnd: () => { bar.close(); if (cur && cur.id === t.id) { try { audio.currentTime = pos } catch (_) {} if (wasPlaying) audio.play() } }})
-    bar.ready(res)
-  } catch (_) {
-    bar.close(); toast("Non riesco a preparare il passaggio")
-    if (wasPlaying) audio.play()
-  } finally { btn && btn.classList.remove("busy") }
-}
-
-function tryBar(a, b) {
-  $(".trybar")?.remove()
-  const el = document.createElement("div"); el.className = "trybar"; el.setAttribute("role", "status")
-  el.innerHTML = `<div class="tb-t"><b>Passaggio</b><span>${esc(a.title)} → ${esc(b.title)}</span></div>
-    <div class="tb-p"><i></i><em></em></div><span class="tb-s num">Preparo…</span>
-    <button class="ib" data-stoptry aria-label="Ferma la prova">${use("x")}</button>`
-  ;($("#np") || document.body).append(el)
-  const fill = $(".tb-p i", el), mark = $(".tb-p em", el), label = $(".tb-s", el)
-  return {
-    ready(res) { label.textContent = res.rate !== 1 && res.bpm ? `portato a ${Math.round(res.bpm)} BPM` : "a tempo" },
-    tick(s, total, dropAt) { fill.style.width = `${(s / total) * 100}%`; mark.style.left = `${(dropAt / total) * 100}%`; mark.style.display = "block" },
-    close() { el.classList.add("out"); setTimeout(() => el.remove(), 250) },
-  }
+  rehearsal = openRehearsal({
+    a, b, source,
+    urls: () => Promise.all([urlFor(a.id, a), urlFor(b.id, b)]),
+    finish(mode, position) {
+      rehearsal = null
+      if (mode === "switch" || a.id !== cur?.id) return
+      if (mode === "continue") {
+        const nextQueue = queue.some(q => q.id === id) ? queue : list
+        play(b, nextQueue, {seconds: position})
+        $("#np .npscroll")?.scrollTo(0, 0)
+        $("#np [data-toggle]")?.focus({preventScroll: true})
+        return
+      }
+      if (mode === "error") toast("Non riesco a preparare questo passaggio")
+      const trigger = btn.isConnected ? btn : $(`#np [data-trymix="${id}"]`) || $("#np [data-closenp]")
+      trigger?.focus({preventScroll: true})
+      if (wasPlaying) audio.play().catch(() => toast("Premi play per riprendere il brano"))
+    }
+  })
+  rehearsal.prepare()
 }
 
 // Comandi globali del lettore (funzionano su ogni pagina)
 document.addEventListener("click", e => {
   const tm = e.target.closest("[data-trymix]")
-  if (tm) return tryMix(tm.dataset.trymix, tm)
-  if (e.target.closest("[data-stoptry]")) return stopPreview()
+  if (tm) return tryMix(tm)
   const m = e.target.closest("[data-mixplay],[data-qplay]")
   if (m) return playFromNP(m.dataset.qplay ? "q" : "m", m.dataset.qplay || m.dataset.mixplay)
   const b = e.target.closest("[data-toggle],[data-step],[data-np],[data-closenp]"); if (!b) return
@@ -747,7 +772,7 @@ document.addEventListener("pointerup", endScrub)
 document.addEventListener("pointercancel", endScrub)
 // Tastiera: spazio play/pausa, ← → brano precedente/successivo, F lettore grande, / cerca, Esc chiude
 document.addEventListener("keydown", e => {
-  if (e.defaultPrevented || e.target.closest("#deck")) return
+  if (rehearsal || e.defaultPrevented || e.target.closest("#deck")) return
   if (e.key === "Escape" && $("#np") && !document.querySelector(".menu,.sheet,.modal")) closeNP()
   if (e.metaKey || e.ctrlKey || e.altKey) return
   if (e.target.closest("input,textarea,select,[contenteditable]") || document.querySelector(".menu,.sheet,.modal")) return
