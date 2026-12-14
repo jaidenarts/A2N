@@ -119,8 +119,10 @@ export async function play(track, list, opts = {}) {
     await audio.play()
     setTimeout(() => prefetchAround(track.id), 1500)
     upgradeWave(track, url)
-  } catch (_) {
-    toast("Non riesco a far partire il brano")
+  } catch (e) {
+    // Tocchi veloci su più brani: il play() del brano lasciato viene interrotto dal successivo
+    // (AbortError). Non è un errore: l'avviso serve solo se è il brano scelto per ultimo a non partire.
+    if (cur && cur.id === track.id && e?.name !== "AbortError") toast("Non riesco a far partire il brano")
   } finally {
     if (cur && cur.id === track.id) { switching = false; syncButtons() }
   }

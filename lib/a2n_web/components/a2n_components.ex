@@ -222,12 +222,13 @@ defmodule A2NWeb.A2NComponents do
       <div>
         <div class="tt">{@track.title}</div>
         <div class="ar">{@track.artist}</div>
+        <%!-- Colonne fisse (tipo · BPM · tonalità · stato): una riga sotto l'altra i valori stanno in colonna --%>
         <div class="mmeta">
           <span class="tp" style={"--tc:#{type_color(@track.type)}"}>{type_label(@track.type)}</span>
-          <span :if={@track.bpm} class="num">{@track.bpm} BPM</span>
-          <span :if={@track.key} style={"color:#{key_color(@track.key)};font-weight:600"}>{@track.key}</span>
-          <span :if={@left} class="num" style={"color:#{if @hot, do: "#ff8a4c", else: "var(--ink-3)"}"}>· {@left}</span>
-          <span :if={!@left && @track.in_set}>· In set</span>
+          <span class="m-bpm num">{@track.bpm}<small :if={@track.bpm}>BPM</small></span>
+          <span class="m-key" style={@track.key && "color:#{key_color(@track.key)}"}>{@track.key}</span>
+          <span :if={@left} class={["m-st num", @hot && "hot"]}>{@left}</span>
+          <span :if={!@left && @track.in_set} class="m-st">In set</span>
         </div>
       </div>
       <div class="c-wave">

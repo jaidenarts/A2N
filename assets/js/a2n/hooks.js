@@ -563,7 +563,34 @@ function resetViewport() {
   if (window.scrollY || (window.visualViewport && window.visualViewport.offsetTop)) window.scrollTo(0, 0)
   const h = document.documentElement.style
   h.minHeight = "calc(100% + 1px)"
-  requestAnimationFrame(() => { h.minHeight = "" })
+  requestAnimationFrame(() => { h.minHeight = ""; fixShrink() })
+}
+
+// iOS 26, app sulla schermata Home: a volte la finestra parte (o resta, dopo la tastiera) più bassa
+// di ~60 punti dello schermo. La barra sotto sale e sotto resta una fascia nera fino a quando l'app
+// non viene chiusa. Nascondere e rimostrare per un istante il contenitore a tutta altezza costringe
+// WebKit a rimisurare la finestra. Si fa solo quando l'altezza è davvero sbagliata.
+// Solo iPhone/iPad: sulle app installate su computer la finestra non coincide con lo schermo
+const inApp = navigator.standalone === true && /iP(hone|ad|od)/.test(navigator.userAgent + (navigator.maxTouchPoints > 1 ? " iPad" : ""))
+function screenH() { return innerWidth < innerHeight ? Math.max(screen.width, screen.height) : Math.min(screen.width, screen.height) }
+export function fixShrink() {
+  if (!inApp || typing()) return false
+  const gap = screenH() - innerHeight
+  if (gap < 3 || gap > 140) return false
+  const app = document.querySelector(".app"), main = document.getElementById("main")
+  if (!app) return false
+  const top = main ? main.scrollTop : 0
+  app.style.display = "none"
+  void app.offsetHeight
+  app.style.display = ""
+  if (main) main.scrollTop = top
+  return true
+}
+if (inApp) {
+  // Prima misura subito, poi qualche controllo nei primi secondi (sotto la schermata d'avvio)
+  for (const ms of [0, 250, 700, 1500, 3000]) setTimeout(fixShrink, ms)
+  window.addEventListener("resize", () => setTimeout(fixShrink, 150))
+  window.addEventListener("orientationchange", () => setTimeout(fixShrink, 300))
 }
 document.addEventListener("focusout", () => setTimeout(resetViewport, 80))
 window.visualViewport?.addEventListener("resize", () => setTimeout(resetViewport, 120))
@@ -572,6 +599,8 @@ window.addEventListener("pageshow", () => setTimeout(resetViewport, 120))
 
 // Avvio (brand book, tavola 05): una volta per sessione
 export function splash() {
+  // La scritta si centra sull'altezza dello schermo, come nell'immagine d'avvio di iOS
+  if (inApp) document.documentElement.style.setProperty("--scrh", screenH() + "px")
   const sp = document.getElementById("splash"); if (!sp) return
   let seen = false
   try { seen = sessionStorage.getItem("a2n-splash") === "1"; sessionStorage.setItem("a2n-splash", "1") } catch (_) {}

@@ -49,14 +49,17 @@ defmodule A2NWeb.Layouts do
         </div>
         <div class="me">
           <.avatar user={A2NWeb.Present.owner(%{owner_id: @current_user.id}, @ctx)} size="" />
+          <%!-- Nome e stato delle notifiche a sinistra, Profilo ed Esci come icone a destra: niente link sottolineati in pila --%>
           <div class="who">
             <b>{A2NWeb.Present.user_name(@current_user)}</b>
-            <button type="button" class="linkish" data-profile data-name={A2NWeb.Present.user_name(@current_user)}>Profilo</button>
-            <span :if={@nav.vapid}>
-              <button type="button" class="linkish" data-enablepush data-vapid={@nav.vapid}>Attiva notifiche</button>
-            </span>
-            <.link href={~p"/sign-out"} method="delete" class="linkish">Esci</.link>
+            <button :if={@nav.vapid} type="button" class="pushst" data-enablepush data-vapid={@nav.vapid}>Attiva notifiche</button>
           </div>
+          <button type="button" class="meb" data-profile data-name={A2NWeb.Present.user_name(@current_user)} aria-label="Profilo" title="Profilo">
+            <.ic name="gear" />
+          </button>
+          <.link href={~p"/sign-out"} method="delete" class="meb" aria-label="Esci" title="Esci">
+            <.ic name="signout" />
+          </.link>
         </div>
       </aside>
       <main class="main" id="main">

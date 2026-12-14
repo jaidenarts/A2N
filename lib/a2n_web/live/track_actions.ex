@@ -246,7 +246,10 @@ defmodule A2NWeb.TrackActions do
      }, socket}
   end
 
+  # La pagina ha già spostato la riga: il server prende subito lo stesso ordine, così nessun
+  # aggiornamento della pagina (nemmeno quello che arriva dopo il salvataggio) la riporta indietro.
   def handle("reorder", %{"crate_id" => crate_id, "ids" => ids}, socket) when is_list(ids) do
+    socket = reorder_assigns(socket, crate_id, ids)
     Queries.reorder_crate(crate_id, ids, me(socket))
     {:noreply, socket}
   end
@@ -329,4 +332,12 @@ defmodule A2NWeb.TrackActions do
       c -> c.name
     end
   end
+
+  defp reorder_assigns(%{assigns: %{crate_id: crate_id, tracks: tracks}} = socket, crate_id, ids)
+       when is_list(tracks) do
+    order = ids |> Enum.with_index() |> Map.new()
+    Phoenix.Component.assign(socket, :tracks, Enum.sort_by(tracks, &Map.get(order, &1.id, length(ids))))
+  end
+
+  defp reorder_assigns(socket, _crate_id, _ids), do: socket
 end

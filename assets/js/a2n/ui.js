@@ -13,9 +13,13 @@ export const RM = () => mqRM.matches
 
 export function toast(m) {
   const box = $("#toasts"); if (!box) return
+  // Lo stesso avviso già a schermo non si ripete in pila: resta lì un po' di più
+  const same = [...box.children].find(t => t.textContent === m && !t.classList.contains("out"))
+  if (same) { clearTimeout(same._t); same._t = setTimeout(() => dismiss(same), 2600); return }
   const el = document.createElement("div"); el.className = "toast"; el.textContent = m; box.append(el)
-  setTimeout(() => { el.classList.add("out"); setTimeout(() => el.remove(), 260) }, 2600)
+  el._t = setTimeout(() => dismiss(el), 2600)
 }
+function dismiss(el) { el.classList.add("out"); setTimeout(() => el.remove(), 260) }
 
 export function modal(html, onReady) {
   const prev = document.activeElement
