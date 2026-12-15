@@ -96,10 +96,11 @@ defmodule A2N.MixProject do
       "ecto.reset": ["ecto.drop", "ecto.setup"],
       test: ["ash.setup --quiet", "test"],
       "assets.setup": ["esbuild.install --if-missing"],
-      "assets.build": ["compile", "esbuild a2n_css", "esbuild a2n"],
+      "assets.build": ["compile", "esbuild a2n_css", "esbuild a2n", "esbuild a2n_worker"],
       "assets.deploy": [
         "esbuild a2n_css --minify",
         "esbuild a2n --minify",
+        "esbuild a2n_worker --minify",
         "phx.digest"
       ],
       precommit: ["compile --warnings-as-errors", "deps.unlock --unused", "format", "test"]

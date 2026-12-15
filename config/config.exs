@@ -86,10 +86,17 @@ config :phoenix_live_view,
 config :esbuild,
   version: "0.25.4",
   a2n: [
+    # --splitting: la prova del passaggio (rehearsal.js e dintorni) diventa un file a parte, scaricato
+    # solo quando la apri; richiede i moduli ES (<script type="module"> nel layout)
     args:
-      ~w(js/app.js js/stretch_worker.js --bundle --target=es2022 --outdir=../priv/static/assets/js --external:/fonts/* --external:/images/* --alias:@=.),
+      ~w(js/app.js --bundle --splitting --format=esm --target=es2022 --outdir=../priv/static/assets/js --external:/fonts/* --external:/images/* --alias:@=.),
     cd: Path.expand("../assets", __DIR__),
     env: %{"NODE_PATH" => [Path.expand("../deps", __DIR__), Mix.Project.build_path()]}
+  ],
+  # Il worker del time-stretch resta un file classico a sé: new Worker(url) senza type: "module"
+  a2n_worker: [
+    args: ~w(js/stretch_worker.js --bundle --target=es2022 --outdir=../priv/static/assets/js),
+    cd: Path.expand("../assets", __DIR__)
   ],
   # Il CSS: esbuild unisce reset.css e a2n.css e aggiunge i prefissi che servono a Safari 16 e Chrome recenti
   a2n_css: [

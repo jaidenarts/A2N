@@ -47,6 +47,10 @@ defmodule A2NWeb.Endpoint do
     pass: ["*/*"],
     json_decoder: Phoenix.json_library()
 
+  # Dati della richiesta negli errori di Sentry (password, token e sessione oscurati da Sentry).
+  # Senza SENTRY_DSN non parte niente. Sentry.PlugCapture non serve: è per Cowboy, qui c'è Bandit.
+  plug Sentry.PlugContext
+
   plug Plug.MethodOverride
   plug Plug.Head
   plug Plug.Session, @session_options

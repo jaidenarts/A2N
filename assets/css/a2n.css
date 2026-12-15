@@ -1084,6 +1084,8 @@ body.scrubbing{user-select:none;-webkit-user-select:none}
 .tryx svg,.pass-shortcut svg{width:21px;height:21px;flex:none}
 @media (hover:hover){.tryx:hover,.pass-shortcut:hover{background:#ffffff1a}}
 .tryx:active,.pass-shortcut:active{transform:scale(.96)}
+/* Primo uso della prova: mentre si scarica il suo modulo il pulsante si spegne un attimo */
+.tryx.busy,.pass-shortcut.busy{opacity:.55;pointer-events:none}
 .mxrow .mx{grid-template-columns:44px minmax(0,1fr) auto auto;gap:10px}
 @container mixrow (max-width:375px){
   .mxrow .mx{grid-template-columns:40px minmax(0,1fr) auto;grid-template-rows:20px 20px;gap:0 10px}

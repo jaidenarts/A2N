@@ -3,7 +3,6 @@
 import {$, $$, esc, use, isPhone, RM, toast, modal, openMenu, closeMenu, afterMenu as later, TYPES, T, coverHtml, sheetHead, trackOf} from "./ui"
 import * as Player from "./player"
 import {drawAll} from "./wave"
-import {readTags, audioShape, guessType} from "./tags"
 import {crateFeedback} from "./crate_motion"
 import {expiryLabel} from "./expiry"
 
@@ -463,6 +462,9 @@ export const Page = {
   async addFiles(files) {
     const audio = files.filter(f => /^audio\//.test(f.type) || /\.(mp3|wav|aiff?|flac|m4a)$/i.test(f.name))
     if (!audio.length) return toast("File illeggibile. Scegli un altro brano.")
+    // La lettura dei tag (ID3 e simili) serve solo qui: si scarica al primo caricamento di brani
+    let readTags, audioShape, guessType
+    try { ({readTags, audioShape, guessType} = await import("./tags")) } catch (_) { return toast("Non riesco a preparare il caricamento: riprova") }
     const active = () => this.el.isConnected && window.A2N_PAGE === this
     const pending = new Set($$("[data-up-key]", this.el).map(row => row.dataset.upKey))
     const good = []

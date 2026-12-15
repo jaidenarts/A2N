@@ -76,7 +76,9 @@
     <%!-- Niente preload del font: in produzione phx.digest riscrive l'indirizzo nel CSS (con l'hash) e un preload
          verso un indirizzo diverso farebbe scaricare il font due volte. Lo chiede il CSS, dallo stesso server. --%>
     <link phx-track-static rel="stylesheet" href={~p"/assets/css/app.css"} />
-    <script defer phx-track-static type="text/javascript" src={~p"/assets/js/app.js"}>
+    <%!-- Modulo ES: esbuild divide il codice e la prova del passaggio si scarica solo quando serve.
+         I moduli partono già dopo il parsing della pagina, come defer. --%>
+    <script phx-track-static type="module" src={~p"/assets/js/app.js"}>
     </script>
   </head>
   <body data-stretch-worker={~p"/assets/js/stretch_worker.js"}>

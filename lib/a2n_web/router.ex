@@ -41,8 +41,9 @@ defmodule A2NWeb.Router do
   scope "/", A2NWeb do
     pipe_through :browser
 
+    # Sentry.LiveViewHook per primo: gli errori nelle pagine arrivano con vista, evento e parametri
     ash_authentication_live_session :app,
-      on_mount: [{A2NWeb.LiveUserAuth, :live_user_required}, A2NWeb.Nav] do
+      on_mount: [Sentry.LiveViewHook, {A2NWeb.LiveUserAuth, :live_user_required}, A2NWeb.Nav] do
       live "/", LibraryLive, :index
       live "/proposte", ProposalsLive, :index
       live "/personale", PersonalLive, :index

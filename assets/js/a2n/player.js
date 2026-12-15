@@ -3,9 +3,14 @@
 // lettore grande su telefono e desktop con trascinamento verso il basso per chiudere.
 import {$, $$, esc, use, fmt, isPhone, RM, T, coverHtml, toast, parseKey, keyScore, keyColor, bpmDelta, mixes} from "./ui"
 import {drawWave, peaksStore, latestPeaks, decodePeaks} from "./wave"
-import {decodeAudio, peaksOf} from "./tags"
 import {expiryLabel} from "./expiry"
-import {openRehearsal} from "./rehearsal"
+// La prova del passaggio (~60 KB con audio, filtri e time-stretch) si scarica solo al primo uso:
+// all'avvio dell'app non serve. Si comincia a scaricarla appena dito o mouse vanno su "Prova".
+let rehearsalModule = null
+const loadRehearsal = () => rehearsalModule ||= import("./rehearsal").catch(e => { rehearsalModule = null; throw e })
+for (const ev of ["pointerover", "focusin"]) {
+  document.addEventListener(ev, e => { if (e.target.closest?.("[data-trymix]")) loadRehearsal().catch(() => {}) }, {passive: true})
+}
 
 const audio = new Audio()
 audio.preload = "none"
@@ -227,6 +232,7 @@ function upgradeWave(track, url) {
     if (!cur || cur.id !== track.id || rehearsal) { upgraded.delete(track.id); return }
     try {
       const res = await fetch(url); if (!res.ok) return
+      const {decodeAudio, peaksOf} = await import("./tags")
       const peaks = peaksOf(await decodeAudio(await res.arrayBuffer()))
       const page = window.A2N_PAGE; if (!page) return
       page.pushEvent("reshape", {id: track.id, peaks})
@@ -741,19 +747,30 @@ audio.addEventListener("ended", () => step(1))
 audio.addEventListener("loadedmetadata", () => { $$("[data-dur]").forEach(el => { el.textContent = fmt(audio.duration) }) })
 
 // The original player stays parked at its current position throughout the rehearsal.
-function tryMix(btn) {
-  if (rehearsal || !cur || switching) return
+let rehearsalOpening = false
+async function tryMix(btn) {
+  if (rehearsal || rehearsalOpening || !cur || switching) return
   const a = cur, id = btn.dataset.trymix
   const list = btn.hasAttribute("data-queued") ? queue : mixCache.get(a.id) || []
   const b = list.find(x => x.id === id)
   if (!b || a.id === b.id) return
+  // Primo uso: si scarica il modulo. Intanto il brano continua a suonare.
+  rehearsalOpening = true
+  btn.classList.add("busy")
+  let mod
+  try { mod = await loadRehearsal() } catch (_) { return toast("Non riesco a caricare la prova del passaggio") } finally {
+    rehearsalOpening = false
+    btn.classList.remove("busy")
+  }
+  // Nel frattempo è cambiato brano o si è chiuso il lettore grande: niente prova
+  if (rehearsal || !cur || cur.id !== a.id || !$("#np")) return
   const wasPlaying = !audio.paused
   const cue = validCue(b.cue, b.dur) ? {seconds: cueSeconds(b.cue), label: "Cue"} : null
   const peaks = latestPeaks(b.id, b.peaks)
   const source = cue || (peaks.length >= 40 && b.dur && peaks.some(x => Math.abs(x - peaks[0]) > 5)
     ? {seconds: Math.floor(dropPoint(peaks) * b.dur), label: "Drop stimato"} : null)
   audio.pause()
-  rehearsal = openRehearsal({
+  rehearsal = mod.openRehearsal({
     a, b, source,
     urls: () => Promise.all([urlFor(a.id, a), urlFor(b.id, b)]),
     finish(mode, position) {

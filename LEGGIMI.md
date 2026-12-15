@@ -52,7 +52,13 @@ La macchina resta sempre accesa (`min_machines_running = 1`): serve per gli avvi
 
 ## Errori
 
-Facoltativo: crea un progetto su sentry.io e salva la chiave con `fly secrets set SENTRY_DSN=...`. Senza, l'app funziona uguale.
+Facoltativo, ma senza non si vede nessun errore di produzione. L'app è già pronta (gestore dei log, dati della richiesta con le password oscurate, contesto delle LiveView): manca solo la chiave.
+
+1. Su sentry.io crea un progetto di tipo **Elixir** e copia il **DSN** (Settings → Client Keys).
+2. `fly secrets set SENTRY_DSN=<il DSN> -a a2n-dj` (la macchina riparte da sola).
+3. Prova: `fly ssh console -a a2n-dj -C "/app/bin/a2n rpc 'Sentry.capture_message(\"Prova da A2N\", result: :sync) |> IO.inspect()'"`. Deve stampare `{:ok, ...}` e il messaggio compare su sentry.io.
+
+Senza `SENTRY_DSN` l'app funziona uguale e Sentry non manda niente.
 
 ## Test
 
