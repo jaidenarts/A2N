@@ -121,7 +121,7 @@ export const T = Object.fromEntries(TYPES.map(t => [t.id, t]))
 
 export function coverHtml(t, tag = "div") {
   return t && t.cover
-    ? `<${tag} class="cover" style="--cover:url('${t.cover}') center/cover no-repeat"></${tag}>`
+    ? `<${tag} class="cover"><img src="${t.cover}" alt="" loading="lazy" decoding="async"></${tag}>`
     : `<${tag} class="cover fb" style="--fp:${(t && t.fp) || "50% 50%"}"></${tag}>`
 }
 

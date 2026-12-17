@@ -2,14 +2,17 @@
 //
 // - Grafica dell'app (CSS, JS, icone, font): dalla memoria del telefono, sempre (i nomi cambiano a
 //   ogni versione, quindi non diventano mai vecchi).
-// - Copertine (/cover/…): dalla memoria, scaricate una volta sola; si vedono anche offline.
+// - Copertine (/cover/…, /crate-cover/…): dalla memoria, scaricate una volta sola; si vedono anche offline
+//   e restano anche quando cambia la versione dell'app.
 // - Pagine: si mostra subito l'ultima versione salvata e intanto si scarica quella nuova. Appena la
 //   pagina si collega, LiveView la aggiorna con i dati freschi: l'app si apre all'istante anche con
 //   poco segnale. Se la copia è più vecchia di 3 giorni si aspetta la rete.
 // - Uscendo (Esci) la memoria delle pagine e delle copertine si svuota.
 // Non passano di qui: audio, download, ZIP, caricamenti e la connessione in tempo reale.
-const V = "v3"
-const STATIC = `a2n-static-${V}`, COVERS = `a2n-covers-${V}`, PAGES = `a2n-pages-${V}`
+const V = "v4"
+// Le copertine non hanno versione: il loro indirizzo cambia solo se cambia l'immagine, quindi restano
+// valide fra un aggiornamento e l'altro (prima ogni cambio di V le buttava tutte e si riscaricavano)
+const STATIC = `a2n-static-${V}`, COVERS = "a2n-covers", PAGES = `a2n-pages-${V}`
 const KEEP = [STATIC, COVERS, PAGES]
 const MAX_COVERS = 400, MAX_PAGES = 30, PAGE_MAX_AGE = 3 * 24 * 3600 * 1000
 
@@ -40,24 +43,38 @@ self.addEventListener("fetch", event => {
   if (req.method !== "GET" || SKIP.test(url.pathname)) return
 
   if (/^\/(assets|images|fonts)\//.test(url.pathname) || url.pathname === "/manifest.webmanifest") {
-    event.respondWith(cacheFirst(STATIC, req, 80))
-  } else if (url.pathname.startsWith("/cover/")) {
-    event.respondWith(cacheFirst(COVERS, req, MAX_COVERS))
+    event.respondWith(cacheFirst(event, STATIC, req, 80))
+  } else if (/^\/(crate-)?cover\//.test(url.pathname)) {
+    event.respondWith(cacheFirst(event, COVERS, req, MAX_COVERS))
   } else if (req.mode === "navigate") {
     event.respondWith(page(event, req))
   }
 })
 
-async function cacheFirst(name, req, max) {
+// Risposta subito, salvataggio dopo: la copertina non aspetta la scrittura nella cache (né la potatura)
+async function cacheFirst(event, name, req, max) {
   const cache = await caches.open(name)
   const hit = await cache.match(req)
   if (hit) return hit
   const res = await fetch(req)
   if (res.ok && res.type === "basic") {
-    await cache.put(req, res.clone())
-    if (max) trim(cache, max)
+    event.waitUntil(cache.put(req, res.clone()).then(() => max && trimSoon(cache, name, max)).catch(() => {}))
   }
   return res
+}
+
+// La potatura legge tutte le chiavi: una volta sola dopo una raffica di salvataggi, non a ogni copertina.
+// Ogni salvataggio sposta in avanti la stessa potatura; tutti aspettano quella (che poi finisce).
+const trims = {}
+function trimSoon(cache, name, max) {
+  let t = trims[name]
+  if (!t) {
+    t = trims[name] = {}
+    t.done = new Promise(res => { t.run = () => { delete trims[name]; trim(cache, max).then(res, res) } })
+  }
+  clearTimeout(t.timer)
+  t.timer = setTimeout(t.run, 1500)
+  return t.done
 }
 
 const servedStale = new Map()

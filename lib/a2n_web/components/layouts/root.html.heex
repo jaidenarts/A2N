@@ -17,6 +17,13 @@
     <.live_title default="A2N" suffix=" · A2N">{assigns[:page_title]}</.live_title>
     <%!-- Indirizzo fisso, senza hash: Plug.Static serve solo i nomi esatti di static_paths, e il service worker lo cerca così --%>
     <link rel="manifest" href="/manifest.webmanifest" />
+    <%!-- L'audio arriva dal bucket: la connessione (DNS, TCP, TLS: ~200 ms in Wi-Fi, di più in 4G) si
+         apre adesso e non al primo tocco su un brano. Niente crossorigin: <audio> la usa così. --%>
+    <link
+      :if={A2NWeb.Security.storage_preconnect()}
+      rel="preconnect"
+      href={A2NWeb.Security.storage_preconnect()}
+    />
     <link rel="icon" href={~p"/images/favicon-32.png"} sizes="32x32" />
     <link rel="apple-touch-icon" href={~p"/images/apple-touch-icon-180.png"} />
     <link

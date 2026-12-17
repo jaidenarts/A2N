@@ -249,6 +249,7 @@ defmodule A2N.Storage do
         File.rm(local_path(key))
         :ok
     end
+    |> tap(fn res -> if res == :ok, do: A2N.Storage.FileCache.drop(key) end)
   end
 
   def content_disposition(filename) do

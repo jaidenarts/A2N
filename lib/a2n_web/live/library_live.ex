@@ -94,14 +94,27 @@ defmodule A2NWeb.LibraryLive do
             </div>
           </div>
           <div class="rail">
-            <.card :for={t <- @rail} :key={t.id} track={t} ctx={@ctx} />
+            <.card
+              :for={{t, i} <- Enum.with_index(@rail)}
+              :key={t.id}
+              track={t}
+              ctx={@ctx}
+              eager={i < 2}
+            />
           </div>
         </div>
         <div class="catalog">
           <.list_header />
           <.chips tracks={@tracks} />
           <div class="list" id="list" data-filterable>
-            <.track_row :for={t <- @shown} :key={t.id} track={t} ctx={@ctx} rank={@ranks[t.id]} />
+            <.track_row
+              :for={{t, i} <- Enum.with_index(@shown)}
+              :key={t.id}
+              track={t}
+              ctx={@ctx}
+              rank={@ranks[t.id]}
+              eager={i < 8}
+            />
             <.empty :if={@shown == []} title="Libreria vuota">
               Carica il primo brano: lo vedrete entrambi.
             </.empty>

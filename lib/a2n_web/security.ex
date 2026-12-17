@@ -39,6 +39,14 @@ defmodule A2NWeb.Security do
     }
   end
 
+  @doc "Origine del bucket per il preconnect (nil senza bucket, cioè in sviluppo coi file locali)."
+  def storage_preconnect do
+    if A2N.Storage.s3?() do
+      uri = URI.parse(System.get_env("AWS_ENDPOINT_URL_S3") || "https://fly.storage.tigris.dev")
+      "#{uri.scheme}://#{uri.host}"
+    end
+  end
+
   # https://*.fly.storage.tigris.dev e l'endpoint S3 configurato
   defp storage_origin do
     case System.get_env("AWS_ENDPOINT_URL_S3") do

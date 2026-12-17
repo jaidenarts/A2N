@@ -56,6 +56,11 @@ defmodule A2NWeb.A2NComponents do
   attr :track, :map, required: true
   attr :tag, :string, default: "div"
 
+  attr :eager, :boolean,
+    default: false,
+    doc:
+      "true per le copertine visibili all'apertura: partono col primo HTML, senza aspettare il CSS"
+
   def cover(assigns) do
     assigns =
       assign(assigns,
@@ -63,30 +68,47 @@ defmodule A2NWeb.A2NComponents do
         fp: Present.fallback_pos(assigns.track)
       )
 
-    # Tag chiuso in modo esplicito: "<div />" in HTML non si chiude e rompe la pagina
+    # Tag chiuso in modo esplicito: "<div />" in HTML non si chiude e rompe la pagina.
+    # <img> e non sfondo CSS: Safari scarica gli sfondi di tutte le righe (100 copertine aprendo una serata
+    # da 100 brani, anche con content-visibility), le <img loading="lazy"> solo quelle vicine allo schermo.
+    # Le prime visibili sono "eager": partono col primo HTML senza aspettare il CSS (in 3G -0,7 s alla prima).
     ~H"""
-    <span
-      :if={@tag == "span"}
-      class={["cover", is_nil(@url) && "fb"]}
-      style={if @url, do: "--cover:url('#{@url}') center/cover no-repeat", else: "--fp:#{@fp}"}
-    ></span>
-    <div
-      :if={@tag != "span"}
-      class={["cover", is_nil(@url) && "fb"]}
-      style={if @url, do: "--cover:url('#{@url}') center/cover no-repeat", else: "--fp:#{@fp}"}
-    >
+    <span :if={@tag == "span"} class={["cover", is_nil(@url) && "fb"]} style={!@url && "--fp:#{@fp}"}><img
+      :if={@url}
+      src={@url}
+      alt=""
+      loading={if @eager, do: "eager", else: "lazy"}
+      fetchpriority={@eager && "high"}
+      decoding="async"
+    /></span>
+    <div :if={@tag != "span"} class={["cover", is_nil(@url) && "fb"]} style={!@url && "--fp:#{@fp}"}>
+      <img
+        :if={@url}
+        src={@url}
+        alt=""
+        loading={if @eager, do: "eager", else: "lazy"}
+        fetchpriority={@eager && "high"}
+        decoding="async"
+      />
     </div>
     """
   end
 
   @doc "Immagine scelta per la serata, a tutta superficie. Va mostrata solo se c'è (`crate_cover_url` non nil)."
   attr :crate, :map, required: true
+  attr :eager, :boolean, default: false
 
   def crate_cover(assigns) do
     assigns = assign(assigns, :url, Present.crate_cover_url(assigns.crate))
 
     ~H"""
-    <span class="cover" style={"--cover:url('#{@url}') center/cover no-repeat"}></span>
+    <span class="cover"><img
+      src={@url}
+      alt=""
+      loading={if @eager, do: "eager", else: "lazy"}
+      fetchpriority={@eager && "high"}
+      decoding="async"
+    /></span>
     """
   end
 
@@ -228,12 +250,13 @@ defmodule A2NWeb.A2NComponents do
   @doc "Card grande per \"In scadenza\"."
   attr :track, :map, required: true
   attr :ctx, :map, required: true
+  attr :eager, :boolean, default: false, doc: "copertina chiesta subito (prime schede visibili)"
 
   def card(assigns) do
     ~H"""
     <div class="card" data-track={Present.track_json(@track, @ctx)}>
       <div class="artwork">
-        <.cover track={@track} />
+        <.cover track={@track} eager={@eager} />
         <button class="play" data-play={@track.id} aria-label={"Ascolta #{@track.title}"}><.ic name="play" /></button>
         <.expiry :if={Lifecycle.hot?(@track.expires_at)} at={@track.expires_at} class="art-date" />
         <div class="badges">
@@ -259,6 +282,8 @@ defmodule A2NWeb.A2NComponents do
   attr :rank, :any,
     default: nil,
     doc: "{bpm, tonalità, titolo}: posizioni per ordinare nel browser"
+
+  attr :eager, :boolean, default: false, doc: "copertina chiesta subito (prime righe visibili)"
 
   def track_row(assigns) do
     t = assigns.track
@@ -298,7 +323,7 @@ defmodule A2NWeb.A2NComponents do
       data-track={Present.track_json_light(@track, @ctx)}
     >
       <button class="art" data-play={@track.id} aria-label={"Ascolta #{@track.title}"}>
-        <.cover track={@track} />
+        <.cover track={@track} eager={@eager} />
         <span class="pp"><span><.ic name="play" /></span></span>
       </button>
       <div>

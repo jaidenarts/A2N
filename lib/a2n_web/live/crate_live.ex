@@ -92,9 +92,9 @@ defmodule A2NWeb.CrateLive do
             aria-label="Cambia l'immagine della serata"
             title="Cambia immagine"
           >
-            <.crate_cover :if={Present.crate_cover_url(@crate)} crate={@crate} />
+            <.crate_cover :if={Present.crate_cover_url(@crate)} crate={@crate} eager />
             <span :if={!Present.crate_cover_url(@crate)} class="stack">
-              <span :for={t <- mosaic(@tracks, @crate)}><.cover track={t} tag="span" /></span>
+              <span :for={t <- mosaic(@tracks, @crate)}><.cover track={t} tag="span" eager /></span>
             </span>
             <span class="ccover-ed" aria-hidden="true"><.ic name="image" /></span>
           </button>
@@ -164,7 +164,14 @@ defmodule A2NWeb.CrateLive do
             style="margin-top:28px"
             aria-describedby="sorthelp"
           >
-            <.track_row :for={t <- @tracks} :key={t.id} track={t} ctx={@ctx} crate={@crate} />
+            <.track_row
+              :for={{t, i} <- Enum.with_index(@tracks)}
+              :key={t.id}
+              track={t}
+              ctx={@ctx}
+              crate={@crate}
+              eager={i < 8}
+            />
             <div :for={e <- @uploading} :key={e.ref} class="row pending" data-up-key={Uploads.key(e)}>
               <span class="art"><span class="cover fb"></span></span>
               <div>

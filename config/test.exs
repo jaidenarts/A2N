@@ -40,5 +40,6 @@ config :a2n,
 
 config :a2n, Oban, testing: :manual
 config :a2n, A2N.Storage, local_root: Path.expand("../tmp/test_storage", __DIR__)
+config :a2n, A2N.Storage.FileCache, dir: Path.expand("../tmp/test_file_cache", __DIR__)
 config :bcrypt_elixir, log_rounds: 1
 config :ash, disable_async?: true

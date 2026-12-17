@@ -23,11 +23,15 @@ defmodule A2NWeb.CratesLive do
           Una per ogni serata, condivisa o solo tua, coi brani nell’ordine in cui li suoni. Riempila dalla libreria, dalla tua lista o caricando i file direttamente dentro, poi scaricala sulla chiavetta.
         </p>
         <div class="cgrid">
-          <.link :for={c <- @nav.crates} class="ccard" navigate={~p"/crate/#{c.id}"}>
+          <.link
+            :for={{c, i} <- Enum.with_index(@nav.crates)}
+            class="ccard"
+            navigate={~p"/crate/#{c.id}"}
+          >
             <div class="artwork">
-              <.crate_cover :if={Present.crate_cover_url(c)} crate={c} />
+              <.crate_cover :if={Present.crate_cover_url(c)} crate={c} eager={i < 4} />
               <div :if={!Present.crate_cover_url(c)} class="stack">
-                <div :for={t <- mosaic(c)}><.cover track={t} /></div>
+                <div :for={t <- mosaic(c)}><.cover track={t} eager={i < 4} /></div>
               </div>
               <div :if={c.scope == :personal} class="badges"><span class="gp">Solo tua</span></div>
             </div>
