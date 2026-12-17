@@ -4,8 +4,10 @@
 import {$, $$, esc, use, fmt, isPhone, RM, T, coverHtml, toast, parseKey, keyScore, keyColor, bpmDelta, mixes} from "./ui"
 import {drawWave, peaksStore, latestPeaks, decodePeaks} from "./wave"
 import {expiryLabel} from "./expiry"
+import {audioContext} from "./audio_context"
 // La prova del passaggio (~60 KB con audio, filtri e time-stretch) si scarica solo al primo uso:
-// all'avvio dell'app non serve. Si comincia a scaricarla appena dito o mouse vanno su "Prova".
+// all'avvio dell'app non serve. Si comincia a scaricarla all'apertura del lettore grande (a telefono
+// libero) o appena dito o mouse vanno su "Prova", così al tocco di solito è già pronta.
 let rehearsalModule = null
 const loadRehearsal = () => rehearsalModule ||= import("./rehearsal").catch(e => { rehearsalModule = null; throw e })
 for (const ev of ["pointerover", "focusin"]) {
@@ -417,6 +419,8 @@ export function openNP() {
   document.body.classList.add("np-open")
   el.addEventListener("animationend", e => { if (e.target === el && e.animationName === "np-rise") el.classList.add("risen") })
   $("[data-closenp]", el)?.focus({preventScroll: true, focusVisible: false})
+  const idle = window.requestIdleCallback || (f => setTimeout(f, 1200))
+  idle(() => loadRehearsal().catch(() => {}))
 }
 
 let npMode = null
@@ -432,6 +436,7 @@ export function fillNP() {
   el.classList.toggle("playing", !paused())
   if (scroll && isPhone()) $(".npscroll", el).scrollTop = scroll
   reveal()
+  beatPhase()
   const wave = $("#npwave", el)
   requestAnimationFrame(() => {
     if (wave.isConnected) drawWave(wave, t.peaks, !switching && audio.duration ? audio.currentTime / audio.duration : 0)
@@ -447,7 +452,7 @@ const npActs = t => `<div class="npacts">${t.scope === "shared" ? `<button class
 
 // Le card sotto il titolo: uguali su desktop (bento) e telefono (in colonna, scorrendo)
 const statsCard = t => `<section class="bc b-stats">
-    <div class="st"><span class="lb">BPM</span><b class="num">${t.bpm || "—"}</b><i class="beat" aria-hidden="true"></i></div>
+    <div class="st"><span class="lb">BPM</span><b class="num">${t.bpm || "—"}</b><i class="beat" style="--beat-period:${(t.bpm ? 60 / t.bpm : .5).toFixed(4)}s" aria-hidden="true"></i></div>
     <div class="st" style="--kc:${keyColor(t.key)}"><span class="lb">Tonalità</span><b class="kc">${esc(t.key || "—")}</b></div>
     <div class="st"><span class="lb">Durata</span><b class="num" data-dur>${fmt(t.dur || (!switching && audio.duration))}</b></div>
   </section>`
@@ -705,11 +710,11 @@ function loop(n) {
   resting = false
   const reduce = RM(), np = document.getElementById("np")
 
-  // I punti pulsano a tempo: niente analisi dell'audio, così funziona anche con i file nel bucket
+  // I punti pulsano a tempo: niente analisi dell'audio, così funziona anche con i file nel bucket.
+  // Il puntino del lettore grande è un'animazione CSS (beatPhase la mette in fase): scritto da qui a ogni
+  // frame costringeva la pagina a ridisegnarsi 60 volte al secondo.
   const beat = cur.bpm ? 60 / cur.bpm : 0.5, t = audio.currentTime || 0
   const phase = 1 - ((t % beat) / beat)
-  // Solo sul puntino del lettore grande, e solo se è aperto
-  if (np) for (const el of np.querySelectorAll(".beat")) el.style.setProperty("--beat", reduce ? 0 : Math.pow(phase, 4).toFixed(3))
   // I puntini del mini lettore si vedono solo sul computer
   if (!reduce && !isPhone()) for (const svg of document.querySelectorAll(".viz")) for (const ci of svg.children) {
     const c = +ci.dataset.c, r = +ci.dataset.r
@@ -736,11 +741,22 @@ function loop(n) {
 }
 // In pausa: punti a riposo, una volta sola
 function rest() {
-  for (const el of document.querySelectorAll("#np .beat")) el.style.setProperty("--beat", 0)
   for (const svg of document.querySelectorAll(".viz")) for (const ci of svg.children) { ci.style.transform = "scale(.32)"; ci.style.opacity = .35 }
 }
 requestAnimationFrame(loop)
 
+// Il colpo del puntino cade sui secondi interi del battito, come prima: lo si rimette in fase a ogni
+// partenza o salto (fra l'uno e l'altro l'animazione CSS tiene il tempo da sola)
+function beatPhase() {
+  if (!cur) return
+  const t = switching ? 0 : audio.currentTime || 0
+  for (const el of document.querySelectorAll("#np .beat")) {
+    const period = parseFloat(el.style.getPropertyValue("--beat-period")) || .5
+    el.style.animationDelay = `${-(t % period).toFixed(3)}s`
+  }
+}
+audio.addEventListener("play", beatPhase)
+audio.addEventListener("seeked", beatPhase)
 audio.addEventListener("play", syncButtons)
 audio.addEventListener("pause", syncButtons)
 audio.addEventListener("ended", () => step(1))
@@ -754,6 +770,9 @@ async function tryMix(btn) {
   const list = btn.hasAttribute("data-queued") ? queue : mixCache.get(a.id) || []
   const b = list.find(x => x.id === id)
   if (!b || a.id === b.id) return
+  // Il motore audio nasce qui, dentro il tocco e prima di ogni attesa: su iPhone, creato dopo il download
+  // del modulo (qualche secondo su rete lenta) resterebbe sospeso e la prova sarebbe muta.
+  audioContext()
   // Primo uso: si scarica il modulo. Intanto il brano continua a suonare.
   rehearsalOpening = true
   btn.classList.add("busy")

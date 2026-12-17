@@ -700,8 +700,17 @@ body.cards .row.mixok .art::after{content:'Si mixa';position:absolute;left:10px;
 .b-stats .lb{font-size:12.5px;color:var(--ink-3)}
 .b-stats b{font:600 32px/1 var(--font);letter-spacing:-.03em}
 .b-stats .kc{color:var(--kc)}
-/* Il punto pulsa a tempo coi BPM del brano */
-.b-stats .beat{position:absolute;right:16px;top:18px;width:12px;height:12px;border-radius:99px;background:color-mix(in srgb,var(--a1) 60%,#fff);box-shadow:0 0 calc(var(--beat,0) * 22px) var(--a1);transform:scale(calc(.55 + var(--beat,0) * .7));opacity:calc(.35 + var(--beat,0) * .65)}
+/* Il puntino pulsa a tempo (--beat-period, dal BPM) solo con animazioni di trasformazione e opacità:
+   la scheda grafica le muove da sola, senza ridisegnare la card a ogni frame. Il bagliore è un livello
+   a parte che si accende e si spegne. */
+.b-stats .beat{position:absolute;right:16px;top:18px;width:12px;height:12px;border-radius:99px;background:color-mix(in srgb,var(--a1) 60%,#fff);transform:scale(.55);opacity:.35}
+.b-stats .beat::after{content:'';position:absolute;inset:0;border-radius:inherit;box-shadow:0 0 14px 2px var(--a1);opacity:0}
+#np.playing .b-stats .beat{animation:beat var(--beat-period,.5s) linear infinite}
+#np.playing .b-stats .beat::after{animation:beat-glow var(--beat-period,.5s) linear infinite}
+/* La curva di prima: forte sul colpo e poi giù veloce (1 − t)^4 */
+@keyframes beat{0%{transform:scale(1.25);opacity:1}10%{transform:scale(1);opacity:.78}20%{transform:scale(.84);opacity:.62}35%{transform:scale(.67);opacity:.46}55%{transform:scale(.58);opacity:.38}100%{transform:scale(.55);opacity:.35}}
+@keyframes beat-glow{0%{opacity:1}10%{opacity:.66}20%{opacity:.41}35%{opacity:.18}55%{opacity:.04}100%{opacity:0}}
+@media (prefers-reduced-motion:reduce){#np.playing .b-stats .beat,#np.playing .b-stats .beat::after{animation:none}}
 
 .wheelbox{flex:1;display:grid;place-items:center;padding:8px 0 4px;min-height:190px}
 .wheel{width:100%;max-width:232px;height:auto;overflow:visible}

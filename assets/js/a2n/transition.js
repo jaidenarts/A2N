@@ -10,14 +10,6 @@ export const previewing = () => current !== null
 export function stopPreview() { current?.stop() }
 export function filterPreview(enabled) { current?.setFilter(enabled) }
 
-// Called from a user gesture, including resume on mobile.
-export function audioContext() {
-  const C = window.AudioContext || window.webkitAudioContext
-  if (!window.__a2nCtx || window.__a2nCtx.state === "closed") window.__a2nCtx = new C()
-  window.__a2nCtx.resume?.()
-  return window.__a2nCtx
-}
-
 function check(signal) {
   if (signal?.aborted) throw signal.reason || new DOMException("Interrotto", "AbortError")
 }

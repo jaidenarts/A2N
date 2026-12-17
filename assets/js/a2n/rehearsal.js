@@ -1,5 +1,6 @@
 import {$, esc, use, fmt, coverHtml, RM} from "./ui"
-import {audioContext, prepareTransition, stopPreview, filterPreview} from "./transition"
+import {prepareTransition, stopPreview, filterPreview} from "./transition"
+import {audioContext} from "./audio_context"
 import {cueTime, mixEditor} from "./mix_editor"
 
 const percent = n => (n * 100).toFixed(3) + "%"
@@ -328,7 +329,8 @@ export function openRehearsal({a, b, source, urls, finish}) {
     if (!plan || controller.signal.aborted) return
     if (loop && (from < loopStart || from >= loopEnd)) from = loopStart
     if (from >= plan.total) from = 0
-    if (ctx.state === "suspended") ctx.resume().catch(() => pause())
+    // "interrupted" (iOS, dopo una telefonata o Siri) si sblocca come "suspended"
+    if (ctx.state !== "running") ctx.resume().catch(() => pause())
     time = from
     view.render(time, true)
     status(true)
@@ -442,7 +444,13 @@ export function openRehearsal({a, b, source, urls, finish}) {
         }
       })
       play.focus({preventScroll: true})
-      if (document.hidden) { status(false); view.render(0, true) }
+      // Audio ancora fermo (su iPhone, se Safari non l'ha sbloccato al tocco): niente finta riproduzione
+      // col cursore immobile, il pulsante dice "Riproduci" e il prossimo tocco lo avvia.
+      if (!document.hidden && ctx.state !== "running") {
+        await Promise.race([ctx.resume().catch(() => {}), new Promise(r => setTimeout(r, 300))])
+        if (signal.aborted) return
+      }
+      if (document.hidden || ctx.state !== "running") { status(false); view.render(0, true) }
       else start(0)
     } catch (_) { if (!controller.signal.aborted) close("error") }
   }
