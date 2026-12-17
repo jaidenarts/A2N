@@ -1382,7 +1382,10 @@ body.scrubbing{user-select:none;-webkit-user-select:none}
    L'immagine di avvio di iOS mostra già la scritta ferma al centro dello schermo: la schermata
    dell'app parte identica (niente dissolvenza della scritta) e si centra sull'altezza dello schermo,
    non su quella della finestra, che su iOS 26 all'avvio a volte è più bassa di circa 60 punti. */
-.splash{bottom:auto;height:var(--scrh,100%)}
+.splash{top:var(--scrtop,0px);bottom:auto;height:var(--scrh,100%)}
+/* Finestra accorciata da iOS (vedi fixShrink in hooks.js): l'indicatore Home è già sotto la finestra,
+   quindi niente spazio in più in fondo; la fascia sotto prende lo sfondo della pagina. */
+html.vp-short{--sb:0px}
 
 /* ---- Riga del brano su telefono: tipo, BPM, tonalità e stato in colonna ----
    Prima erano parole una dopo l'altra: "Originale" spingeva BPM e tonalità più a destra di "Edit",

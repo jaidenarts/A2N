@@ -10,7 +10,9 @@
     <meta name="theme-color" content="#101012" />
     <meta name="color-scheme" content="dark" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <%!-- Barra di stato opaca: con black-translucent iOS accorcia la finestra di 62 punti a ogni
+         caricamento dopo il primo (barra delle schede sollevata). Vale per le icone aggiunte da ora. --%>
+    <meta name="apple-mobile-web-app-status-bar-style" content="black" />
     <meta name="apple-mobile-web-app-title" content="A2N" />
     <.live_title default="A2N" suffix=" · A2N">{assigns[:page_title]}</.live_title>
     <%!-- Indirizzo fisso, senza hash: Plug.Static serve solo i nomi esatti di static_paths, e il service worker lo cerca così --%>

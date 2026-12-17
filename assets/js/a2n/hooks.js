@@ -678,36 +678,42 @@ const typing = () => !!document.activeElement?.matches?.("input,textarea,select,
 const zoomed = () => (window.visualViewport?.scale || 1) > 1.01
 function resetViewport() {
   if (typing() || zoomed()) return
-  if (window.scrollY || (window.visualViewport && window.visualViewport.offsetTop)) window.scrollTo(0, 0)
+  // Solo uno spostamento in giù. Nell'app dalla Home con la barra di stato trasparente la posizione
+  // normale è negativa (-62, la pagina passa sotto l'ora): riportarla a 0 accorcia la finestra di
+  // 62 punti fino alla chiusura dell'app (misurato nel simulatore iOS 27).
+  if (window.scrollY > 0 || (window.visualViewport && window.visualViewport.offsetTop > 0)) window.scrollTo(0, 0)
   const h = document.documentElement.style
   h.minHeight = "calc(100% + 1px)"
   requestAnimationFrame(() => { h.minHeight = ""; fixShrink() })
 }
 
-// iOS 26, app sulla schermata Home: a volte la finestra parte (o resta, dopo la tastiera) più bassa
-// di ~60 punti dello schermo. La barra sotto sale e sotto resta una fascia nera fino a quando l'app
-// non viene chiusa. Nascondere e rimostrare per un istante il contenitore a tutta altezza costringe
-// WebKit a rimisurare la finestra. Si fa solo quando l'altezza è davvero sbagliata.
+// iOS 26 e successivi, app sulla schermata Home con la barra di stato trasparente (black-translucent,
+// le icone aggiunte prima del 17/12/2026): solo il primo caricamento dopo l'avvio riempie lo schermo.
+// Ogni caricamento successivo nella stessa sessione dell'app (redirect da /sign-in, ricarica dopo un
+// deploy, accesso, uscita) lascia la finestra 62 punti più bassa e sotto WebKit non disegna niente:
+// la barra delle schede sale con una fascia vuota sotto. Da JavaScript non si ripara (provati
+// scrollTo, scrollRestoration, meta viewport, display:none): si toglie solo lo spazio per l'indicatore
+// Home, che in quello stato è fuori dalla finestra, e la fascia prende lo sfondo della pagina.
+// Le icone aggiunte dopo hanno la barra di stato opaca (root.html.heex) e non ci cadono.
 // Solo iPhone/iPad: sulle app installate su computer la finestra non coincide con lo schermo
 const inApp = navigator.standalone === true && /iP(hone|ad|od)/.test(navigator.userAgent + (navigator.maxTouchPoints > 1 ? " iPad" : ""))
 function screenH() { return innerWidth < innerHeight ? Math.max(screen.width, screen.height) : Math.min(screen.width, screen.height) }
-let lastFix = 0
+let insetProbe = null
+function safeTop() {
+  if (!insetProbe) {
+    insetProbe = document.createElement("div")
+    insetProbe.style.cssText = "position:fixed;top:0;left:0;width:0;visibility:hidden;pointer-events:none;height:env(safe-area-inset-top,0px)"
+    document.documentElement.append(insetProbe)
+  }
+  return insetProbe.getBoundingClientRect().height
+}
 export function fixShrink() {
   if (!inApp || typing() || zoomed()) return false
-  const gap = screenH() - innerHeight
-  if (gap < 3 || gap > 140) return false
-  // Al massimo una volta al secondo: se iOS non si corregge, non si insiste in un ciclo
-  const now = performance.now()
-  if (now - lastFix < 1000) return false
-  lastFix = now
-  const app = document.querySelector(".app"), main = document.getElementById("main")
-  if (!app) return false
-  const top = main ? main.scrollTop : 0
-  app.style.display = "none"
-  void app.offsetHeight
-  app.style.display = ""
-  if (main) main.scrollTop = top
-  return true
+  const top = safeTop(), gap = screenH() - innerHeight
+  // Barra di stato trasparente (top > 0) e finestra che non arriva al fondo dello schermo
+  const short = top > 0 && gap >= top - 2 && gap <= 140
+  document.documentElement.classList.toggle("vp-short", short)
+  return short
 }
 if (inApp) {
   // Prima misura subito, poi qualche controllo nei primi secondi (sotto la schermata d'avvio)
@@ -723,7 +729,12 @@ window.addEventListener("pageshow", () => setTimeout(resetViewport, 120))
 // Avvio (brand book, tavola 05): una volta per sessione
 export function splash() {
   // La scritta si centra sull'altezza dello schermo, come nell'immagine d'avvio di iOS
-  if (inApp) document.documentElement.style.setProperty("--scrh", screenH() + "px")
+  if (inApp) {
+    const h = document.documentElement.style
+    h.setProperty("--scrh", screenH() + "px")
+    // Barra di stato opaca: la finestra parte sotto l'ora, la scritta si alza dello stesso tanto
+    if (!safeTop()) h.setProperty("--scrtop", -Math.max(0, screenH() - innerHeight) + "px")
+  }
   const sp = document.getElementById("splash"); if (!sp) return
   let seen = false
   try { seen = sessionStorage.getItem("a2n-splash") === "1"; sessionStorage.setItem("a2n-splash", "1") } catch (_) {}
