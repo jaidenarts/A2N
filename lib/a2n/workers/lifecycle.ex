@@ -72,6 +72,7 @@ defmodule A2N.Workers.Lifecycle do
     |> Ash.read!(authorize?: false)
     |> Enum.each(fn t ->
       with :ok <- A2N.Storage.delete(t.file_key),
+           :ok <- A2N.Storage.delete(t.stream_key),
            :ok <- A2N.Storage.delete(t.cover_key) do
         Ash.destroy!(t, action: :purge, authorize?: false)
       end

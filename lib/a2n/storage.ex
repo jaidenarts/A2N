@@ -142,6 +142,78 @@ defmodule A2N.Storage do
     end
   end
 
+  @doc "I byte da `from` a `to` compresi (richiesta Range): per leggere l'inizio di un file grande."
+  # sobelow_skip ["Traversal.FileModule"]
+  def read_range(key, from, to) do
+    case adapter() do
+      :s3 ->
+        case ExAws.S3.get_object(bucket(), key, range: "bytes=#{from}-#{to}")
+             |> ExAws.request() do
+          {:ok, %{body: body}} -> {:ok, body}
+          {:error, reason} -> {:error, reason}
+        end
+
+      :local ->
+        with {:ok, io} <- File.open(local_path(key), [:read, :binary]) do
+          try do
+            case :file.pread(io, from, to - from + 1) do
+              {:ok, bin} -> {:ok, bin}
+              :eof -> {:ok, ""}
+              {:error, reason} -> {:error, reason}
+            end
+          after
+            File.close(io)
+          end
+        end
+    end
+  end
+
+  @copy_chunk 5 * 1024 * 1024
+
+  @doc """
+  Copia il file `src` da `offset` in poi nella chiave nuova `dest`, a pezzi da 5 MB (mai tutto in memoria).
+  Serve alla copia per l'ascolto senza il tag ID3 in testa (`A2N.Workers.StreamCopy`).
+  """
+  # sobelow_skip ["Traversal.FileModule"]
+  def copy_from(src, offset, size, dest, content_type) do
+    case adapter() do
+      :s3 ->
+        offset
+        |> Stream.iterate(&(&1 + @copy_chunk))
+        |> Stream.take_while(&(&1 < size))
+        |> Stream.map(fn from ->
+          {:ok, bin} = read_range(src, from, min(from + @copy_chunk, size) - 1)
+          bin
+        end)
+        |> ExAws.S3.upload(bucket(), dest,
+          content_type: content_type,
+          max_concurrency: 2,
+          timeout: 120_000
+        )
+        |> ExAws.request()
+        |> case do
+          {:ok, _} -> :ok
+          {:error, reason} -> {:error, reason}
+        end
+
+      :local ->
+        File.mkdir_p!(Path.dirname(local_path(dest)))
+
+        File.open(local_path(src), [:read, :binary], fn io ->
+          {:ok, _} = :file.position(io, offset)
+
+          io
+          |> IO.binstream(@copy_chunk)
+          |> Stream.into(File.stream!(local_path(dest)))
+          |> Stream.run()
+        end)
+        |> case do
+          {:ok, :ok} -> :ok
+          {:error, reason} -> {:error, reason}
+        end
+    end
+  end
+
   @doc """
   Il file a pezzi (2 MB alla volta, in ordine), senza caricarlo tutto in memoria: serve al ZIP
   delle crate. Dal bucket arrivano 4 pezzi in parallelo.
@@ -251,6 +323,10 @@ defmodule A2N.Storage do
     end
     |> tap(fn res -> if res == :ok, do: A2N.Storage.FileCache.drop(key) end)
   end
+
+  @doc "Chiave da ascoltare: la copia senza tag ID3 pesante se c'è, altrimenti il file caricato."
+  def play_key(%{stream_key: key}) when is_binary(key) and key != "", do: key
+  def play_key(%{file_key: key}), do: key
 
   def content_disposition(filename) do
     ascii =

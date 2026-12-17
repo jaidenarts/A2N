@@ -51,6 +51,9 @@ defmodule A2N.Library.Track do
 
     # Dove sta il file: chiave nel bucket privato (mai un URL pubblico)
     attribute :file_key, :string, allow_nil?: false
+
+    # Copia per l'ascolto senza il tag ID3 pesante in testa (A2N.Workers.StreamCopy); nil se non serve
+    attribute :stream_key, :string
     attribute :file_name, :string, public?: true
     attribute :content_type, :string, default: "audio/mpeg"
     attribute :cover_key, :string
@@ -150,6 +153,17 @@ defmodule A2N.Library.Track do
       change relate_actor(:owner)
       change Changes.ApplyDestination
       change Changes.RecomputeExpiry
+
+      # Copia per l'ascolto se il file ha un tag ID3 pesante (il job decide guardando i primi byte)
+      change after_action(fn _changeset, track, _context ->
+               {:ok, _} = Oban.insert(A2N.Workers.StreamCopy.new(%{track_id: track.id}))
+               {:ok, track}
+             end)
+    end
+
+    # Solo dal job della copia per l'ascolto
+    update :set_stream do
+      accept [:stream_key]
     end
 
     update :download do
@@ -325,7 +339,7 @@ defmodule A2N.Library.Track do
       authorize_if expr(proposed_to_id == ^actor(:id))
     end
 
-    policy action([:recompute_expiry, :mark_warned, :expire, :purge]) do
+    policy action([:recompute_expiry, :mark_warned, :expire, :purge, :set_stream]) do
       forbid_if always()
     end
   end

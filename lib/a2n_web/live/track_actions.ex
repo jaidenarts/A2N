@@ -12,7 +12,7 @@ defmodule A2NWeb.TrackActions do
 
   def handle("play_url", %{"id" => id}, socket) do
     case get_track(id, socket) do
-      {:ok, t} -> {:reply, %{url: A2N.Storage.url(t.file_key)}, socket}
+      {:ok, t} -> {:reply, %{url: A2N.Storage.url(A2N.Storage.play_key(t))}, socket}
       _ -> {:reply, %{}, socket}
     end
   end
@@ -71,9 +71,9 @@ defmodule A2NWeb.TrackActions do
       else
         Track
         |> Ash.Query.filter(id in ^ids)
-        |> Ash.Query.select([:id, :file_key])
+        |> Ash.Query.select([:id, :file_key, :stream_key])
         |> Ash.read!(actor: me(socket))
-        |> Map.new(&{&1.id, A2N.Storage.url(&1.file_key, stable: true)})
+        |> Map.new(&{&1.id, A2N.Storage.url(A2N.Storage.play_key(&1), stable: true)})
       end
 
     {:reply, %{urls: urls, at: A2N.Storage.window_start()}, socket}

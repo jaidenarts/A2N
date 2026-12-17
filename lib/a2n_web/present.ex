@@ -129,7 +129,7 @@ defmodule A2NWeb.Present do
       expiresAt: Map.get(track, :expires_at),
       inCrate: MapSet.member?(Map.get(ctx, :in_crates, MapSet.new()), track.id),
       # Indirizzo del file già firmato: il brano parte al tocco senza chiedere niente al server
-      url: if(Map.get(track, :file_key), do: Storage.url(track.file_key, stable: true)),
+      url: if(Map.get(track, :file_key), do: Storage.url(Storage.play_key(track), stable: true)),
       urlAt: Storage.window_start(),
       mine:
         not is_nil(Map.get(track, :owner_id)) and

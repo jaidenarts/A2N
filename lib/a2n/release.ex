@@ -66,6 +66,25 @@ defmodule A2N.Release do
     A2N.Backup.restore(key, opts)
   end
 
+  @doc """
+  Mette in coda la copia per l'ascolto (`A2N.Workers.StreamCopy`) per i brani che non ce l'hanno: il job
+  guarda il tag ID3 e la crea solo se pesa più di 512 KB. Da lanciare dentro l'app accesa (rpc, non eval):
+
+      /app/bin/a2n rpc "A2N.Release.stream_copies()"
+
+  Ritorna quanti brani ha messo in coda.
+  """
+  def stream_copies do
+    require Ash.Query
+
+    A2N.Library.Track
+    |> Ash.Query.filter(is_nil(stream_key))
+    |> Ash.read!(authorize?: false)
+    |> Enum.map(&A2N.Workers.StreamCopy.new(%{track_id: &1.id}))
+    |> Oban.insert_all()
+    |> length()
+  end
+
   @doc "CORS del bucket: il browser può caricare (PUT) e ascoltare (GET) dal dominio dell'app."
   def cors(origin) do
     start_app()

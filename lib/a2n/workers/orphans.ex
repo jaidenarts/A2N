@@ -53,11 +53,14 @@ defmodule A2N.Workers.Orphans do
       match?(%DateTime{}, at) and DateTime.compare(at, cutoff) == :lt
   end
 
-  defp known_keys do
-    # Anche le immagini delle serate sono in uso (stanno sotto covers/ come le copertine)
+  @doc false
+  def known_keys do
+    # Anche le immagini delle serate sono in uso (stanno sotto covers/ come le copertine), e le copie per
+    # l'ascolto (audio/…stream.mp3)
     %{rows: rows} =
       A2N.Repo.query!(
-        "SELECT file_key, cover_key FROM tracks UNION ALL SELECT cover_key, NULL FROM crates"
+        "SELECT file_key, cover_key FROM tracks UNION ALL SELECT stream_key, NULL FROM tracks " <>
+          "UNION ALL SELECT cover_key, NULL FROM crates"
       )
 
     rows |> List.flatten() |> Enum.reject(&(&1 in [nil, ""])) |> MapSet.new()
