@@ -169,8 +169,7 @@ defmodule A2NWeb.Present do
           else: []
         ) ++
         [
-          %{label: "Cambia tipo", icon: "tag", sub: "type"},
-          %{label: "Modifica info", icon: "tag", form: "meta"},
+          %{label: "Modifica", icon: "edit", form: "meta"},
           %{label: "Aggiungi a una serata", icon: "crate", sub: "crate"}
         ] ++
         if(crate,
@@ -263,8 +262,8 @@ defmodule A2NWeb.Present do
   end
 
   @pass_reasons [
-    {:have_it, "Già ce l’ho", "già ce l’ha"},
-    {:not_my_style, "Non è il mio genere", "non è il suo genere"},
+    {:have_it, "Ce l’ho già", "ce l’ha già"},
+    {:not_my_style, "Non fa per me", "non è il suo genere"},
     {:later, "Più avanti", "più avanti"}
   ]
 

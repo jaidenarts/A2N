@@ -49,7 +49,9 @@ defmodule A2NWeb.ListeningTest do
     track(owner, :shared, %{bpm: 128})
     conn = log_in(conn, owner)
     {:ok, view, _} = live(conn, "/")
-    assert has_element?(view, "[data-focus=set][aria-controls=list]")
+    assert has_element?(view, "[data-focus=new][aria-controls=list]")
+    # Un filtro che non ha brani non occupa spazio: nessun brano è in set
+    refute has_element?(view, "[data-focus=set]")
     assert has_element?(view, "#list .row[data-s*='128']")
     assert has_element?(view, "[data-list-title][aria-live=polite]", "Tutti i brani")
     assert has_element?(view, ".list-header [data-resetfilters][aria-label][hidden]")

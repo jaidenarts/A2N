@@ -262,17 +262,18 @@ export const Page = {
 
   metaModal(t) {
     const f = (name, label, value, extra = "") => `<label class="mf"><span>${label}</span><input name="${name}" value="${esc(value ?? "")}" ${extra} autocomplete="off" data-1p-ignore data-lpignore="true"></label>`
-    modal(`<h3>Modifica info</h3><form class="metaf">
+    modal(`<h3>Modifica</h3><form class="metaf">
       ${f("title", "Titolo", t.title, 'required maxlength="200"')}${f("artist", "Artista", t.artist, 'maxlength="200"')}
       <div class="mf2">${f("bpm", "BPM", t.bpm, 'inputmode="numeric" maxlength="3"')}${f("key", "Tonalità", t.key, 'maxlength="8" placeholder="8A"')}</div>
-      ${f("genre", "Genere", t.genre, 'maxlength="80"')}
+      <div class="mf2">${f("genre", "Genere", t.genre, 'maxlength="80"')}<label class="mf"><span>Tipo</span><select name="type">${TYPES.map(ty => `<option value="${ty.id}" ${t.type === ty.id ? "selected" : ""}>${ty.label}</option>`).join("")}</select></label></div>
       <div class="row-b"><button type="button" class="ghost" data-x>Annulla</button><button class="cta">Salva</button></div></form>`, (m, close) => {
       if (!isPhone()) setTimeout(() => $("input", m).focus(), 60)
       $("[data-x]", m).onclick = close
       this.pushEvent("storage_usage", {}, u => fillUsage($("#usage", m), u))
       $("form", m).onsubmit = e => {
-        e.preventDefault(); const d = Object.fromEntries(new FormData(e.target)); close()
+        e.preventDefault(); const {type, ...d} = Object.fromEntries(new FormData(e.target)); close()
         this.pushEvent("edit_meta", {id: t.id, ...d})
+        if (type && type !== t.type) this.pushEvent("set_type", {id: t.id, type})
       }
     })
   },
@@ -397,14 +398,20 @@ export const Page = {
         const paint = () => {
           const qq = q.trim().toLowerCase()
           const items = src().filter(t => !qq || (t.title + " " + (t.artist || "")).toLowerCase().includes(qq))
-          listEl.innerHTML = items.map(t => {
+          const row = t => {
             const ins = inside.has(t.id), on = sel.has(t.id), ty = T[t.type] || T.original
             return `<button type="button" class="pk ${ins ? "in" : ""}" role="checkbox" aria-checked="${ins || on}" data-pk="${t.id}" ${ins ? 'aria-disabled="true"' : ""}>
               <span class="art">${coverHtml(t, "span")}</span>
               <span class="tx"><span class="tt">${esc(t.title)}</span><span class="ar">${esc(t.artist || "")}${t.bpm ? ` · <span class="num">${t.bpm} BPM${t.key ? " · " + esc(t.key) : ""}</span>` : ""}</span></span>
               <span class="tp" style="--tc:${ty.c}"><i></i>${ty.label}</span>
               <span class="ck">${ins ? "<em>Già dentro</em>" : use("check")}</span></button>`
-          }).join("") || `<div class="empty" style="padding:40px 10px"><h3>Niente qui</h3><p>${q ? "Nessun brano con questo nome." : "Questa lista è vuota."}</p></div>`
+          }
+          // In cima i brani che reggono il passaggio dall'ultimo della scaletta, poi gli altri com'erano
+          const fits = data.last ? items.filter(t => t.tx === "good" && !inside.has(t.id)) : []
+          const rest = fits.length ? items.filter(t => !fits.includes(t)) : items
+          listEl.innerHTML = (fits.length
+            ? `<p class="pk-h"><i class="txdot tx-good"></i>Si mixano con ${esc(data.last)}</p>${fits.map(row).join("")}${rest.length ? `<p class="pk-h">Gli altri</p>` : ""}`
+            : "") + rest.map(row).join("") || `<div class="empty" style="padding:40px 10px"><h3>Niente qui</h3><p>${q ? "Nessun brano con questo nome." : "Questa lista è vuota."}</p></div>`
           foot()
         }
         listEl.onclick = e => {
@@ -743,8 +750,10 @@ export function splash() {
 
 // Il menu del lettore grande usa le stesse azioni della pagina corrente
 document.addEventListener("click", e => {
-  const b = e.target.closest("[data-menu-track],[data-np-inset],[data-np-crate],[data-np-edit]"); if (!b) return
+  const b = e.target.closest("[data-menu-track],[data-np-inset],[data-np-crate],[data-np-edit],[data-np-add]"); if (!b) return
   const page = window.A2N_PAGE, t = Player.current(); if (!page || !t) return
+  // "+" su un brano di "Si mixa con": lo stesso elenco di serate del tasto Serata, per quel brano
+  if (b.dataset.npAdd) { const m = Player.npTrack(b.dataset.npAdd); return m && page.crateSub(b, m) }
   if (b.dataset.npInset) return page.pushEvent("toggle_set", {id: t.id})
   if ("npCrate" in b.dataset) return page.crateSub(b, t)
   if ("npEdit" in b.dataset) return page.metaModal(t)
@@ -754,7 +763,7 @@ document.addEventListener("click", e => {
   if (!items) {
     items = [{label: "Scarica", icon: "dl", href: `/download/${t.id}`}]
     if (t.scope === "shared") items.push({label: t.inSet ? "Togli dal set" : "Metti in set", icon: "pin", event: "toggle_set"})
-    items.push({label: "Cambia tipo", icon: "tag", sub: "type"}, {label: "Modifica info", icon: "edit", form: "meta"}, {label: "Aggiungi a una serata", icon: "crate", sub: "crate"})
+    items.push({label: "Modifica", icon: "edit", form: "meta"}, {label: "Aggiungi a una serata", icon: "crate", sub: "crate"})
   }
   page.trackMenu(b, t, items)
 })

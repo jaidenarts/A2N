@@ -456,10 +456,16 @@ const statsCard = t => `<section class="bc b-stats">
     <div class="st" style="--kc:${keyColor(t.key)}"><span class="lb">Tonalità</span><b class="kc">${esc(t.key || "—")}</b></div>
     <div class="st"><span class="lb">Durata</span><b class="num" data-dur>${fmt(t.dur || (!switching && audio.duration))}</b></div>
   </section>`
-const wheelCard = t => `<section class="bc b-wheel"><h3>Ruota Camelot</h3><div class="wheelbox">${wheel(t.key)}</div><p class="legend">${wheelLegend(t.key)}</p></section>`
+// Sul telefono la ruota è ripiegata (da sola occupa mezzo schermo): resta la riga con le tonalità
+// che vanno bene, e chi la apre la ritrova aperta al brano dopo.
+let wheelOpen = false
+document.addEventListener("toggle", e => { if (e.target.matches?.(".b-wheel details")) wheelOpen = e.target.open }, true)
+const wheelCard = (t, fold = false) => fold
+  ? `<section class="bc b-wheel fold"><details ${wheelOpen ? "open" : ""}><summary><h3>Ruota Camelot</h3>${use("down")}</summary><div class="wheelbox">${wheel(t.key)}</div></details><p class="legend">${wheelLegend(t.key)}</p></section>`
+  : `<section class="bc b-wheel"><h3>Ruota Camelot</h3><div class="wheelbox">${wheel(t.key)}</div><p class="legend">${wheelLegend(t.key)}</p></section>`
 const lifeCard = t => `<section class="bc b-life">${lifeHtml(t)}</section>`
 const mixCard = (t, withNext = true) => `<section class="bc b-mix">
-    <h3>Si mixa con</h3><p class="sub">Tonalità compatibile e BPM entro il 6 %</p>
+    <h3>Si mixa con</h3>
     <div class="mixlist" data-mixfor="${t.id}">${mixCache.has(t.id) ? mixHtml(t, mixCache.get(t.id)) : `<div class="mixload"><i></i><i></i><i></i></div>`}</div>
     ${withNext ? `<h3 class="nx">In coda</h3><div class="next">${nextHtml(t)}</div>` : ""}
   </section>`
@@ -479,7 +485,7 @@ function fillPhone(el, t) {
       ${npActs(t)}
       ${nextShortcut(t)}
     </div>
-    <div class="npmore">${statsCard(t)}${mixCard(t, false)}${wheelCard(t)}${lifeCard(t)}${nextCard(t)}</div></div>`
+    <div class="npmore">${statsCard(t)}${mixCard(t, false)}${wheelCard(t, true)}${lifeCard(t)}${nextCard(t)}</div></div>`
   if (!mixCache.has(t.id)) loadMix(t)
 }
 
@@ -579,7 +585,8 @@ function mixRow(t, m, queued) {
       <span class="kk" style="--kc:${keyColor(m.key)}">${esc(m.key || "")}</span>
       <span class="dd num">${esc(delta)}</span>
     </button>
-    <button class="tryx" data-trymix="${m.id}" ${queued ? "data-queued" : ""} aria-label="Prova il passaggio verso ${esc(m.title)}" title="Prova il passaggio">${use("mix")}<span>Prova</span></button>
+    ${queued ? "" : `<button class="tryx" data-np-add="${m.id}" aria-label="Aggiungi ${esc(m.title)} a una serata" title="Aggiungi a una serata">${use("plus")}</button>`}
+    <button class="tryx" data-trymix="${m.id}" ${queued ? "data-queued" : ""} aria-label="Prova il passaggio verso ${esc(m.title)}" title="Prova il passaggio">${use("mix")}</button>
   </div>`
 }
 
@@ -605,6 +612,9 @@ function nextHtml(t) {
   if (!list.length) return `<p class="none">Avvia un brano da una lista per avere la coda.</p>`
   return list.map(q => mixRow(t, q, true)).join("")
 }
+
+// Un brano delle liste del lettore grande (mixabili o coda), per le azioni sulla sua riga
+export const npTrack = id => (mixCache.get(cur && cur.id) || []).find(x => x.id === id) || queue.find(x => x.id === id)
 
 export function playFromNP(kind, id) {
   if (kind === "q") { const q = queue.find(x => x.id === id); if (q) { cur = null; play(q) } }

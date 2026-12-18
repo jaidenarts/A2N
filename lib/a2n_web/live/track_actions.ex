@@ -337,17 +337,32 @@ defmodule A2NWeb.TrackActions do
   def handle("picker_data", %{"crate_id" => crate_id}, socket) do
     user = me(socket)
 
-    inside =
+    {inside, last} =
       case Queries.crate(crate_id, user) do
-        {:ok, crate} -> Enum.map(crate.items, & &1.track_id)
-        _ -> []
+        {:ok, crate} ->
+          {Enum.map(crate.items, & &1.track_id), crate |> Queries.crate_tracks() |> List.last()}
+
+        _ ->
+          {[], nil}
       end
+
+    # Come si mixa ogni brano con l'ultimo della scaletta: il selettore mette in cima quelli che reggono
+    item = fn track ->
+      level =
+        case A2N.Library.Mix.transition(last, track) do
+          {level, _, _} -> level
+          nil -> nil
+        end
+
+      track |> A2NWeb.Present.pick_item() |> Map.put(:tx, level)
+    end
 
     {:reply,
      %{
-       lib: Enum.map(Queries.library(user), &A2NWeb.Present.pick_item/1),
-       mine: Enum.map(Queries.mine(user), &A2NWeb.Present.pick_item/1),
-       inside: inside
+       lib: Enum.map(Queries.library(user), item),
+       mine: Enum.map(Queries.mine(user), item),
+       inside: inside,
+       last: last && last.title
      }, socket}
   end
 

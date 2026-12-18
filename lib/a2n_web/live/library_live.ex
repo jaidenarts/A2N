@@ -72,9 +72,15 @@ defmodule A2NWeb.LibraryLive do
                 else: "#{length(@tracks)} brani condivisi"} con {@other}
             </p>
           </div>
-          <div :if={@tracks != []} class="glance" role="group" aria-label="Filtra la libreria">
+          <div
+            :if={Enum.any?(@glance, fn {_, n, _, _} -> n > 0 end)}
+            class="glance"
+            role="group"
+            aria-label="Filtra la libreria"
+          >
             <button
               :for={{k, n, l, s} <- @glance}
+              :if={n > 0}
               type="button"
               class={["gl", k == "hot" && n > 0 && "alert"]}
               data-focus={k}

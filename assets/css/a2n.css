@@ -1528,9 +1528,58 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 .cdate:has(input:focus-visible){outline:2px solid var(--ink);outline-offset:2px}
 @media (hover:hover){.cdate:hover{background:#ffffff24}}
 
-/* ---- Proposte: perché passi ---- */
-.why{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:14px}
-.why-q{flex-basis:100%;font-size:14px;color:var(--ink-2);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.why-q b{color:var(--ink);font-weight:600}
-.why .chip{height:38px}
+/* ---- Proposte: perché passi ----
+   Una riga sola sotto Passa/Accetta (più in basso, sul telefono, finiva sotto la barra delle schede). */
+.why{display:flex;align-items:center;gap:6px;margin-top:14px;overflow-x:auto;scrollbar-width:none}
+.why::-webkit-scrollbar{display:none}
+.decide .why{grid-column:1/-1;margin-top:2px}
+.why-q{flex:none;font-size:13.5px;color:var(--ink-2);margin-right:2px}
+.why .chip{height:36px;padding:0 10px;font-size:13.5px}
 .pstate small{display:block;margin-top:3px;font-weight:500;font-size:12px;color:var(--ink-3);text-align:right}
+
+/* ---- Lettore grande: righe più leggere ----
+   "Prova" e "+" sono solo icone (la parola stava su ogni riga); tre colonne: brano, +, prova. */
+.mxrow{grid-template-columns:minmax(0,1fr) auto auto;gap:0}
+.tryx{min-width:44px;min-height:44px;color:var(--ink-2)}
+.tryx svg{width:20px;height:20px}
+.tryx[data-np-add] svg{width:18px;height:18px}
+@media (hover:hover){.tryx:hover{color:var(--ink)}}
+/* Ruota ripiegata sul telefono */
+.b-wheel.fold summary{display:flex;align-items:center;justify-content:space-between;min-height:44px;margin:-10px 0;cursor:pointer;list-style:none}
+.b-wheel.fold summary::-webkit-details-marker{display:none}
+.b-wheel.fold summary h3{margin:0}
+.b-wheel.fold summary svg{width:18px;height:18px;color:var(--ink-3);transition:transform .2s var(--ease-out)}
+.b-wheel.fold details[open] summary svg{transform:rotate(180deg)}
+.b-wheel.fold details[open] .wheelbox{margin-top:10px}
+
+/* Selettore "Aggiungi brani": titoletti delle due parti (si mixano con l'ultimo / gli altri) */
+.pk-list .pk-h{display:flex;align-items:center;gap:7px;margin:12px 8px 4px;font:600 12.5px/1.2 var(--font);color:var(--ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pk-list .pk-h:first-child{margin-top:6px}
+.pk-list .pk-h .txdot{margin:0}
+
+/* ---- Serata: andamento dei BPM ---- */
+.bpmline{display:flex;align-items:center;gap:10px;margin:18px 0 -8px;max-width:520px;font-size:12.5px;color:var(--ink-3);white-space:nowrap}
+.bpmline svg{flex:1;min-width:0;height:24px;overflow:visible}
+.bpmline polyline{fill:none;stroke:var(--ink-2);stroke-width:1.5;stroke-linejoin:round;stroke-linecap:round;vector-effect:non-scaling-stroke}
+
+/* ---- Semaforo: il motivo si legge anche sul computer ----
+   Se il passaggio non è verde il motivo sta accanto all'artista; se è verde resta solo per chi usa lo screen reader. */
+@media(min-width:1101px){
+  .sortable .artist-line .m-st.tx-note{display:block}
+  .sortable .artist-line .m-st.tx-note .txdot{display:none}
+  .sortable .artist-line:has(.tx-note:not(.tx-good)) .ar{flex:0 1 auto}
+  .sortable .artist-line .m-st.tx-good{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+}
+
+/* Modifica: il tipo è un campo come gli altri */
+.modal select{width:100%;height:46px;border-radius:12px;border:1px solid var(--line-2);background:var(--bg);color:var(--ink);padding:0 12px;outline:none;font:inherit;font-size:16px;-webkit-appearance:none;appearance:none}
+.modal select:focus-visible{border-color:var(--ink)}
+
+/* ---- Libreria su telefono: ordine e vista accanto al titolo della lista, non su una riga loro ---- */
+@media (max-width:860px){
+  .list-header{flex-wrap:nowrap;align-items:center}
+  .list-header .ltools{margin-left:auto;width:auto;gap:2px}
+  .list-header .list-summary{min-width:0}
+  .list-header .h-sec{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+}
+.b-mix>h3:first-child{margin-bottom:10px}

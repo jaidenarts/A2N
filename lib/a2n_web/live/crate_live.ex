@@ -57,6 +57,7 @@ defmodule A2NWeb.CrateLive do
       |> assign(:me, Present.owner(%{owner_id: assigns.current_user.id}, assigns.ctx))
       |> assign(:length, duration_label(assigns.tracks))
       |> assign(:crate_when, Present.crate_when(assigns.crate.date))
+      |> assign(:curve, bpm_curve_points(assigns.tracks))
       |> assign(:added_by, Map.new(assigns.crate.items || [], &{&1.track_id, &1.added_by_id}))
       |> assign(:version, Zip.version(assigns.crate.name, assigns.tracks))
       |> assign(:audio_size, audio_size(bytes))
@@ -164,6 +165,7 @@ defmodule A2NWeb.CrateLive do
         <p :if={@tracks != [] && !@too_large} class="crate-export num" id="crate-export">
           ZIP · {@audio_size}<span id="crate-last-request" phx-update="ignore"></span>
         </p>
+        <.bpm_curve :if={@curve} curve={@curve} />
         <p :if={@too_large} class="crate-export num" role="status">
           {@audio_size}: troppo per uno ZIP (massimo 4 GiB). Dividi la serata o scarica solo la playlist.
         </p>
@@ -231,6 +233,46 @@ defmodule A2NWeb.CrateLive do
       </div>
     </Layouts.app>
     """
+  end
+
+  attr :curve, :map, required: true
+
+  # L'andamento della serata a colpo d'occhio: una linea coi BPM brano dopo brano.
+  # Ai lati il primo e l'ultimo BPM, cioè i due capi della linea (minimo e massimo confondevano).
+  defp bpm_curve(assigns) do
+    ~H"""
+    <div
+      class="bpmline"
+      role="img"
+      aria-label={"Andamento dei BPM: da #{@curve.first} a #{@curve.last}, minimo #{@curve.min}, massimo #{@curve.max}"}
+    >
+      <span class="num">{@curve.first}</span>
+      <svg viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true">
+        <polyline points={@curve.points} />
+      </svg>
+      <span class="num">{@curve.last} BPM</span>
+    </div>
+    """
+  end
+
+  @doc "Punti della linea dei BPM (0–100 in orizzontale, 2–22 in verticale); nil con meno di tre brani col BPM."
+  def bpm_curve_points(tracks) do
+    bpms = for %{bpm: bpm} <- tracks, is_integer(bpm) and bpm > 0, do: bpm
+
+    if length(bpms) >= 3 do
+      {min, max} = Enum.min_max(bpms)
+      span = max(max - min, 1)
+      step = 100 / (length(bpms) - 1)
+
+      points =
+        bpms
+        |> Enum.with_index()
+        |> Enum.map_join(" ", fn {bpm, i} ->
+          "#{Float.round(i * step, 1)},#{Float.round(22 - (bpm - min) / span * 20, 1)}"
+        end)
+
+      %{points: points, min: min, max: max, first: hd(bpms), last: List.last(bpms)}
+    end
   end
 
   defp audio_size(0), do: "dimensione da verificare"

@@ -117,7 +117,7 @@ defmodule A2N.CrateDateReasonTest do
 
       refute has_element?(view, "#why")
       render_hook(view, "decide", %{"id" => t.id, "dir" => "left"})
-      assert view |> element("#why .why-q") |> render() =~ "Brano lungo"
+      assert view |> element("#why") |> render() =~ "Perché passi Brano lungo"
 
       view |> element("#why button[phx-value-reason='not_my_style']") |> render_click()
       refute has_element?(view, "#why")

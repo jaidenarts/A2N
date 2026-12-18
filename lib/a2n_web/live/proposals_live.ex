@@ -72,12 +72,12 @@ defmodule A2NWeb.ProposalsLive do
             <div class="decide">
               <button class="ghost left" data-decide="left"><.ic name="x" />Passa</button>
               <button class="cta right" data-decide="right">Accetta<.ic name="check" /></button>
+              <.why_bar :if={@why} track={@why} />
               <span class="mid num">
                 {length(@inbox)} da decidere
                 <button phx-click="undo" disabled={@history == []}><.ic name="undo" />Annulla</button>
               </span>
             </div>
-            <.why_bar :if={@why} track={@why} />
             <p :if={@top_note != ""} class="proposal-note">{@top_note}</p>
           </div>
           <div :if={@top == []} class="pempty" id="pempty">
@@ -119,7 +119,7 @@ defmodule A2NWeb.ProposalsLive do
   defp why_bar(assigns) do
     ~H"""
     <div class="why" id="why" role="group" aria-label={"Perché passi #{@track.title}"}>
-      <span class="why-q">Perché passi <b>{@track.title}</b>?</span>
+      <span class="why-q">Perché?</span>
       <button
         :for={{value, label, _} <- Present.pass_reasons()}
         type="button"

@@ -435,11 +435,7 @@ defmodule A2NWeb.A2NComponents do
     assigns = assign(assigns, level: level, text: text)
 
     ~H"""
-    <span class={["txdot", "tx-#{@level}"]} title={"Dal brano prima: " <> @text}>
-      <span class="sr">
-        Passaggio dal brano prima, {tx_word(@level)}: {@text}.
-      </span>
-    </span>
+    <span class={["txdot", "tx-#{@level}"]} title={"Dal brano prima: " <> @text} aria-hidden="true"></span>
     """
   end
 
