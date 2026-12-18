@@ -1498,11 +1498,11 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 /* ---- Serata: semaforo del passaggio dal brano prima ----
    Verde regge (tonalità vicina e BPM entro il pitch), giallo uno dei due va gestito, rosso tutti e due.
    Sul telefono, se non è verde, sotto l'artista c'è anche il motivo (es. "BPM +13%"). */
-.tx{display:inline-block;flex:none;width:8px;height:8px;border-radius:50%;margin-right:7px;vertical-align:1px;background:var(--txc)}
+.txdot{display:inline-block;flex:none;width:8px;height:8px;border-radius:50%;margin-right:7px;vertical-align:1px;background:var(--txc)}
 .tx-good{--txc:#4ade80}.tx-warn{--txc:#ffc53d}.tx-bad{--txc:#ff6b5f}
 .artist-line .m-st.tx-note{color:var(--txc);font-weight:600}
-.m-st.tx-note .tx{margin-right:5px}
-.m-st.tx-good .tx{margin-right:0}
+.m-st.tx-note .txdot{margin-right:5px}
+.m-st.tx-good .txdot{margin-right:0}
 @media(max-width:1100px){
   body:not(.cards) .row:has(.m-st.tx-note){position:relative}
   body:not(.cards) .artist-line .m-st.tx-note{position:absolute;right:12px;bottom:11px}

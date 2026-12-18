@@ -342,7 +342,7 @@ defmodule A2NWeb.A2NComponents do
           <.expiry :if={@deadline && !@in_crate} at={@deadline} class="m-st" />
           <span :if={@track.in_set && !@crate} class="m-st">In set</span>
           <span :if={@tx} class={["m-st tx-note", "tx-#{elem(@tx, 0)}"]}>
-            <i class="tx" aria-hidden="true"></i><span aria-hidden="true">{elem(@tx, 2)}</span><span class="sr">Passaggio dal brano prima, {tx_word(
+            <i class="txdot" aria-hidden="true"></i><span aria-hidden="true">{elem(@tx, 2)}</span><span class="sr">Passaggio dal brano prima, {tx_word(
               elem(@tx, 0)
             )}: {elem(@tx, 1)}.</span>
           </span>
@@ -435,7 +435,7 @@ defmodule A2NWeb.A2NComponents do
     assigns = assign(assigns, level: level, text: text)
 
     ~H"""
-    <span class={["tx", "tx-#{@level}"]} title={"Dal brano prima: " <> @text}>
+    <span class={["txdot", "tx-#{@level}"]} title={"Dal brano prima: " <> @text}>
       <span class="sr">
         Passaggio dal brano prima, {tx_word(@level)}: {@text}.
       </span>
