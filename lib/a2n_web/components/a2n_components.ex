@@ -353,6 +353,14 @@ defmodule A2NWeb.A2NComponents do
           <span class="m-bpm num">{@track.bpm}<small :if={@track.bpm}>BPM</small></span>
           <span class="m-key" style={@track.key && "color:#{key_color(@track.key)}"}>{@track.key}</span>
         </div>
+        <%!-- Telefono: se il passaggio non è verde il motivo ha una riga sua (nell'angolo copriva la tonalità) --%>
+        <div
+          :if={@tx && elem(@tx, 0) != :good}
+          class={["tx-line", "tx-#{elem(@tx, 0)}"]}
+          aria-hidden="true"
+        >
+          <i class="txdot"></i>{elem(@tx, 2)}
+        </div>
       </div>
       <div class="c-wave">
         <canvas

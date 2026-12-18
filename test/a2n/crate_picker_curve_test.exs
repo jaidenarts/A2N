@@ -41,6 +41,24 @@ defmodule A2N.CratePickerCurveTest do
     end
   end
 
+  test "scaletta: il motivo di un passaggio difficile ha una riga sua, quello che regge no", %{
+    conn: conn,
+    nico: nico
+  } do
+    {:ok, crate} = Library.create_crate("Sabato", actor: nico)
+
+    for attrs <- [%{bpm: 124, key: "8A"}, %{bpm: 126, key: "9A"}, %{bpm: 150, key: "3B"}] do
+      {:ok, _} = Library.add_to_crate(crate.id, track(nico, :shared, attrs).id, actor: nico)
+    end
+
+    {:ok, view, _} = conn |> log_in(nico) |> live(~p"/crate/#{crate.id}")
+
+    assert view |> element("#list .tx-line") |> render() =~ "tonalità lontana · BPM +19%"
+    assert has_element?(view, "#list .tx-line.tx-bad")
+    refute has_element?(view, "#list .tx-line.tx-good")
+    assert has_element?(view, "#list .m-st.tx-note.tx-good")
+  end
+
   describe "Aggiungi brani" do
     test "dice per ogni brano come si mixa con l'ultimo della scaletta", %{conn: conn, nico: nico} do
       {:ok, crate} = Library.create_crate("Sabato", actor: nico)

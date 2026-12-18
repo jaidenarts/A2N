@@ -35,8 +35,26 @@ const liveSocket = new LiveSocket("/live", Socket, {
 })
 
 topbar.config({barColors: {0: "#f7f4ef"}, shadowColor: "rgba(0, 0, 0, .3)"})
-window.addEventListener("phx:page-loading-start", _info => topbar.show(300))
-window.addEventListener("phx:page-loading-stop", _info => topbar.hide())
+// Cambio di sezione: la pagina vecchia si attenua subito (entro un decimo di secondo si vede che il
+// tocco è stato preso) e la barra in alto parte prima. Senza, fino a 300 ms non cambiava niente
+// oltre all'icona, e veniva da toccare di nuovo.
+let navTo = null, navTimer = null
+const navDone = () => { navTo = null; clearTimeout(navTimer); document.documentElement.classList.remove("nav-go") }
+window.addEventListener("phx:page-loading-start", info => {
+  const section = info.detail?.kind === "redirect"
+  if (section) {
+    try { navTo = new URL(info.detail.to, location.href).pathname } catch (_) { navTo = null }
+    document.documentElement.classList.add("nav-go")
+    clearTimeout(navTimer); navTimer = setTimeout(navDone, 8000)
+  }
+  topbar.show(section ? 100 : 300)
+})
+window.addEventListener("phx:page-loading-stop", _info => { navDone(); topbar.hide() })
+// Un secondo tocco sulla stessa sezione mentre sta arrivando non la fa ripartire da capo
+document.addEventListener("click", e => {
+  const a = navTo && e.target instanceof Element && e.target.closest(".tabs a, .nav a")
+  if (a && new URL(a.href, location.href).pathname === navTo) { e.preventDefault(); e.stopPropagation() }
+}, true)
 
 // Nuova versione dell'app (il server lo dice da A2NWeb.Nav): si ricarica la pagina, così CSS e JS
 // tornano uguali al markup. Il service worker, se la stessa pagina si ricarica entro 15 secondi,

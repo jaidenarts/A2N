@@ -1503,10 +1503,18 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 .artist-line .m-st.tx-note{color:var(--txc);font-weight:600}
 .m-st.tx-note .txdot{margin-right:5px}
 .m-st.tx-good .txdot{margin-right:0}
+.tx-line{display:none;align-items:center;gap:6px;margin-top:5px;font:600 12px/1.2 var(--font);color:var(--txc);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tx-line .txdot{margin:0}
 @media(max-width:1100px){
-  body:not(.cards) .row:has(.m-st.tx-note){position:relative}
-  body:not(.cards) .artist-line .m-st.tx-note{position:absolute;right:12px;bottom:11px}
+  /* Verde: solo il pallino, nell'angolo. Giallo o rosso: la riga col motivo; la nota accanto
+     all'artista resta per chi usa lo screen reader. */
+  body:not(.cards) .row:has(.m-st.tx-good){position:relative}
+  body:not(.cards) .artist-line .m-st.tx-good{position:absolute;right:12px;bottom:11px}
+  .artist-line .m-st.tx-note:not(.tx-good){position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+  .tx-line{display:flex}
 }
+body.cards .tx-line{display:flex}
+body.cards .artist-line .m-st.tx-note:not(.tx-good){position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 
 /* ---- Telefono: meno ripetizioni ----
    "Ultimi arrivati" ripete i primi brani della lista: sul telefono la lista viene subito.
@@ -1583,3 +1591,9 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
   .list-header .h-sec{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 }
 .b-mix>h3:first-child{margin-bottom:10px}
+
+/* ---- Cambio di sezione: risposta immediata al tocco ---- */
+#view{transition:opacity .16s ease}
+html.nav-go #view{opacity:.4;transition-duration:.08s}
+/* Il tocco sulla barra arriva sempre al link, non ai disegni dell'icona che cambiano sotto il dito */
+.tabs a>*{pointer-events:none}
