@@ -1515,3 +1515,22 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
   .rail-sec.recent{display:none}
   .cdrop{display:none}
 }
+
+/* ---- Serata: giorno ----
+   Pillola sopra il titolo; il campo data è trasparente sopra la pillola, così il tocco apre il selettore nativo. */
+.cdate-f{margin:0 0 12px}
+.cdate{position:relative;display:inline-flex;align-items:center;height:32px;padding:0 13px;border-radius:999px;font:600 13.5px/1 var(--font);color:var(--ink-2);background:#ffffff14;border:1px solid var(--line);cursor:pointer;transition:background .15s ease}
+.cdate>span{display:inline-flex;align-items:center;gap:6px;pointer-events:none}
+.cdate svg{width:14px;height:14px}
+.cdate.set{color:var(--ink)}
+.cdate.soon{color:#ff995f;border-color:#ff995f55}
+.cdate input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;font-size:16px}
+.cdate:has(input:focus-visible){outline:2px solid var(--ink);outline-offset:2px}
+@media (hover:hover){.cdate:hover{background:#ffffff24}}
+
+/* ---- Proposte: perché passi ---- */
+.why{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:14px}
+.why-q{flex-basis:100%;font-size:14px;color:var(--ink-2);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.why-q b{color:var(--ink);font-weight:600}
+.why .chip{height:38px}
+.pstate small{display:block;margin-top:3px;font-weight:500;font-size:12px;color:var(--ink-3);text-align:right}

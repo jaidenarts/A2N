@@ -56,7 +56,7 @@ defmodule A2NWeb.Nav do
   def load(socket) do
     user = socket.assigns.current_user
     users = Queries.users()
-    crates = Queries.crates(user)
+    crates = user |> Queries.crates() |> Present.sort_crates()
 
     in_crates =
       crates

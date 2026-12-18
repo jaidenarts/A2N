@@ -11,7 +11,7 @@ defmodule A2NWeb.ProposalsLive do
 
   @impl true
   def mount(_params, _session, socket) do
-    {:ok, socket |> assign(page_title: "Proposte", history: []) |> reload()}
+    {:ok, socket |> assign(page_title: "Proposte", history: [], why: nil) |> reload()}
   end
 
   def reload(socket) do
@@ -77,6 +77,7 @@ defmodule A2NWeb.ProposalsLive do
                 <button phx-click="undo" disabled={@history == []}><.ic name="undo" />Annulla</button>
               </span>
             </div>
+            <.why_bar :if={@why} track={@why} />
             <p :if={@top_note != ""} class="proposal-note">{@top_note}</p>
           </div>
           <div :if={@top == []} class="pempty" id="pempty">
@@ -87,6 +88,7 @@ defmodule A2NWeb.ProposalsLive do
             </div>
             <button :if={@history != []} class="ghost" phx-click="undo"><.ic name="undo" />Annulla</button>
           </div>
+          <.why_bar :if={@why && @top == []} track={@why} />
           <div class="psent">
             <div :if={@pending != []}>
               <h2 class="h-sec">In attesa</h2>
@@ -113,6 +115,26 @@ defmodule A2NWeb.ProposalsLive do
 
   attr :track, :map, required: true
 
+  # Dopo "Passa": un tocco per dire perché a chi l'ha proposto (facoltativo, sparisce alla decisione dopo)
+  defp why_bar(assigns) do
+    ~H"""
+    <div class="why" id="why" role="group" aria-label={"Perché passi #{@track.title}"}>
+      <span class="why-q">Perché passi <b>{@track.title}</b>?</span>
+      <button
+        :for={{value, label, _} <- Present.pass_reasons()}
+        type="button"
+        class="chip"
+        phx-click="why"
+        phx-value-reason={value}
+      >
+        {label}
+      </button>
+    </div>
+    """
+  end
+
+  attr :track, :map, required: true
+
   # Una tua proposta: copertina, titolo, e lo stato come testo colorato (niente etichetta a capsula)
   defp pitem(assigns) do
     ~H"""
@@ -133,7 +155,9 @@ defmodule A2NWeb.ProposalsLive do
           :accepted -> "In " <> type_plural(@track.type)
           :passed -> "Nella tua lista"
           _ -> type_label(@track.type)
-        end}
+        end}<small :if={@track.proposal_state == :passed && @track.pass_reason}>{Present.pass_reason_label(
+          @track.pass_reason
+        )}</small>
       </span>
     </div>
     """
@@ -220,7 +244,12 @@ defmodule A2NWeb.ProposalsLive do
 
         # Dopo “Passa” la lettura torna privata. Conserviamo sul server la decisione
         # esatta, che :reopen può annullare solo se è ancora valida nel database.
-        {:noreply, socket |> update(:history, &[t | &1]) |> reload() |> TrackActions.toast(msg)}
+        {:noreply,
+         socket
+         |> update(:history, &[t | &1])
+         |> assign(:why, if(dir == "right", do: nil, else: t))
+         |> reload()
+         |> TrackActions.toast(msg)}
 
       _ ->
         {:noreply, socket |> reload() |> TrackActions.toast("Questa proposta è già stata decisa")}
@@ -234,7 +263,7 @@ defmodule A2NWeb.ProposalsLive do
           {:ok, _} ->
             {:noreply,
              socket
-             |> assign(:history, rest)
+             |> assign(history: rest, why: nil)
              |> reload()
              |> TrackActions.toast("Scelta annullata")}
 
@@ -248,6 +277,29 @@ defmodule A2NWeb.ProposalsLive do
 
       [] ->
         {:noreply, socket}
+    end
+  end
+
+  def handle_event("why", %{"reason" => value}, socket) do
+    with %{} = track <- socket.assigns.why,
+         {reason, _, seen} <-
+           Enum.find(Present.pass_reasons(), fn {v, _, _} -> Atom.to_string(v) == value end),
+         {:ok, track} <-
+           Ash.update(track, %{pass_reason: reason},
+             action: :set_pass_reason,
+             actor: socket.assigns.current_user
+           ) do
+      # La decisione in cronologia è quella aggiornata: "Annulla" deve ritrovarla uguale nel database
+      history = Enum.map(socket.assigns.history, &if(&1.id == track.id, do: track, else: &1))
+
+      {:noreply,
+       socket
+       |> assign(why: nil, history: history)
+       |> TrackActions.toast(
+         "#{Present.user_name(Present.owner(track, socket.assigns.ctx))} vedrà: #{seen}"
+       )}
+    else
+      _ -> {:noreply, socket |> assign(:why, nil) |> TrackActions.toast("Non riesco a salvarlo")}
     end
   end
 

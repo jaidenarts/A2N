@@ -56,6 +56,8 @@ defmodule A2NWeb.CrateLive do
       assigns
       |> assign(:me, Present.owner(%{owner_id: assigns.current_user.id}, assigns.ctx))
       |> assign(:length, duration_label(assigns.tracks))
+      |> assign(:crate_when, Present.crate_when(assigns.crate.date))
+      |> assign(:added_by, Map.new(assigns.crate.items || [], &{&1.track_id, &1.added_by_id}))
       |> assign(:version, Zip.version(assigns.crate.name, assigns.tracks))
       |> assign(:audio_size, audio_size(bytes))
       |> assign(:too_large, bytes > Zip.max_bytes())
@@ -99,6 +101,25 @@ defmodule A2NWeb.CrateLive do
             <span class="ccover-ed" aria-hidden="true"><.ic name="image" /></span>
           </button>
           <div class="chead-t">
+            <form id="crate-date" phx-change="crate_date" class="cdate-f">
+              <label class={[
+                "cdate",
+                @crate.date && "set",
+                @crate_when in ["stasera", "domani"] && "soon"
+              ]}>
+                <span :if={!@crate.date}><.ic name="plus" />Data</span>
+                <span :if={@crate.date} class="num">
+                  {Present.crate_day(@crate.date)}{if @crate_when, do: " · #{@crate_when}"}
+                </span>
+                <input
+                  type="date"
+                  name="date"
+                  value={@crate.date && Date.to_iso8601(@crate.date)}
+                  aria-label="Giorno della serata"
+                  data-datepick
+                />
+              </label>
+            </form>
             <h1 class="h-display">{@crate.name}</h1>
             <p class="lede num">
               {length(@tracks)} {if length(@tracks) == 1, do: "brano", else: "brani"} · {if @length,
@@ -178,6 +199,7 @@ defmodule A2NWeb.CrateLive do
               ctx={@ctx}
               crate={@crate}
               prev={prev}
+              added_by={@added_by[t.id]}
               eager={i < 8}
             />
             <div :for={e <- @uploading} :key={e.ref} class="row pending" data-up-key={Uploads.key(e)}>
@@ -319,6 +341,23 @@ defmodule A2NWeb.CrateLive do
   end
 
   def handle_event("validate", _params, socket), do: {:noreply, socket}
+
+  # Il campo data vuoto (iPhone: "Cancella") toglie la data
+  def handle_event("crate_date", %{"date" => value}, socket) do
+    date =
+      case Date.from_iso8601(value || "") do
+        {:ok, d} -> d
+        _ -> nil
+      end
+
+    case Ash.update(socket.assigns.crate, %{date: date},
+           action: :set_date,
+           actor: socket.assigns.current_user
+         ) do
+      {:ok, _} -> {:noreply, reload(socket)}
+      _ -> {:noreply, TrackActions.toast(socket, "Non riesco a salvare la data")}
+    end
+  end
 
   def handle_event(event, params, socket), do: TrackActions.handle(event, params, socket)
 

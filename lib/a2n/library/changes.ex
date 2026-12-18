@@ -128,6 +128,7 @@ defmodule A2N.Library.Changes.Reopen do
       |> Ash.Changeset.force_change_attribute(:proposal_state, :pending)
       |> Ash.Changeset.force_change_attribute(:decided_at, nil)
       |> Ash.Changeset.force_change_attribute(:shared_at, nil)
+      |> Ash.Changeset.force_change_attribute(:pass_reason, nil)
     else
       Ash.Changeset.add_error(changeset,
         field: :proposal_state,
@@ -183,6 +184,7 @@ defmodule A2N.Library.Changes.ApplyDestination do
         |> Ash.Changeset.force_change_attribute(:proposal_state, :pending)
         |> Ash.Changeset.force_change_attribute(:proposed_to_id, other.id)
         |> Ash.Changeset.force_change_attribute(:decided_at, nil)
+        |> Ash.Changeset.force_change_attribute(:pass_reason, nil)
         |> Ash.Changeset.after_action(fn _changeset, track ->
           A2N.Notify.proposal(track, actor, other)
           {:ok, track}

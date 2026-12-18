@@ -111,6 +111,13 @@ addEventListener("resize", () => { if (openMenuEl && !openMenuEl.classList.conta
 
 // Copertina che non arriva (file sparito dal bucket): la foto del duo, come per i brani senza copertina,
 // invece dell'icona dell'immagine rotta. "error" non risale: si ascolta in cattura.
+// Giorno della serata: il campo è invisibile sopra la pillola. Sul telefono il tocco apre già il
+// selettore; sul computer un clic lo mette solo a fuoco, quindi lo apriamo noi.
+document.addEventListener("click", e => {
+  const input = e.target instanceof Element && e.target.closest("input[data-datepick]")
+  if (input && typeof input.showPicker === "function") { try { input.showPicker() } catch (_) {} }
+})
+
 const coverFallback = img => {
   img.parentElement.classList.add("fb")
   img.remove()

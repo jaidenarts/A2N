@@ -74,6 +74,11 @@ defmodule A2N.Library.Track do
 
     attribute :note, :string, public?: true, constraints: [max_length: 240]
 
+    # Perché l'altro ha passato la proposta (facoltativo, un tocco dopo "Passa")
+    attribute :pass_reason, :atom,
+      public?: true,
+      constraints: [one_of: [:have_it, :not_my_style, :later]]
+
     attribute :downloads_count, :integer, public?: true, allow_nil?: false, default: 0
     attribute :in_set, :boolean, public?: true, allow_nil?: false, default: false
     attribute :shared_at, :utc_datetime_usec, public?: true
@@ -249,6 +254,11 @@ defmodule A2N.Library.Track do
       change Changes.RecomputeExpiry
     end
 
+    update :set_pass_reason do
+      accept [:pass_reason]
+      validate attribute_equals(:proposal_state, :passed), message: "La proposta non è passata"
+    end
+
     # "Annulla" dopo Accetta o Passa: riporta la proposta in attesa (solo per pochi minuti)
     update :reopen do
       require_atomic? false
@@ -335,7 +345,7 @@ defmodule A2N.Library.Track do
       authorize_if expr(owner_id == ^actor(:id))
     end
 
-    policy action([:accept, :pass, :reopen]) do
+    policy action([:accept, :pass, :reopen, :set_pass_reason]) do
       authorize_if expr(proposed_to_id == ^actor(:id))
     end
 

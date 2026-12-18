@@ -36,7 +36,10 @@ defmodule A2NWeb.CratesLive do
               <div :if={c.scope == :personal} class="badges"><span class="gp">Solo tua</span></div>
             </div>
             <div class="t">{c.name}</div>
-            <div class="a">{c.items_count} {if c.items_count == 1, do: "brano", else: "brani"}</div>
+            <div class="a">
+              {c.items_count} {if c.items_count == 1, do: "brano", else: "brani"}{if c.date,
+                do: " · #{Present.crate_day(c.date)}"}
+            </div>
           </.link>
           <button class="newcrate" data-newcrate><span><.ic name="plus" />Nuova serata</span></button>
         </div>

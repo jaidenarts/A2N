@@ -114,13 +114,14 @@ defmodule A2NWeb.A2NComponents do
 
   attr :user, :map, required: true
   attr :size, :string, default: "sm"
+  attr :title, :string, default: nil
 
   def avatar(assigns) do
     ~H"""
     <span
       class={["av", @size]}
       style={"--pc:#{Present.user_color(@user)}"}
-      title={Present.user_name(@user)}
+      title={@title || Present.user_name(@user)}
     >
       {String.first(Present.user_name(@user))}
     </span>
@@ -289,6 +290,8 @@ defmodule A2NWeb.A2NComponents do
     default: nil,
     doc: "nella scaletta di una serata, il brano prima: per il semaforo del passaggio"
 
+  attr :added_by, :any, default: nil, doc: "nella serata, l'id di chi ha messo il brano"
+
   def track_row(assigns) do
     t = assigns.track
 
@@ -379,7 +382,18 @@ defmodule A2NWeb.A2NComponents do
       <div class="c-key key" style={"--kc:#{key_color(@track.key)}"}>
         <.tx :if={@tx} tx={@tx} />{@track.key}
       </div>
-      <div class="c-who"><.avatar user={Present.owner(@track, @ctx)} /></div>
+      <div :if={!@crate} class="c-who"><.avatar user={Present.owner(@track, @ctx)} /></div>
+      <div :if={@crate} class="c-who">
+        <.avatar
+          user={Present.owner(%{owner_id: @added_by || @track.owner_id}, @ctx)}
+          title={
+            if @added_by,
+              do:
+                "Messo nella serata da #{Present.user_name(Present.owner(%{owner_id: @added_by}, @ctx))}",
+              else: "Caricato da #{Present.user_name(Present.owner(@track, @ctx))}"
+          }
+        />
+      </div>
       <div :if={!@crate} class="c-life">
         <span
           :if={@shared_access}

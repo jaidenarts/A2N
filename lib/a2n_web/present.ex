@@ -228,4 +228,53 @@ defmodule A2NWeb.Present do
   end
 
   def ago(_), do: ""
+
+  @days ~w(lun mar mer gio ven sab dom)
+  @months ~w(gen feb mar apr mag giu lug ago set ott nov dic)
+
+  @doc "Oggi in Italia. Senza database dei fusi: UTC+1, quindi d'estate sbaglia solo fra le 23 e mezzanotte."
+  def today, do: DateTime.utc_now() |> DateTime.add(3600) |> DateTime.to_date()
+
+  @doc "\"sab 20 dic\": il giorno della serata, corto."
+  def crate_day(%Date{} = d),
+    do: "#{Enum.at(@days, Date.day_of_week(d) - 1)} #{d.day} #{Enum.at(@months, d.month - 1)}"
+
+  def crate_day(_), do: nil
+
+  @doc "Quanto manca alla serata: \"stasera\", \"domani\", \"fra 5 giorni\" (fino a due settimane), \"passata\"."
+  def crate_when(date, today \\ today())
+
+  def crate_when(%Date{} = d, today) do
+    case Date.diff(d, today) do
+      0 -> "stasera"
+      1 -> "domani"
+      n when n in 2..13 -> "fra #{n} giorni"
+      n when n < 0 -> "passata"
+      _ -> nil
+    end
+  end
+
+  def crate_when(_, _), do: nil
+
+  @doc "Serate con una data da oggi in poi, la più vicina prima; poi tutte le altre nell'ordine di prima."
+  def sort_crates(crates, today \\ today()) do
+    {next, rest} = Enum.split_with(crates, &(&1.date && Date.compare(&1.date, today) != :lt))
+    Enum.sort_by(next, & &1.date, Date) ++ rest
+  end
+
+  @pass_reasons [
+    {:have_it, "Già ce l’ho", "già ce l’ha"},
+    {:not_my_style, "Non è il mio genere", "non è il suo genere"},
+    {:later, "Più avanti", "più avanti"}
+  ]
+
+  @doc "Motivi rapidi di \"Passa\": {valore, come lo dice chi passa, come lo legge chi ha proposto}."
+  def pass_reasons, do: @pass_reasons
+
+  def pass_reason_label(reason) do
+    case List.keyfind(@pass_reasons, reason, 0) do
+      {_, _, seen} -> seen
+      nil -> nil
+    end
+  end
 end

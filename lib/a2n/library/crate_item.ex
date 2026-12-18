@@ -16,6 +16,7 @@ defmodule A2N.Library.CrateItem do
     references do
       reference :crate, on_delete: :delete
       reference :track, on_delete: :delete
+      reference :added_by, on_delete: :nilify
     end
   end
 
@@ -29,6 +30,8 @@ defmodule A2N.Library.CrateItem do
   relationships do
     belongs_to :crate, A2N.Library.Crate, allow_nil?: false, public?: true
     belongs_to :track, A2N.Library.Track, allow_nil?: false, public?: true
+    # Chi l'ha messo nella serata (nil per le aggiunte di prima)
+    belongs_to :added_by, A2N.Accounts.User, public?: true
   end
 
   identities do
@@ -43,6 +46,7 @@ defmodule A2N.Library.CrateItem do
       upsert? true
       upsert_identity :unique_track
       upsert_fields [:updated_at]
+      change relate_actor(:added_by, allow_nil?: true)
 
       change before_action(fn changeset, context ->
                crate_id = Ash.Changeset.get_attribute(changeset, :crate_id)
