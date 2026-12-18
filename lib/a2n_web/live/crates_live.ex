@@ -20,7 +20,7 @@ defmodule A2NWeb.CratesLive do
         <.top_bar user={@me} search={false} />
         <h1 class="h-display">Serate</h1>
         <p class="lede">
-          Una per ogni serata, condivisa o solo tua, coi brani nell’ordine in cui li suoni. Riempila dalla libreria, dalla tua lista o caricando i file direttamente dentro, poi scaricala sulla chiavetta.
+          La scaletta di ogni serata, pronta per la chiavetta.
         </p>
         <div class="cgrid">
           <.link

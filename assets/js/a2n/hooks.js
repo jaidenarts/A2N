@@ -101,8 +101,8 @@ export const Page = {
       if (requested) localStorage.setItem(key, link.dataset.version)
       const last = localStorage.getItem(key)
       state.textContent = !last ? "" : last === link.dataset.version
-        ? " · Ultima versione richiesta su questo dispositivo"
-        : " · Scaletta aggiornata, scarica di nuovo"
+        ? " · già scaricata qui"
+        : " · cambiata, riscaricala"
       state.classList.toggle("changed", !!last && last !== link.dataset.version)
     } catch (_) { state.textContent = "" }
   },

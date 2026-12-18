@@ -109,6 +109,20 @@ export const menuIsOpen = () => !!openMenuEl
 document.addEventListener("scroll", () => { if (openMenuEl && !openMenuEl.classList.contains("sheet")) closeMenu() }, {passive: true, capture: true})
 addEventListener("resize", () => { if (openMenuEl && !openMenuEl.classList.contains("sheet") && isPhone()) closeMenu(true) })
 
+// Copertina che non arriva (file sparito dal bucket): la foto del duo, come per i brani senza copertina,
+// invece dell'icona dell'immagine rotta. "error" non risale: si ascolta in cattura.
+const coverFallback = img => {
+  img.parentElement.classList.add("fb")
+  img.remove()
+}
+document.addEventListener("error", e => {
+  if (e.target instanceof HTMLImageElement && e.target.parentElement?.classList.contains("cover")) coverFallback(e.target)
+}, true)
+// Le prime copertine partono col primo HTML e possono fallire prima che questo script ci sia
+addEventListener("phx:page-loading-stop", () => {
+  document.querySelectorAll(".cover>img").forEach(img => { if (img.complete && img.naturalWidth === 0) coverFallback(img) })
+})
+
 export const TYPES = [
   {id: "original", label: "Originale", plural: "Originali", c: "var(--t-original)"},
   {id: "edit", label: "Edit", plural: "Edit", c: "var(--t-edit)"},

@@ -49,7 +49,7 @@ defmodule A2NWeb.ProposalsLive do
         <.top_bar user={@me} search={false} />
         <h1 class="h-display">Proposte</h1>
         <p class="lede short-m">
-          Ascolta cosa ti propone {@other}. Con “Accetta” il brano entra in libreria, nella sezione scelta. Con “Passa” resta nella sua lista.
+          “Accetta” lo porta in libreria, “Passa” lo lascia nella lista di {@other}.
         </p>
         <div class={["prop", @top == [] && "calm"]}>
           <div :if={@top != []} id="deckWrap">

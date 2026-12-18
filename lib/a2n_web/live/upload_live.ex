@@ -8,10 +8,9 @@ defmodule A2NWeb.UploadLive do
   alias A2NWeb.{Present, TrackActions, Uploads}
 
   @dests [
-    {:shared, "Libreria condivisa",
-     "Per entrambi. Hai 72 ore per scaricarli, metterli in set o in una serata."},
-    {:propose, "Proponi", "Li ascolta e decide quali aggiungere alla libreria."},
-    {:personal, "Solo per me", "Nella tua lista privata, senza scadenza."}
+    {:shared, "Libreria condivisa", "Per entrambi. Scade in 72 ore se nessuno lo usa."},
+    {:propose, "Proponi", "Lo ascolta e decide se tenerlo."},
+    {:personal, "Solo per me", "Nella tua lista, senza scadenza."}
   ]
 
   @impl true
@@ -56,18 +55,17 @@ defmodule A2NWeb.UploadLive do
       <div class="page">
         <.top_bar user={@me} search={false} />
         <h1 class="h-display">Carica</h1>
-        <p class="lede">Scegli chi può ascoltare i brani.</p>
         <input
           type="file"
           id="pick"
           accept=".mp3,.wav,.aif,.aiff,.flac,.m4a"
           multiple
           class="upload-input"
+          aria-label="Scegli i file audio"
         />
         <form id="upload-form" phx-change="validate" phx-submit="save" class="upgrid">
           <aside class="dest" id="dest">
             <h3>Destinazione dei brani</h3>
-            <p>La scelta vale per tutti i file.</p>
             <div role="radiogroup" aria-label="Destinazione">
               <button
                 :for={{v, b, s} <- @dests}
@@ -110,9 +108,13 @@ defmodule A2NWeb.UploadLive do
             <label class="drop" id="drop" for="pick" data-dropzone="box">
               <div class="ico"><.ic name="up" /></div>
               <strong><span class="d-only">Trascina qui i brani</span><span class="m-only">Scegli i file</span></strong>
-              <small>MP3, WAV, AIFF, FLAC e M4A · Leggo i tag e la copertina quando ci sono.</small>
+              <small>MP3, WAV, AIFF, FLAC, M4A</small>
             </label>
-            <.live_file_input upload={@uploads.audio} class="upload-input" />
+            <.live_file_input
+              upload={@uploads.audio}
+              class="upload-input"
+              aria-label="File audio da caricare"
+            />
             <p :for={err <- upload_errors(@uploads.audio)} class="err">{Uploads.error_text(err)}</p>
             <div class="files" id="files">
               <.file_row

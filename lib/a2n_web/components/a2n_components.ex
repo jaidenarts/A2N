@@ -285,6 +285,10 @@ defmodule A2NWeb.A2NComponents do
 
   attr :eager, :boolean, default: false, doc: "copertina chiesta subito (prime righe visibili)"
 
+  attr :prev, :any,
+    default: nil,
+    doc: "nella scaletta di una serata, il brano prima: per il semaforo del passaggio"
+
   def track_row(assigns) do
     t = assigns.track
 
@@ -295,6 +299,7 @@ defmodule A2NWeb.A2NComponents do
         in_crate: MapSet.member?(assigns.ctx.in_crates, t.id),
         shared_access: t.scope == :personal && MapSet.member?(assigns.ctx.shared_ids, t.id),
         menu: Present.menu_json(t, assigns.ctx, assigns.crate),
+        tx: assigns.crate && A2N.Library.Mix.transition(assigns.prev, t),
         search:
           [t.title, t.artist, t.genre, t.key, t.bpm]
           |> Enum.reject(&is_nil/1)
@@ -333,6 +338,11 @@ defmodule A2NWeb.A2NComponents do
           <span :if={@shared_access && !@crate} class="m-st">In comune</span>
           <.expiry :if={@deadline && !@in_crate} at={@deadline} class="m-st" />
           <span :if={@track.in_set && !@crate} class="m-st">In set</span>
+          <span :if={@tx} class={["m-st tx-note", "tx-#{elem(@tx, 0)}"]}>
+            <i class="tx" aria-hidden="true"></i><span aria-hidden="true">{elem(@tx, 2)}</span><span class="sr">Passaggio dal brano prima, {tx_word(
+              elem(@tx, 0)
+            )}: {elem(@tx, 1)}.</span>
+          </span>
         </div>
         <%!-- Colonne fisse (tipo · BPM · tonalità · stato): una riga sotto l'altra i valori stanno in colonna --%>
         <div class="mmeta">
@@ -361,8 +371,14 @@ defmodule A2NWeb.A2NComponents do
           {type_label(@track.type)}<.ic name="down" />
         </button>
       </div>
-      <div class="c-bpm bpm num">{@track.bpm}<small>{fmt(@track.duration_s)}</small></div>
-      <div class="c-key key" style={"--kc:#{key_color(@track.key)}"}>{@track.key}</div>
+      <div class="c-bpm bpm num">
+        {@track.bpm}<small :if={(@track.duration_s || 0) > 0} title="Durata"><span class="sr">Durata </span>{fmt(
+          @track.duration_s
+        )}</small>
+      </div>
+      <div class="c-key key" style={"--kc:#{key_color(@track.key)}"}>
+        <.tx :if={@tx} tx={@tx} />{@track.key}
+      </div>
       <div class="c-who"><.avatar user={Present.owner(@track, @ctx)} /></div>
       <div :if={!@crate} class="c-life">
         <span
@@ -396,6 +412,26 @@ defmodule A2NWeb.A2NComponents do
     </div>
     """
   end
+
+  attr :tx, :any, required: true
+
+  # Semaforo del passaggio dal brano prima: verde regge, giallo va gestito, rosso è un salto
+  defp tx(assigns) do
+    {level, text, _} = assigns.tx
+    assigns = assign(assigns, level: level, text: text)
+
+    ~H"""
+    <span class={["tx", "tx-#{@level}"]} title={"Dal brano prima: " <> @text}>
+      <span class="sr">
+        Passaggio dal brano prima, {tx_word(@level)}: {@text}.
+      </span>
+    </span>
+    """
+  end
+
+  defp tx_word(:good), do: "regge"
+  defp tx_word(:warn), do: "da gestire"
+  defp tx_word(:bad), do: "difficile"
 
   attr :at, :any, required: true
   attr :class, :string, required: true

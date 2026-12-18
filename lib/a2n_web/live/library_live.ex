@@ -23,14 +23,14 @@ defmodule A2NWeb.LibraryLive do
       |> Enum.filter(&Lifecycle.hot?(&1.expires_at))
       |> Enum.sort_by(& &1.expires_at, DateTime)
 
-    {rail_title, rail_note, rail} =
+    # "Ultimi arrivati" ripete l'inizio della lista: sul telefono il CSS lo nasconde (classe recent)
+    {rail_title, rail_kind, rail} =
       cond do
         hot != [] ->
-          {"In scadenza", "Hai meno di 24 ore per scaricarli o metterli in set.", hot}
+          {"In scadenza", "hot", hot}
 
         length(tracks) > 8 ->
-          {"Ultimi arrivati", "Gli ultimi brani entrati in libreria.",
-           tracks |> sort("recent") |> Enum.take(10)}
+          {"Ultimi arrivati", "recent", tracks |> sort("recent") |> Enum.take(10)}
 
         true ->
           {nil, nil, []}
@@ -39,7 +39,7 @@ defmodule A2NWeb.LibraryLive do
     assign(socket,
       tracks: tracks,
       rail_title: rail_title,
-      rail_note: rail_note,
+      rail_kind: rail_kind,
       rail: rail,
       glance: [
         {"new", Enum.count(tracks, &Present.new?/1), "Nuovi", "Ultime 48 ore"},
@@ -86,12 +86,9 @@ defmodule A2NWeb.LibraryLive do
             </button>
           </div>
         </div>
-        <div :if={@rail != []} class="rail-sec">
+        <div :if={@rail != []} class={["rail-sec", @rail_kind]}>
           <div class="sec-row">
-            <div>
-              <h2 class="h-sec">{@rail_title}</h2>
-              <p>{@rail_note}</p>
-            </div>
+            <h2 class="h-sec">{@rail_title}</h2>
           </div>
           <div class="rail">
             <.card

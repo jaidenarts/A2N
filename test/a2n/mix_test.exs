@@ -39,4 +39,37 @@ defmodule A2N.MixTest do
 
     assert [{%{id: 6}, "same"}, {%{id: 2}, "near"}] = Mix.suggestions(t, pool)
   end
+
+  describe "passaggio fra due brani della scaletta" do
+    test "tonalità vicina e BPM entro il pitch: verde" do
+      assert {:good, "8A → 9A · BPM +2%", ""} =
+               Mix.transition(%{key: "8A", bpm: 124}, %{key: "9A", bpm: 126})
+    end
+
+    test "uno dei due fuori: giallo, e dice quale" do
+      assert {:warn, "8A → 10A · tonalità lontana", "tonalità lontana"} =
+               Mix.transition(%{key: "8A", bpm: 124}, %{key: "10A", bpm: 124})
+
+      assert {:warn, "8A → 8A · BPM +13%", "BPM +13%"} =
+               Mix.transition(%{key: "8A", bpm: 124}, %{key: "8A", bpm: 140})
+    end
+
+    test "tutti e due fuori: rosso" do
+      assert {:bad, "8A → 3B · tonalità lontana · BPM +21%", "tonalità lontana · BPM +21%"} =
+               Mix.transition(%{key: "8A", bpm: 124}, %{key: "3B", bpm: 150})
+    end
+
+    test "metà e doppio tempo contano come vicini" do
+      assert {:good, _, ""} = Mix.transition(%{key: "8A", bpm: 140}, %{key: "8A", bpm: 70})
+    end
+
+    test "senza tonalità né BPM non giudica" do
+      assert Mix.transition(%{key: nil, bpm: nil}, %{key: "8A", bpm: 124}) == nil
+      assert Mix.transition(nil, %{key: "8A", bpm: 124}) == nil
+    end
+
+    test "con un dato solo giudica su quello" do
+      assert {:good, "BPM +2%", ""} = Mix.transition(%{key: nil, bpm: 124}, %{key: nil, bpm: 126})
+    end
+  end
 end

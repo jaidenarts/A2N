@@ -32,7 +32,7 @@ defmodule A2NWeb.PersonalLive do
         <.top_bar user={@me} upload_to={~p"/carica?dest=personal"} />
         <h1 class="h-display">La mia lista</h1>
         <p class="lede">
-          I brani qui non scadono. Quelli in una serata condivisa sono accessibili a entrambi.
+          Solo tua. Qui i brani non scadono.
         </p>
         <.link :if={@nav.trash > 0} navigate={~p"/cestino"} class="minilink m-only"><.ic name="trash" />Cestino ({@nav.trash})</.link>
         <div>

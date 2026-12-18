@@ -22,7 +22,7 @@ defmodule A2NWeb.TrashLive do
         <.top_bar user={@me} search={false} />
         <h1 class="h-display">Cestino</h1>
         <p class="lede">
-          I brani restano qui 7 giorni, poi il file si cancella. Ripristinandoli hanno di nuovo 72 ore.
+          Un brano ripristinato ha di nuovo 72 ore.
         </p>
         <div class="list" id="list">
           <div :for={t <- @tracks} class="trashrow" id={"x-#{t.id}"}>

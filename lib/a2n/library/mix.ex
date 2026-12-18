@@ -61,6 +61,46 @@ defmodule A2N.Library.Mix do
     |> Enum.map(fn {c, k, _gap} -> {c, relation(k)} end)
   end
 
+  @doc """
+  Come suona il passaggio da `prev` a `next` nella scaletta: `{:good | :warn | :bad, testo}`,
+  `nil` se mancano sia la tonalità sia il BPM. Giallo vuol dire che uno dei due va gestito
+  (pitch o salto di tonalità), rosso tutti e due.
+  """
+  def transition(nil, _next), do: nil
+
+  def transition(prev, next) do
+    keys? = parse(prev.key) != nil and parse(next.key) != nil
+    gap = bpm_gap(prev.bpm, next.bpm)
+    key_ok? = keys? and key_score(prev.key, next.key) > 0
+
+    # Solo i controlli possibili: true se il passaggio regge, false se va gestito
+    checks =
+      if(keys?, do: [key_ok?], else: []) ++ if(gap, do: [gap <= @bpm_window], else: [])
+
+    unless checks == [] do
+      level = Enum.at([:good, :warn, :bad], Enum.count(checks, &(&1 == false)))
+      keys = keys? && "#{String.upcase(prev.key)} → #{String.upcase(next.key)}"
+      bpm = gap && bpm_label(prev.bpm, next.bpm)
+
+      problems =
+        Enum.reject(
+          [keys? && !key_ok? && "tonalità lontana", gap && gap > @bpm_window && bpm],
+          &(&1 in [nil, false])
+        )
+
+      shown = if problems == [], do: [keys, bpm], else: [keys | problems]
+      text = shown |> Enum.reject(&(&1 in [nil, false])) |> Enum.join(" · ")
+      {level, text, Enum.join(problems, " · ")}
+    end
+  end
+
+  # Differenza col tempo più vicino (anche metà o doppio), col segno: "BPM +3%"
+  defp bpm_label(a, b) do
+    target = Enum.min_by([b, b * 2, b / 2], &abs(&1 - a))
+    pct = round((target - a) / a * 100)
+    "BPM #{if pct >= 0, do: "+", else: "−"}#{abs(pct)}%"
+  end
+
   defp relation(3), do: "same"
   defp relation(2), do: "near"
   defp relation(_), do: "bpm"

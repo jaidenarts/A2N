@@ -141,10 +141,10 @@ defmodule A2NWeb.CrateLive do
           ><.ic name="more" /></button>
         </div>
         <p :if={@tracks != [] && !@too_large} class="crate-export num" id="crate-export">
-          ZIP · {@audio_size} · Versione {@version}<span id="crate-last-request" phx-update="ignore"></span>
+          ZIP · {@audio_size}<span id="crate-last-request" phx-update="ignore"></span>
         </p>
         <p :if={@too_large} class="crate-export num" role="status">
-          {@audio_size}. Lo ZIP deve restare sotto 4 GiB. Dividi la scaletta in più serate oppure scarica la playlist senza audio.
+          {@audio_size}: troppo per uno ZIP (massimo 4 GiB). Dividi la serata o scarica solo la playlist.
         </p>
         <input
           type="file"
@@ -152,9 +152,14 @@ defmodule A2NWeb.CrateLive do
           accept=".mp3,.wav,.aif,.aiff,.flac,.m4a"
           multiple
           class="upload-input"
+          aria-label="Scegli i file audio"
         />
         <form id="crate-upload" phx-change="validate" class="upload-input">
-          <.live_file_input upload={@uploads.audio} class="upload-input" />
+          <.live_file_input
+            upload={@uploads.audio}
+            class="upload-input"
+            aria-label="File audio da caricare"
+          />
         </form>
         <div id={"order-#{@order_reset}"}>
           <div
@@ -165,11 +170,14 @@ defmodule A2NWeb.CrateLive do
             aria-describedby="sorthelp"
           >
             <.track_row
-              :for={{t, i} <- Enum.with_index(@tracks)}
+              :for={
+                {t, i, prev} <- Enum.zip([@tracks, Stream.iterate(0, &(&1 + 1)), [nil | @tracks]])
+              }
               :key={t.id}
               track={t}
               ctx={@ctx}
               crate={@crate}
+              prev={prev}
               eager={i < 8}
             />
             <div :for={e <- @uploading} :key={e.ref} class="row pending" data-up-key={Uploads.key(e)}>
@@ -203,10 +211,10 @@ defmodule A2NWeb.CrateLive do
     """
   end
 
-  defp audio_size(0), do: "dimensione audio da verificare"
-  defp audio_size(bytes) when bytes < 1_000_000, do: "#{ceil(bytes / 1000)} KB di audio"
-  defp audio_size(bytes) when bytes < 1_000_000_000, do: "#{round(bytes / 1_000_000)} MB di audio"
-  defp audio_size(bytes), do: "#{Float.round(bytes / 1_000_000_000, 2)} GB di audio"
+  defp audio_size(0), do: "dimensione da verificare"
+  defp audio_size(bytes) when bytes < 1_000_000, do: "#{ceil(bytes / 1000)} KB"
+  defp audio_size(bytes) when bytes < 1_000_000_000, do: "#{round(bytes / 1_000_000)} MB"
+  defp audio_size(bytes), do: "#{Float.round(bytes / 1_000_000_000, 2)} GB"
 
   defp duration_label([]), do: nil
 

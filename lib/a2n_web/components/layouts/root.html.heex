@@ -219,7 +219,7 @@
     </div>
     {@inner_content}
     <div :if={assigns[:current_user]} id="player-root" phx-update="ignore">
-      <div class="player idle" id="player" aria-label="Lettore"></div>
+      <div class="player idle" id="player" role="region" aria-label="Lettore"></div>
     </div>
     <div class="toasts" id="toasts" aria-live="polite"></div>
   </body>
