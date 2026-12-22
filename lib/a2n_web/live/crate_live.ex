@@ -100,40 +100,30 @@ defmodule A2NWeb.CrateLive do
       >
         <.strip crate={@crate} tracks={@tracks} id="strip" eager>
           <.link class="round back" navigate={~p"/crate"} aria-label="Torna alle serate"><.ic name="down" /></.link>
-          <button
-            :if={@tracks != []}
-            class="play"
-            data-playall
-            data-label="Ascolta la serata"
-            aria-label="Ascolta la serata"
-          ><.ic name="play" /></button>
         </.strip>
         <header class="chead">
           <h1 class="h-display">{@crate.name}</h1>
-          <div class="when">
-            <div class="lede num">
-              <form id="crate-date" phx-change="crate_date">
-                <label class={["cdate", @crate_when in ["stasera", "domani"] && "soon"]}>
-                  <span>{if @crate.date,
-                    do:
-                      Present.crate_day(@crate.date) <>
-                        if(@crate_when, do: ", " <> @crate_when, else: ""),
-                    else: "Data da scegliere"}</span>
-                  <input
-                    type="date"
-                    name="date"
-                    value={@crate.date && Date.to_iso8601(@crate.date)}
-                    aria-label="Giorno della serata"
-                    data-datepick
-                  />
-                </label>
-              </form>
-              <span :if={@tracks != []}>{count(@tracks)}</span>
-              <span :if={@length}>{@length}</span>
-              <span :if={@crate.scope == :personal}>solo tua</span>
-              <span :if={@tracks == [] and @crate.scope != :personal}>condivisa con {@other}</span>
-            </div>
-            <p class="lede num live" id="live" phx-update="ignore" hidden></p>
+          <div class="when lede num">
+            <form id="crate-date" phx-change="crate_date">
+              <label class={["cdate", @crate_when in ["stasera", "domani"] && "soon"]}>
+                <span>{if @crate.date,
+                  do:
+                    Present.crate_day(@crate.date) <>
+                      if(@crate_when, do: ", " <> @crate_when, else: ""),
+                  else: "Data da scegliere"}</span>
+                <input
+                  type="date"
+                  name="date"
+                  value={@crate.date && Date.to_iso8601(@crate.date)}
+                  aria-label="Giorno della serata"
+                  data-datepick
+                />
+              </label>
+            </form>
+            <span :if={@tracks != []}>{count(@tracks)}</span>
+            <span :if={@length}>{@length}</span>
+            <span :if={@crate.scope == :personal}>solo tua</span>
+            <span :if={@tracks == [] and @crate.scope != :personal}>condivisa con {@other}</span>
           </div>
           <div :if={@tracks != []} class="acts">
             <a

@@ -140,7 +140,6 @@ export const Page = {
     if ("clearq" in d) { const q = $("#q"); if (q) q.value = ""; return setList({q: ""}) }
     if (d.dropplay) return Player.playDrop(trackOf(b), this.queue())
     if (d.preview) Player.play(trackOf(b), this.queue())
-    else if ("playall" in d) this.playAll()
     else if (d.play) tap(trackOf(b), this.queue(), $(".cover", b.parentElement))
     else if ("menu" in d) this.trackMenu(b, trackOf(b))
     else if ("sortdone" in d) this.sorting(false)
@@ -155,11 +154,6 @@ export const Page = {
     else if ("profile" in d) this.profileModal(d.name)
   },
 
-  // Il play della fila: ferma o riprende se suona un brano della serata, se no parte dal primo
-  playAll() {
-    const list = this.queue(), here = list.some(t => t.id === Player.current()?.id)
-    here ? Player.toggle() : Player.play(list[0], list)
-  },
   // Sul telefono le maniglie compaiono solo quando servono: così scorrendo non si sposta un brano per sbaglio
   sorting(on) {
     document.body.classList.toggle("sorting-on", on)

@@ -150,10 +150,12 @@ html.nav-go #view{opacity:.4}
 .strip.copy{position:fixed;z-index:19;margin:0;transform-origin:0 0;pointer-events:none}
 /* Finché le sue immagini non sono disegnate, sotto si vede la fila vera */
 .copy .cover:not(.fb){background:none}
-.landing .flying{z-index:6;transform-origin:0 0}
-.landing .evening:has(.flying){z-index:6}
+.copy :is(.cover,.chosen){will-change:transform}.copy .chosen{position:absolute;max-width:none}
+.copy::after{opacity:var(--open)}
+/* Il titolo sta sulla sfumatura delle copertine: anche mentre arrivano */
+.landing .strip+.chead{z-index:20}
 .landing :is(.page>:not(.strip,.evenings),.evening:not(:has(.flying)),.evening>:not(.flying)){animation:appear var(--show) ease}
-.landing .flying>:is(.back,.play),.landing .flying::before{animation:appear var(--show) ease var(--tap) backwards}
+.landing .flying>.back,.landing .flying::after{animation:appear var(--show) ease var(--tap) backwards}
 
 /* ---- Righe ----
    Ogni pezzo ha il suo nome e la griglia lo mette al suo posto: sul telefono i dati stanno sotto l'artista, sul computer in
@@ -198,33 +200,35 @@ body:not(.cards) #list .row[data-id]{content-visibility:auto}
 .sorting .row:not(.lift){transition:transform var(--show) var(--out)}
 .sorting{user-select:none;-webkit-user-select:none}
 
-/* ---- La fila: una serata è le sue copertine, in ordine ----
-   Quella che suona si apre intera e quadrata, le altre restano a fianco. */
-.strip{--h:188px;position:relative;height:var(--h);margin:0 calc(var(--pad)*-1);overflow:hidden}
-.crate .strip{margin-top:-4px}
-.slats{display:flex;gap:1px;height:100%}
-.slat{flex:1 1 0;overflow:hidden;transition:flex var(--move) var(--sheet),opacity var(--move) ease}
+/* ---- La fila: una serata è le sue copertine, in ordine ---- */
+.strip{position:relative;height:var(--h);margin:0 calc(var(--pad)*-1);overflow:hidden}
+.crate .strip{--h:min(75vw,46svh,340px);margin-top:-4px}
+.crate .strip.void{--h:160px}
+/* In fondo le copertine si sciolgono nella pagina, e il titolo ci sale sopra. Nel volo dall'elenco la sfumatura arriva con loro */
+:is(.crate,body)>.strip:not(.void)::after{content:'';position:absolute;inset:60% 0 -1px;pointer-events:none;background:var(--melt)}
+.crate .strip:not(.void)+.chead{position:relative;margin-top:-40px}
+.slats{display:flex;gap:1px;height:100%}.run,.view{display:contents}
+.slat{flex:1 1 0;overflow:hidden}
 .slat .cover{height:100%;width:100%;aspect-ratio:auto;border-radius:0}
 .slat .fb{background-size:auto 190%}
-.slats.open .slat:not(.on){opacity:.6}
-.slat.on{flex:0 0 var(--h)}
+.poster~.slat{display:none}
+/* Dentro la serata si scorre (covers.js): il telefono muove `run`, che è vuota e larga quanto la corsa, e dà gli agganci; le
+   copertine stanno in `view`, che non si sposta, e si allargano o si stringono secondo a che punto è. */
+.flow{display:block;overflow:auto hidden;overscroll-behavior-x:contain;scroll-snap-type:x mandatory;scrollbar-width:none;outline-offset:-4px;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+.flow::-webkit-scrollbar{display:none}
+.flow .run{display:block;position:relative;height:100%}
+.flow .view{display:block;position:sticky;left:0;width:var(--w);height:100%;overflow:hidden}
+.flow .slat{display:block;position:absolute;left:0;top:0;height:100%;cursor:pointer;will-change:transform;-webkit-user-drag:none}
+.flow .stop{position:absolute;top:0;width:1px;height:1px;scroll-snap-align:start}
 .strip.void{background:repeating-linear-gradient(90deg,var(--s1) 0 27px,var(--bg) 27px 28px)}
 .chosen{width:100%;height:100%;object-fit:cover}
-/* La foto scelta per la serata si scioglie nella pagina; una fila di copertine resta netta */
-.crate .strip.picked::before{content:'';position:absolute;inset:40% 0 -1px;pointer-events:none;background:var(--melt)}
 .strip.busy{opacity:.4;transition:opacity var(--show)}
 .strip>.back{position:absolute;left:var(--pad);top:12px}
-.strip>.play{position:absolute;right:var(--pad);bottom:12px;width:56px;height:56px}
 .chead{padding:16px 0 0}
-/* Giorno e durata, e al loro posto il conto alla rovescia: stessa casella, così sotto non si muove niente */
-.when{display:grid;margin-top:8px}.when>*{grid-area:1/1}
-.when .live{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.live [data-count]:not(:empty)::before{content:'·';margin:0 4px;color:var(--ink-3)}
-/* I punti stanno nel margine di sinistra di ogni voce: a inizio riga il ritaglio li nasconde */
-.when>div{display:flex;flex-wrap:wrap;margin-left:-12px;clip-path:inset(-12px -6px -12px 8px)}
-.when>div>*{position:relative;padding-left:12px}
-.when>div>*::before{content:'·';position:absolute;left:4px;color:var(--ink-3)}
-.when.is-live>div{visibility:hidden}
+/* Giorno, quanti brani, durata. I punti stanno nel margine di sinistra di ogni voce: a inizio riga il ritaglio li nasconde */
+.when{display:flex;flex-wrap:wrap;margin:8px 0 0 -12px;clip-path:inset(-12px -6px -12px 8px)}
+.when>*{position:relative;padding-left:12px}
+.when>*::before{content:'·';position:absolute;left:4px;color:var(--ink-3)}
 .chead .acts{margin:12px 0 0}.chead .note{margin-top:8px}
 .crate>div>.list{margin-top:12px}
 /* Il giorno: una scritta che si tocca. Il campo data è trasparente lì sopra, così si apre il selettore del telefono */
@@ -464,6 +468,8 @@ html.vp-short{--sb:0px}
   .up-files{order:-1}
   .upgrid:has(.file) .dest>.cta{display:none}
 }
+/* Telefono di lato: sotto le copertine devono starci titolo e pulsanti */
+@media (min-width:600px) and (max-height:500px){.crate .strip{--h:38svh}}
 /* Schermi piccoli: iPhone SE e mini */
 @media (max-width:389px){.chead :is(.cta,.ghost){padding:0 12px}}
 @media (max-width:374px){.h-display{letter-spacing:-.055em}.chead .ghost[data-addto] svg{display:none}.row{column-gap:8px}}
@@ -540,7 +546,7 @@ html.vp-short{--sb:0px}
   /* La copertina di chi suona è già a fianco: qui la fila non serve */
   .crate .strip:not(.void,.picked){display:none}
   .crate .strip:is(.void,.picked){--h:160px;margin-bottom:24px}.crate .strip .back{display:none}
-  .chead{padding:0}.when.is-live>div{visibility:visible}.when .live{display:none}
+  .chead{padding:0}.crate .strip:not(.picked)+.chead{margin-top:0}
   .chead .acts{margin-top:16px}
 }
 /* Finestra stretta: prima di stringere il titolo se ne vanno le colonne meno urgenti */

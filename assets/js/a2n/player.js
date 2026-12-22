@@ -136,7 +136,10 @@ export async function play(track, list, {seconds = 0} = {}) {
   } catch (e) {
     // Tocchi veloci su più brani: il play() del brano lasciato viene interrotto dal successivo
     // (AbortError). Non è un errore: l'avviso serve solo se è il brano scelto per ultimo a non partire.
-    if (mine === attempt && e?.name !== "AbortError") toast(navigator.onLine === false ? "Sei offline: il brano non parte" : `Non riesco a far partire “${track.title}”`)
+    // NotAllowedError: l'iPhone vuole prima un tocco. Il brano resta scelto col suo play, e il file si toglie: così il prossimo
+    // tocco, ovunque sia, sblocca l'audio (qui sotto)
+    if (mine === attempt && e?.name === "NotAllowedError") { loaded = null; audio.removeAttribute("src"); audio.load() }
+    else if (mine === attempt && e?.name !== "AbortError") toast(navigator.onLine === false ? "Sei offline: il brano non parte" : `Non riesco a far partire “${track.title}”`)
   } finally {
     if (mine === attempt) { switching = false; sync() }
   }
@@ -150,6 +153,10 @@ function prepareAround(id) {
   // La copertina grande di chi suona: entrare è il gesto più probabile, e pesa un cinquantesimo del brano
   if (cur.art) new Image().src = cur.art
 }
+
+// L'iPhone lascia partire l'audio solo dopo un tocco. load() dentro il primo, qualunque sia, vale per tutta la visita e non fa rumore:
+// così una canzone può partire anche quando si fermano le copertine di una serata (covers.js)
+for (const ev of ["touchend", "click"]) addEventListener(ev, () => { if (!audio.src) audio.load() }, {capture: true, passive: true})
 
 export function toggle() {
   if (guest) return guest.toggle()

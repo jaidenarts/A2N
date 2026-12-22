@@ -1,12 +1,13 @@
-// Il brano in ascolto fuori dal lettore: la barra in basso, il pannello a fianco della lista (Mac), la riga, la fila delle
-// copertine della serata. Una regola sola: primo tocco ascolti, secondo tocco entri.
-import {$, $$, coverHtml, coverUrl, esc, figures, fmt, nearKeys, RM, titleHtml, typeLine, use} from "./ui"
+// Il brano in ascolto fuori dal lettore: la barra in basso, il pannello a fianco della lista (Mac), la riga. Le copertine della
+// serata stanno in covers.js. Una regola sola: primo tocco ascolti, secondo tocco entri.
+import {$, $$, coverHtml, esc, figures, fmt, nearKeys, RM, titleHtml, typeLine, use} from "./ui"
 import * as Player from "./player"
 import {enter, pull} from "./inside"
 import {loadMixes, mixesOf, noMixes, rows} from "./mixes"
 import {deep, tintOf, vivid} from "./tint"
 import {countdown, trackWave} from "./wave"
 import {drag} from "./touch"
+import {follow, syncCovers} from "./covers"
 
 const wide = matchMedia("(min-width:1280px) and (min-height:501px)")
 // Un brano che non è partito si riprova, non ci si entra
@@ -23,16 +24,20 @@ function redraw(box, html) {
 }
 
 // ---- Barra in basso ----
-// C'è quando la copertina di chi suona non si vede: appena la fila della serata torna in vista, si toglie. Lo stesso per la
-// proposta da decidere: ha già foto, onda e play, e se la barra comparisse la card si accorcerebbe sotto il dito.
-let stripSeen = false, mini = null
+// C'è appena suona qualcosa. In una serata c'è da subito, col brano che partirebbe: le copertine in alto si scorrono, i comandi
+// stanno sempre qui. Si toglie solo se a suonare è la proposta da decidere: ha già foto, onda e play, e se la barra comparisse la
+// card si accorcerebbe sotto il dito.
+let mini = null
 function drawMini(t) {
   mini = $("#mini"); if (!mini || !t) return
+  const on = Player.current()?.id === t.id, key = [on, Player.shapeOf(t.id)?.dur, JSON.stringify(t)].join()
+  if (mini.key === key) return
+  mini.key = key
   handle(mini)
   mini.style.setProperty("--c", vivid(tintOf(t))); mini.style.setProperty("--deep", deep(tintOf(t)))
   redraw(mini, `<div class="line"><i></i></div><button class="go" data-enter aria-label="Apri ${esc(t.title)}"></button>${coverHtml(t)}
-    <div class="tx"><p class="tt">${titleHtml(t)}</p><p class="ar num" data-count></p></div>
-    <button class="play small" data-toggle aria-label="Pausa">${use("pause")}</button>`)
+    <div class="tx"><p class="tt">${titleHtml(t)}</p>${on ? `<p class="ar num" data-count></p>` : `<p class="ar">${typeLine(t)}</p>`}</div>
+    <button class="play small" data-toggle aria-label="${on ? "Pausa" : "Ascolta"}">${use(on ? "pause" : "play")}</button>`)
   bar(mini, t)
 }
 // Col dito: in su tira la card del brano (inside.js), di lato passa a quello prima o dopo
@@ -43,6 +48,7 @@ function handle(bar) {
   const parts = () => $$(".cover,.tx", bar), put = dx => { for (const el of parts()) { el.style.transform = dx ? `translateX(${dx}px)` : ""; el.style.opacity = dx ? Math.max(0, 1 - Math.abs(dx) / 160) : "" } }
   drag(bar, e => ({id: Player.current()?.id, x: e.touches[0].clientX, y: e.touches[0].clientY}), (it, dx, dy) => {
     if (Math.abs(dx) <= Math.abs(dy)) {
+      if (dy < 0 && !Player.current()) Player.toggle()
       const hand = dy < 0 && pull(it.y + dy, bar.getBoundingClientRect().top)
       return hand && {move: t => hand.move(t.clientY), end: cut => hand.end(.6, cut)}
     }
@@ -64,10 +70,10 @@ function handle(bar) {
 // La barretta sottile che avanza col brano. Un brano senza durata la prende dall'onda, quando arriva
 const bar = (root, t) => { const i = $(".line i", root), length = t.dur || Player.shapeOf(t.id)?.dur; if (i && length) Player.ride(i, "translateX(-100%)", "none", length) }
 function showMini(root) {
-  if (!mini) return
-  const t = Player.current(), here = t && ((stripSeen && $(".slat.on", root)) || $(`.dcard.top[data-card="${t.id}"]`, root))
+  if (!(mini ||= $("#mini"))) return
+  const t = Player.current() || ($("#strip", root) && Player.shown()), deciding = t && $(`.dcard.top[data-card="${t.id}"]`, root)
   const was = mini.hidden
-  mini.hidden = !t || !!here
+  mini.hidden = !t || !!deciding
   if (was !== mini.hidden) Player.align()
   document.body.classList.toggle("has-mini", !mini.hidden)
 }
@@ -108,42 +114,6 @@ function panelWave() {
   if (s && box) trackWave(box, s, vivid(tintOf(t)), Player.current() ? Player.ride : null)
 }
 
-// ---- Fila della serata ----
-// Quella che suona si apre intera, le altre restano a fianco. Fino a 16: con più brani la finestra segue chi suona.
-const slat = t => `<i class="slat" data-slat="${t.id}">${coverHtml(t)}</i>`
-function syncStrip(root) {
-  const strip = $("#strip", root); if (!strip || strip.classList.contains("picked")) return
-  const tracks = $$("#list .row[data-track]", root), ids = tracks.map(r => r.dataset.id), at = ids.indexOf(Player.current()?.id)
-  const from = Math.max(0, Math.min(ids.length - 16, at - 7)), want = ids.slice(from, from + 16), box = $(".slats", strip)
-  if (!box) return
-  if ($$(".slat", box).map(s => s.dataset.slat).join() !== want.join()) box.innerHTML = tracks.slice(from, from + 16).map(r => slat(JSON.parse(r.dataset.track))).join("")
-  for (const s of box.children) {
-    const on = s.dataset.slat === Player.current()?.id
-    s.classList.toggle("on", on)
-    if (on) sharpen(s)
-  }
-  box.classList.toggle("open", at >= 0)
-}
-// Le strisce partono con la miniatura, già scaricata per le righe; quando il telefono è libero arriva quella nitida
-function sharpen(s) {
-  const img = $("img", s), hd = s.dataset.hd || coverUrl(rowTrack(s.dataset.slat))
-  if (!img || !hd || img.dataset.hd) return
-  img.dataset.hd = "1"
-  const sharp = new Image(); sharp.src = hd
-  sharp.decode().then(() => { if (img.isConnected) img.src = hd }).catch(() => {})
-}
-const rowTrack = id => { try { return JSON.parse($(`.row[data-id="${id}"]`).dataset.track) } catch (_) { return null } }
-let watched = null
-const seen = new IntersectionObserver(all => { stripSeen = all.at(-1).isIntersecting; showMini(document) }, {rootMargin: "-64px 0px 0px"})
-function watchStrip(root) {
-  const strip = $("#strip", root)
-  if (strip === watched) return
-  seen.disconnect(); watched = strip; stripSeen = false
-  if (strip) seen.observe(strip)
-  const idle = window.requestIdleCallback || (f => setTimeout(f, 1500)), slow = navigator.connection?.saveData || /2g|3g/.test(navigator.connection?.effectiveType || "")
-  if (strip && !slow) setTimeout(() => idle(() => { if (strip.isConnected && strip.clientWidth) $$(".slat", strip).forEach(sharpen) }), 900)
-}
-
 // ---- Righe e pulsanti ----
 // Si tocca il DOM solo dove cambia qualcosa
 const set = (el, name, value) => { if (el.getAttribute(name) !== value) value === null ? el.removeAttribute(name) : el.setAttribute(name, value) }
@@ -162,8 +132,8 @@ function lightKeys(t) {
 }
 export function syncIcons(root = document) {
   const on = Player.isPlaying(), wait = Player.isWaiting(), id = Player.current()?.id
-  for (const b of $$("[data-toggle],[data-playall],[data-preview]", root)) {
-    const mine = "preview" in b.dataset ? b.dataset.preview === id : "playall" in b.dataset ? !!(id && $(`#list .row[data-id="${id}"]`)) : true
+  for (const b of $$("[data-toggle],[data-preview]", root)) {
+    const mine = "preview" in b.dataset ? b.dataset.preview === id : true
     set($("use", b), "href", on && mine ? "#pause" : "#play")
     set(b, "aria-label", on && mine ? "Pausa" : b.dataset.label || "Ascolta")
     b.classList.toggle("wait", wait && mine)
@@ -171,17 +141,6 @@ export function syncIcons(root = document) {
   const alone = Player.upcoming(1).length === 0
   for (const b of $$("[data-step]", root)) b.disabled = alone
 }
-function live(root) {
-  const el = $("#live", root), t = Player.current(); if (!el) return
-  // Con una foto scelta la fila non dice chi suona: lo dice la barra in basso, e qui resta il giorno
-  const i = t && !$("#strip.picked", root) ? $$("#list .row[data-track]", root).findIndex(r => r.dataset.id === t.id) : -1
-  el.hidden = i < 0; el.parentElement.classList.toggle("is-live", i >= 0)
-  if (i < 0) return
-  el.style.setProperty("--c", vivid(tintOf(t)))
-  const html = `<b>${i + 1}. ${titleHtml(t).replace(/<i>.*<\/i>/, "").trim()}</b><span data-count></span>`
-  if (el._html !== html) { el._html = html; el.innerHTML = html }
-}
-
 // La proposta in cima al mazzo ha la sua onda: ferma finché non la ascolti, poi va col brano e si può spostare
 function syncDeck(root) {
   const card = $(".dcard.top[data-track]", root), box = card && $(".track", card); if (!box) return
@@ -202,20 +161,20 @@ export function syncPage(root, list) {
   if (!Player.current()) {
     const before = Player.shown()?.id
     Player.offer(list[0], list)
-    if (before !== Player.shown()?.id || !$("#panel")?.firstChild) drawPanel()
+    if (before !== Player.shown()?.id || !$("#panel")?.firstChild) { drawPanel(); drawMini(Player.shown()) }
   }
   // Condivisione, set e dati possono cambiare mentre il lettore passa da una pagina all'altra
   const cur = Player.current(), row = cur && $(`[data-id="${cur.id}"][data-track],[data-card="${cur.id}"][data-track]`, root)
   if (row) Player.refresh(JSON.parse(row.dataset.track))
-  watchStrip(root); syncStrip(root); syncRows(root); syncDeck(root); live(root); syncIcons(); showMini(root)
+  syncCovers(root); syncRows(root); syncDeck(root); syncIcons(); showMini(root)
   Player.tick()
 }
 
 Player.listen(what => {
   const t = Player.current(), root = document
-  if (what === "track") { drawMini(t); drawPanel(); syncStrip(root); syncRows(root); syncDeck(root); live(root); lightKeys(t); showMini(root) }
+  if (what === "track") { drawMini(t); drawPanel(); follow(true); syncRows(root); syncDeck(root); lightKeys(t); showMini(root) }
   if (what === "shape") panelWave()
-  if (what === "data" || (what === "shape" && !t.dur)) { drawMini(t); drawPanel(); syncRows(root); live(root); showMini(root) }
+  if (what === "data" || (what === "shape" && !t.dur)) { drawMini(t); drawPanel(); syncRows(root); showMini(root) }
   if (what !== "tick") syncIcons()
 })
 wide.addEventListener("change", () => { drawPanel(); syncIcons(); Player.tick() })

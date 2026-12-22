@@ -12,8 +12,9 @@ This is a web application written using the Phoenix web framework.
   the one that melts a full-width cover into its own color (`--melt`): a cover never ends with a cut.
 - **One idea**: covers outside, the wave inside. Lists show cover, name and data; the waveform and the cover's color belong
   to the one track on stage: the card you enter, the bar, the Mac panel, the proposal to decide. On the phone the track is a
-  card that follows the finger. The white vertical line always means "you are here", yellow and red only mark the figure
-  that causes a problem.
+  card that follows the finger. An evening opens on its covers, large, to swipe: the one you stop on plays
+  (`assets/js/a2n/covers.js`), and the bar with the controls is always at the bottom. The white vertical line always means
+  "you are here", yellow and red only mark the figure that causes a problem.
 - **Rules written twice** (server and browser: title and version, passages, near keys, expiry) share their cases in
   `test/support/same_rules.json`: change both sides and that file together. JS tests: `node --test test/js/*_test.mjs`.
 - **Icons**: the Phosphor SVG sprite in `lib/a2n_web/components/layouts/root.html.heex`, used with

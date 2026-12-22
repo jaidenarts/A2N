@@ -75,8 +75,8 @@ defmodule A2NWeb.A2NComponents do
   end
 
   @doc """
-  Una serata è la fila delle sue copertine, in ordine (fino a 16). Se per la serata avete scelto una foto si
-  vede quella. Quando un brano suona la sua striscia si apre (assets/js/a2n/now.js).
+  Una serata è la fila delle sue copertine, in ordine (fino a 16), o la foto scelta. Dentro la serata (`id`) la fila si
+  scorre col dito e, dove ti fermi, parte la canzone (assets/js/a2n/covers.js): lì la foto scelta è la prima della fila.
   """
   attr :crate, :map, required: true
   attr :tracks, :list, required: true
@@ -88,25 +88,50 @@ defmodule A2NWeb.A2NComponents do
     assigns =
       assign(assigns,
         photo: Present.crate_cover_url(assigns.crate),
+        rolls: assigns.id && assigns.tracks != [],
         first: Enum.take(assigns.tracks, 16)
       )
 
     ~H"""
     <div class={["strip", @photo && "picked", !@photo && @first == [] && "void"]} id={@id}>
-      <img
-        :if={@photo}
-        class="chosen"
-        src={@photo}
-        alt=""
-        loading={if @eager, do: "eager", else: "lazy"}
-        decoding="async"
-      />
-      <%!-- Dopo il primo disegno la fila è del browser: apre, sposta e affina le strisce da solo --%>
-      <div :if={!@photo} class="slats" id={@id && "#{@id}-slats"} phx-update={@id && "ignore"}>
-        <i :for={t <- @first} class="slat" data-slat={t.id}><.cover track={t} eager={@eager} /></i>
+      <.chosen :if={@photo && !@rolls} src={@photo} eager={@eager} />
+      <%!-- Dopo il primo disegno la fila è del browser. Se cambia la foto scelta cambia l'id, e il server la ridisegna --%>
+      <div
+        :if={@rolls || !@photo}
+        class="slats"
+        id={@rolls && "#{@id}-slats-#{:erlang.phash2(@photo)}"}
+        phx-update={@rolls && "ignore"}
+      >
+        <div class="run">
+          <div class="view">
+            <i :if={@photo} class="slat poster"><.chosen src={@photo} eager={@eager} /></i>
+            <%!-- Dall'elenco, la prima si chiede grande già al tocco: quando la serata si apre è nitida (crossing.js) --%>
+            <i
+              :for={{t, i} <- Enum.with_index(@first)}
+              class="slat"
+              data-slat={t.id}
+              data-big={i == 0 && !@rolls && Present.cover_url(t)}
+            ><.cover track={t} eager={@eager} /></i>
+          </div>
+        </div>
       </div>
       {render_slot(@inner_block)}
     </div>
+    """
+  end
+
+  attr :src, :string, required: true
+  attr :eager, :boolean, default: false
+
+  defp chosen(assigns) do
+    ~H"""
+    <img
+      class="chosen"
+      src={@src}
+      alt=""
+      loading={if @eager, do: "eager", else: "lazy"}
+      decoding="async"
+    />
     """
   end
 

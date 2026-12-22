@@ -42,6 +42,52 @@ defmodule A2NWeb.CrateCoverTest do
     assert build_conn() |> log_in(nico) |> get("/crate-cover/#{crate.id}") |> response(404)
   end
 
+  test "coi brani la foto scelta apre la fila delle copertine, che si rifà solo se la foto cambia",
+       %{conn: conn} do
+    nico = dj("Nico")
+    {:ok, crate} = Library.create_crate("Sabato", %{scope: :shared}, actor: nico)
+    t = track(nico, :shared, %{title: "Primo"})
+    {:ok, _} = Library.add_to_crate(crate.id, t.id, actor: nico)
+
+    {:ok, view, _} = conn |> log_in(nico) |> live("/crate/#{crate.id}")
+    assert has_element?(view, "#strip .slats[phx-update=ignore] .slat[data-slat='#{t.id}']")
+    refute has_element?(view, "#strip .poster")
+    plain = strip_id(view)
+
+    data = "data:image/jpeg;base64," <> Base.encode64(@jpg)
+    render_hook(view, "crate_cover", %{"id" => crate.id, "data" => data})
+    send(view.pid, :a2n_reload)
+
+    assert has_element?(
+             view,
+             "#strip .poster:first-child img.chosen[src^='/crate-cover/#{crate.id}']"
+           )
+
+    assert has_element?(view, "#strip .poster + .slat[data-slat='#{t.id}']")
+    chosen = strip_id(view)
+    assert chosen != plain
+
+    # Un altro brano non la rifà: è il browser che aggiunge la copertina, senza perdere il punto
+    more = track(nico, :shared, %{title: "Secondo"})
+    {:ok, _} = Library.add_to_crate(crate.id, more.id, actor: nico)
+    send(view.pid, :a2n_reload)
+    assert has_element?(view, "#list .row[data-id='#{more.id}']")
+    assert strip_id(view) == chosen
+
+    # Nell'elenco delle serate resta la foto da sola
+    {:ok, list, _} = build_conn() |> log_in(nico) |> live("/crate")
+    assert has_element?(list, ".evening .strip.picked > img.chosen")
+    refute has_element?(list, ".evening .slat")
+  end
+
+  defp strip_id(view),
+    do:
+      view
+      |> render()
+      |> LazyHTML.from_fragment()
+      |> LazyHTML.query("#strip .slats")
+      |> LazyHTML.attribute("id")
+
   test "serata solo tua: l'altro non vede l'immagine e non può cambiarla", %{conn: conn} do
     nico = dj("Nico")
     andrea = dj("Andrea")
