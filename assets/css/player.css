@@ -6,50 +6,43 @@
 .pending .line{margin-top:8px}
 .file .line{margin-top:4px}
 
-/* ---- Barra in basso: c'è quando la copertina di chi suona non si vede ---- */
-.mini{position:fixed;z-index:20;left:0;right:0;bottom:calc(var(--tabs) + var(--sb));height:64px;display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;gap:12px;padding:0 var(--pad);background:var(--bg);animation:drop-up var(--show) var(--out)}
+/* ---- Barra in basso: una card del colore del brano. C'è quando la copertina di chi suona non si vede ---- */
+.mini{position:fixed;z-index:20;left:calc(var(--pad) - 8px);right:calc(var(--pad) - 8px);bottom:calc(var(--tabs) + var(--sb) + 8px);height:64px;display:grid;grid-template-columns:48px minmax(0,1fr) 44px;align-items:center;gap:12px;padding:0 12px 0 8px;border-radius:16px;background:var(--deep);overflow:clip;touch-action:none;transition:--deep var(--move) ease;animation:drop-up var(--show) var(--out)}
 .mini>:not(.play,.go){pointer-events:none}
-.mini .line{position:absolute;inset:0 0 auto}
-.mini .cover{width:44px}
+.mini .line{position:absolute;inset:auto 0 0}
+.mini .cover{width:48px}
 .mini .ar{min-height:20px}
 .mini .tt{color:var(--c)}
 @keyframes drop-up{from{opacity:0;transform:translateY(12px)}}
 .panel{display:none}
 
-/* ---- Dentro ----
-   La copertina prende tutto lo spazio che avanza, il resto sta sempre in uno schermo. .art è un contenitore: 1cqh è un
-   centesimo della sua altezza. */
-.np-dim{position:fixed;inset:0;z-index:79;background:#000}
-.np{position:fixed;inset:0;z-index:80;color:var(--ink);--s1:color-mix(in srgb,var(--ink) 12%,var(--deep));--s2:color-mix(in srgb,var(--ink) 20%,var(--deep))}
+/* La foto si scioglie nel fondo: tanti passi, perché non si veda dove comincia */
+.np,.panel,.dcard,.strip{--melt:linear-gradient(transparent,color-mix(in srgb,var(--deep) 12%,transparent) 22%,color-mix(in srgb,var(--deep) 42%,transparent) 46%,color-mix(in srgb,var(--deep) 78%,transparent) 70%,color-mix(in srgb,var(--deep) 95%,transparent) 88%,var(--deep))}
+
+/* ---- Dentro il brano (inside.js) ---- */
+/* Il velo non lascia passare i gesti: Safari prenderebbe un trascinamento in giù per "aggiorna la pagina" */
+.np-dim{position:fixed;inset:0;z-index:79;background:#000;touch-action:none}
+.np{position:fixed;inset:0;z-index:80;color:var(--ink);--s1:color-mix(in srgb,var(--ink) 9%,var(--deep));--s2:color-mix(in srgb,var(--ink) 18%,var(--deep));transition:--deep var(--move) ease}
 .np.leaving{pointer-events:none}
-.sheet-bg{position:absolute;inset:0;background:var(--deep);transition:background var(--move) ease}
-.scroller{position:absolute;inset:0;display:flex;flex-direction:column;overflow:hidden auto;scrollbar-width:none;padding:var(--st) 16px calc(8px + var(--sb))}
+.sheet-bg{position:absolute;inset:0;background:var(--deep)}
+.scroller{position:absolute;inset:0;overflow:hidden auto;scrollbar-width:none}
 .scroller::-webkit-scrollbar{display:none}
-.fly .scroller{overflow:visible}
-.art{position:relative;z-index:1;flex:1 1 0;min-height:300px;max-height:calc(100vw + 120px);margin:0 -16px;container-type:size;overflow:clip;touch-action:none}
-.fly .art{overflow:visible}
-/* La foto è sempre quadrata e intera: sotto l'asse la copre il fondo delle tessere, così per crescere le basta un transform */
-.photo{--l:max(100cqw,77cqh);position:absolute;top:0;left:calc((100cqw - var(--l))/2);width:var(--l);height:var(--l);transform-origin:0 0}
-.photo .cover{position:absolute;inset:0;border-radius:0}
-.cut{position:absolute;inset:40cqh 0 0}
-.tiles{position:absolute;left:0;top:0;height:100%;will-change:transform}
-.tiles canvas{position:absolute;top:0;display:block}
-/* Quello già passato si spegne; la linea bianca è dove sei */
-.gone{position:absolute;inset:40cqh 70% 22px 0;background:linear-gradient(transparent,var(--deep) 40%);opacity:.55}
+.photo .cover{position:absolute;inset:0;width:100%;height:100%;aspect-ratio:auto;border-radius:0}
 .here{position:absolute;width:2px;margin-left:-1px;background:var(--ink)}
-.art .here{left:30%;top:40cqh;bottom:22px}
-/* Senza onda (file mai analizzato) resta la copertina */
-.plain :is(.gone,.here){display:none}
-.over{position:absolute;z-index:3;left:16px;right:16px;top:calc(12px + var(--st))}
+.over{position:absolute;z-index:3;display:flex;justify-content:space-between}
+.over>:is(.brief,.play){display:none}
 .ends{display:flex;justify-content:space-between;align-items:baseline;gap:16px}
 .figs,.in .ends>.dt{display:flex;gap:16px;color:var(--ink)}
 p.ends{color:var(--ink-2);margin-top:4px}
-.body{position:relative;z-index:2;container:body/inline-size;flex:none;display:grid;gap:12px;padding-top:4px;background:var(--deep);transition:background var(--move) ease}
+.body{position:relative;container:body/inline-size;display:grid;background:var(--deep)}
 .body .ar{margin-top:4px}
-.track{position:relative;height:36px;touch-action:none;overflow:clip;cursor:pointer}
+/* L'onda del brano intero: quello già passato si spegne, la linea bianca è dove sei */
+.track{position:relative;height:88px;touch-action:none;overflow:clip;cursor:pointer}
 .track canvas{position:absolute;left:0;top:0;display:block}
+/* Finché l'onda non arriva, o se non c'è, resta la sua linea */
+.track:empty::after{content:'';position:absolute;inset:62% 0 auto;height:1px;background:var(--line)}
 .clip{position:absolute;inset:0;overflow:hidden}
-.past{opacity:.34}
+.past{opacity:.3}
 .track .here{left:0;top:0;bottom:0}
 [data-scrub]:focus-visible{outline-offset:6px}
 .ctl{display:flex;align-items:center;justify-content:space-between}
@@ -58,29 +51,82 @@ p.ends{color:var(--ink-2);margin-top:4px}
 .act svg{grid-row:1;width:24px;height:24px}
 .act span{grid-row:2}
 .act.on{color:var(--ink)}
-.then{position:relative;display:grid;grid-template-columns:56px minmax(0,1fr) auto;align-items:center;gap:12px;min-height:56px}
+.then{position:relative;display:grid;grid-template-columns:56px minmax(0,1fr) auto;align-items:center;gap:12px}
+.then[hidden]{display:none}
 .then>:not(button){pointer-events:none}.then>.ghost{position:relative}
 .then .cover{width:56px}
-.then>.ghost:only-child{grid-column:1/-1;justify-self:start}
 :is(.more,[data-panelmix]) h3{margin-bottom:8px}
+/* Le card: cosa viene dopo, i numeri, cosa si mixa, il brano */
+.then,.more,.about,.trio>div{padding:16px;border-radius:16px;background:var(--s1)}
+.then,.trio>div{padding:12px}
+:is(.then,.duo) .ghost{background:var(--s2)}
+.trio{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0}
+.trio dt{font-size:12px;line-height:1.35;color:var(--ink-2)}
+.trio dd{margin:4px 0 0;font-size:24px;line-height:1.1;font-weight:600;letter-spacing:-.03em}
+.trio small{display:block;margin-top:4px;font-size:12px;line-height:1.35;font-weight:400;letter-spacing:0;color:var(--ink-2);white-space:nowrap}
+.about .facts{margin-top:8px}
+.duo{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:16px}
 .mixes .row{grid-template:"cover tx plus try" auto "cover dt plus try" auto/48px minmax(0,1fr) auto auto;height:72px;margin:0;padding:0;column-gap:8px}
 .mixes [data-addnext]{grid-area:plus}.mixes [data-trymix]{grid-area:try}
 .mixes .row>.tx,.mixes .row>.dt{padding-left:4px}
 .mixes .row>.go{inset:0 -8px;border-radius:16px}
 .busy{opacity:.5;pointer-events:none}
 
-/* Dove c'è più larghezza che altezza, la foto va a sinistra e i comandi a destra: Mac, iPad e telefono in orizzontale */
+/* ---- Sul telefono è una card ----
+   La copertina sta ferma in cima e il corpo le scorre sopra. La sfumatura è del corpo e sale con lui: la foto si scioglie nel
+   fondo, non finisce mai con un taglio. */
+@media (max-width:599px),(max-width:860px) and (min-height:501px){
+  html.behind{background:#000}
+  .np{--photo:min(100vw,52svh);top:max(12px,var(--st));border-radius:28px 28px 0 0;overflow:clip}
+  .scroller{padding-bottom:calc(16px + var(--sb));overscroll-behavior:contain;touch-action:pan-y}
+  .art{position:sticky;top:0;height:var(--photo);overflow:clip}
+  .photo{position:absolute;inset:0}
+  .art>:not(.photo){display:none}
+  .body{z-index:1;gap:16px;margin-top:-64px;padding:0 16px}
+  .body::before{content:'';position:absolute;inset:auto 0 calc(100% - 1px);height:calc(var(--photo)*.6);pointer-events:none;background:var(--melt)}
+  .over{inset:0 0 auto;display:grid;grid-template-columns:44px minmax(0,1fr) 44px 44px;align-items:center;gap:8px;padding:16px 16px 12px}
+  .over::before{content:'';position:absolute;inset:0;background:var(--deep);opacity:0;transition:opacity var(--show) ease}
+  /* La maniglia: si trascina */
+  .over::after{content:'';position:absolute;left:calc(50% - 20px);top:8px;width:40px;height:4px;border-radius:99px;background:var(--ink);outline:1px solid #0003}
+  .over>*{position:relative}
+  .over>:is(.brief,.play){display:grid;opacity:0;visibility:hidden;transition:opacity var(--show) ease,visibility 0s var(--show)}
+  .titled .over::before{opacity:1}
+  .titled .brief,.steered .over>.play{opacity:1;visibility:visible;transition-delay:0s}
+  .brief .tt{color:var(--c)}
+}
+@media (max-width:599px) and (max-height:700px){.track{height:64px}.body{gap:12px}}
+
+/* ---- Dove c'è più larghezza che altezza: Mac, iPad e telefono in orizzontale ----
+   La foto a sinistra, che si scioglie nell'onda da vicino; i comandi e le card a destra. .art è un contenitore: 1cqh è un
+   centesimo della sua altezza. */
 @media (min-width:861px),(min-width:600px) and (max-height:500px){
+  .fly .scroller{overflow:visible}
   .scroller{display:grid;grid-template-columns:54% minmax(0,1fr);grid-template-rows:100%;gap:0 64px;padding:0 64px 0 0}
-  .art{margin:0;height:100dvh;min-height:0;max-height:none}
+  .art{position:relative;z-index:1;height:100dvh;container-type:size;overflow:clip}
+  .fly .art{overflow:visible}
+  /* Sempre quadrata: così per crescere dalla lista le basta un transform. Quello che avanza lo copre la sfumatura */
+  .art>*{--l:max(100cqw,72cqh)}
+  .photo{position:absolute;top:0;left:calc((100cqw - var(--l))/2);width:var(--l);height:var(--l);transform-origin:0 0}
+  .melt{position:absolute;inset:36cqh 0 calc(34cqh - 1px);background:var(--melt)}
+  .close{position:absolute;inset:66cqh 0 0;background:var(--deep)}
+  /* Senza i sedicesimi la foto resta intera e si scioglie in fondo */
+  .plain .melt{inset:auto 0;top:calc(min(100cqh,var(--l))*.55);height:calc(min(100cqh,var(--l))*.45 + 1px)}
+  .plain .close{display:none}
+  .tiles{position:absolute;left:0;top:0;height:100%;will-change:transform}
+  .tiles canvas{position:absolute;top:0;display:block}
+  /* Quello già passato si spegne; la linea bianca è dove sei */
+  .gone{position:absolute;inset:66cqh 70% 24px 0;background:var(--deep);opacity:.65}
+  .art .here{left:30%;top:66cqh;bottom:24px}
+  .plain :is(.gone,.here){display:none}
   .over{left:24px;right:24px;top:24px}
-  .body{align-content:start;gap:24px;padding:64px 0 24px;height:100%;overflow:hidden auto;scrollbar-width:none}
+  .body{z-index:2;align-content:start;gap:24px;padding:64px 0 24px;height:100%;overflow:hidden auto;scrollbar-width:none}
 }
 @media (min-width:861px) and (min-height:501px){
   .body{max-width:620px}
   .body .h-now{font-size:48px}.body .h-now i{font-size:22px;letter-spacing:-.02em}
-  .track{height:72px}
   .ctl{justify-content:flex-start;gap:16px}
+  .mini{left:calc(var(--side) + 8px);right:8px;bottom:8px}
+  .dcard .track{height:44px}
 }
 @media (min-width:600px) and (max-height:500px){
   .scroller{grid-template-columns:1fr 1fr;gap:0 24px;padding:0 var(--pad) 0 0}
@@ -88,13 +134,10 @@ p.ends{color:var(--ink-2);margin-top:4px}
   .body{align-content:safe center;gap:8px;padding:8px 0 calc(8px + var(--sb))}
   /* Il ⋯ in alto a destra sta sulla colonna dei comandi: il titolo gli lascia il posto */
   .body>:first-child{padding-right:64px}
-  .body .h-now{font-size:24px;-webkit-line-clamp:1}
+  .body .h-now{font-size:24px;-webkit-line-clamp:1}.body .h-now i{display:inline}
+  .track{height:40px}
 }
 @media (max-width:374px){.body .ends .h-sec,.body [data-count]{font-size:16px}}
-@media (min-width:861px) and (min-height:501px){
-  .mini{left:var(--side);bottom:0}
-  .dcard .track{height:44px}
-}
 /* Anche qui i dati vanno in colonna, dove c'è posto */
 @container body (min-width:480px){
   .mixes .row{grid-template:"cover tx key bpm plus try" 100%/48px minmax(0,1fr) 40px 96px 36px 36px;height:60px}
@@ -106,17 +149,15 @@ p.ends{color:var(--ink-2);margin-top:4px}
 /* ---- Pannello del Mac: la copertina di chi suona è sempre a fianco della lista ---- */
 @media (min-width:1280px) and (min-height:501px){
   .mini{display:none!important}
-  .panel{position:fixed;z-index:5;inset:0 0 0 auto;width:var(--panel);display:flex;flex-direction:column;background:var(--deep,#1b1b1e);transition:background var(--move) ease;overflow:hidden;--s1:color-mix(in srgb,var(--ink) 12%,var(--deep,#1c1c1f));--s2:color-mix(in srgb,var(--ink) 20%,var(--deep,#1c1c1f))}
+  .panel{position:fixed;z-index:5;inset:0 0 0 auto;width:var(--panel);display:flex;flex-direction:column;background:var(--deep);transition:--deep var(--move) ease;overflow:hidden;--deep:#1b1b1e;--s1:color-mix(in srgb,var(--ink) 12%,var(--deep));--s2:color-mix(in srgb,var(--ink) 20%,var(--deep))}
   .shot{position:relative;flex:none;height:min(var(--panel),46vh)}
   .shot .cover{height:100%;width:100%;aspect-ratio:auto;border-radius:0}
   .shot .go{border-radius:0;outline-offset:-4px}
+  .shot::after{content:'';position:absolute;inset:50% 0 -1px;pointer-events:none;background:var(--melt)}
   .panel .in{display:grid;align-content:start;gap:16px;padding:16px 24px 24px}
   .panel .h-now{-webkit-line-clamp:2}
   .panel .ar{margin-top:4px}
-  .panel .line{height:4px;border-radius:99px;cursor:pointer;touch-action:none}
-  /* La linea è sottile, il posto dove si prende no */
-  .panel [data-scrub]{height:20px;margin:-8px 0;background:linear-gradient(var(--line),var(--line)) 0 50%/100% 4px no-repeat}
-  .panel [data-scrub] i{top:8px;bottom:8px;border-radius:99px}
+  .panel .track{height:64px}
   .panel .ctl{justify-content:flex-start;gap:16px}
   .panel .lede{margin-top:0}
   .panel .mixes .row{grid-template:"cover tx dt" 100%/40px minmax(0,1fr) auto;height:52px}

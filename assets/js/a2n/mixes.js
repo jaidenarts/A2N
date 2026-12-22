@@ -1,5 +1,5 @@
 // Cosa mettere dopo: i brani che si mixano con quello in ascolto, la coda, e la prova del passaggio.
-import {$, bpmDelta, coverHtml, esc, nearKeys, sheet, titleHtml, toast, use} from "./ui"
+import {bpmDelta, coverHtml, esc, nearKeys, titleHtml, toast, use} from "./ui"
 import {audioContext} from "./audio_context"
 import * as Player from "./player"
 
@@ -25,7 +25,7 @@ const find = id => (mixesOf(Player.current()) || []).find(t => t.id === id) || P
 const row = (from, t, extra) => `<li class="row" data-id="${t.id}">
   <button class="go" data-next="${t.id}" aria-label="Ascolta ${esc(t.title)}"></button>${coverHtml(t)}
   <div class="tx"><p class="tt">${titleHtml(t)}</p><p class="ar">${esc(t.artist || "")}</p></div>
-  <p class="dt num"><span class="key">${esc(t.key || "")}</span><span class="bpm">${esc(extra ? bpmDelta(from.bpm, t.bpm) : t.bpm ? `${t.bpm} BPM` : "")}</span></p>
+  <p class="dt num">${[["key", t.key], ["bpm", extra ? bpmDelta(from.bpm, t.bpm) : t.bpm && `${t.bpm} BPM`]].map(([name, value]) => value ? `<span class="${name}">${esc(value)}</span>` : "").join("")}</p>
   ${extra ? `<button class="ib" data-addnext="${t.id}" aria-label="Aggiungi ${esc(t.title)} a una serata">${use("plus")}</button><button class="ib" data-trymix="${t.id}" aria-label="Prova il passaggio verso ${esc(t.title)}">${use("mix")}</button>` : ""}</li>`
 export const rows = (from, list, extra) => `<ol class="mixes">${list.map(t => row(from, t, extra)).join("")}</ol>`
 
@@ -35,17 +35,6 @@ export function noMixes(t, but) {
   if (!near.length && !t.bpm) return "Servono BPM o tonalità: aggiungili da Info e modifica."
   const keys = near.length && `in ${near[0]}, ${near[1]} o ${near[2]}`, tempo = t.bpm && `fra ${Math.ceil(t.bpm * .94)} e ${Math.floor(t.bpm * 1.06)} BPM`
   return `Nessun ${but ? "altro " : ""}brano in libreria. Cercane uno ${[keys, tempo].filter(Boolean).join(", ")}.`
-}
-
-// Telefono: tutto quello che può venire dopo, in un foglio dal basso
-export function openAfter(t) {
-  const queued = Player.upcoming(3)
-  sheet(`<h2>Dopo “${esc(t.title)}”</h2>
-    ${queued.length ? `<h3>In coda</h3>${rows(t, queued, true)}` : ""}
-    <h3>Si mixa con</h3><div data-mixes><p class="note">Cerco in libreria…</p></div>`, box => {
-    loadMixes(t).then(all => all.filter(m => !queued.some(q => q.id === m.id))).then(list => { $("[data-mixes]", box).innerHTML = list.length ? rows(t, list, true) : `<p class="note">${noMixes(t)}</p>` })
-      .catch(() => { $("[data-mixes]", box).innerHTML = `<p class="note">Non riesco a cercarli: riprova quando torni in linea.</p>` })
-  })
 }
 
 document.addEventListener("click", e => {

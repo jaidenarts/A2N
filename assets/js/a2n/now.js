@@ -2,10 +2,11 @@
 // copertine della serata. Una regola sola: primo tocco ascolti, secondo tocco entri.
 import {$, $$, coverHtml, coverUrl, esc, figures, fmt, nearKeys, RM, titleHtml, typeLine, use} from "./ui"
 import * as Player from "./player"
-import {enter} from "./inside"
+import {enter, pull} from "./inside"
 import {loadMixes, mixesOf, noMixes, rows} from "./mixes"
 import {deep, tintOf, vivid} from "./tint"
 import {countdown, trackWave} from "./wave"
+import {drag} from "./touch"
 
 const wide = matchMedia("(min-width:1280px) and (min-height:501px)")
 // Un brano che non è partito si riprova, non ci si entra
@@ -22,23 +23,51 @@ function redraw(box, html) {
 }
 
 // ---- Barra in basso ----
-// C'è quando la copertina di chi suona non si vede: appena la fila della serata torna in vista, si toglie.
+// C'è quando la copertina di chi suona non si vede: appena la fila della serata torna in vista, si toglie. Lo stesso per la
+// proposta da decidere: ha già foto, onda e play, e se la barra comparisse la card si accorcerebbe sotto il dito.
 let stripSeen = false, mini = null
 function drawMini(t) {
   mini = $("#mini"); if (!mini || !t) return
-  mini.style.setProperty("--c", vivid(tintOf(t)))
+  handle(mini)
+  mini.style.setProperty("--c", vivid(tintOf(t))); mini.style.setProperty("--deep", deep(tintOf(t)))
   redraw(mini, `<div class="line"><i></i></div><button class="go" data-enter aria-label="Apri ${esc(t.title)}"></button>${coverHtml(t)}
     <div class="tx"><p class="tt">${titleHtml(t)}</p><p class="ar num" data-count></p></div>
     <button class="play small" data-toggle aria-label="Pausa">${use("pause")}</button>`)
   bar(mini, t)
 }
+// Col dito: in su tira la card del brano (inside.js), di lato passa a quello prima o dopo
+const OUT = {duration: 200, easing: "cubic-bezier(.23,1,.32,1)"}
+function handle(bar) {
+  if (bar.handled) return
+  bar.handled = true
+  const parts = () => $$(".cover,.tx", bar), put = dx => { for (const el of parts()) { el.style.transform = dx ? `translateX(${dx}px)` : ""; el.style.opacity = dx ? Math.max(0, 1 - Math.abs(dx) / 160) : "" } }
+  drag(bar, e => ({id: Player.current()?.id, x: e.touches[0].clientX, y: e.touches[0].clientY}), (it, dx, dy) => {
+    if (Math.abs(dx) <= Math.abs(dy)) {
+      const hand = dy < 0 && pull(it.y + dy, bar.getBoundingClientRect().top)
+      return hand && {move: t => hand.move(t.clientY), end: cut => hand.end(.6, cut)}
+    }
+    let at = 0
+    return {
+      move: t => { at = Player.next() ? t.clientX - it.x : (t.clientX - it.x) / 4; put(at) },
+      end(cut) {
+        // Se intanto il brano è finito e ne è partito un altro, il gesto non vale più
+        const go = !cut && Player.next() && Player.current()?.id === it.id && Math.abs(at) > 56 && (at < 0 ? 1 : -1)
+        put(0)
+        if (go) Player.step(go)
+        if (RM()) return
+        const from = go ? {transform: `translateX(${go * 40}px)`, opacity: 0} : {transform: `translateX(${at}px)`, opacity: Math.max(0, 1 - Math.abs(at) / 160)}
+        for (const el of parts()) el.animate([from, {transform: "none", opacity: 1}], OUT)
+      }
+    }
+  })
+}
 // La barretta sottile che avanza col brano. Un brano senza durata la prende dall'onda, quando arriva
 const bar = (root, t) => { const i = $(".line i", root), length = t.dur || Player.shapeOf(t.id)?.dur; if (i && length) Player.ride(i, "translateX(-100%)", "none", length) }
 function showMini(root) {
   if (!mini) return
-  const here = stripSeen && Player.current() && $(".slat.on", root)
+  const t = Player.current(), here = t && ((stripSeen && $(".slat.on", root)) || $(`.dcard.top[data-card="${t.id}"]`, root))
   const was = mini.hidden
-  mini.hidden = !Player.current() || !!here
+  mini.hidden = !t || !!here
   if (was !== mini.hidden) Player.align()
   document.body.classList.toggle("has-mini", !mini.hidden)
 }
@@ -58,19 +87,25 @@ function drawPanel() {
   redraw(p, `<div class="shot">${coverHtml(t, "mid")}<button class="go" data-enter aria-label="Entra in ${esc(t.title)}"></button></div>
     <div class="in"><div><h2 class="h-now">${titleHtml(t, true)}</h2><p class="ar">${typeLine(t)}</p></div>
       <div class="ends"><p class="fin num" data-count></p><p class="dt num">${figures(t)}</p></div>
-      <div><div class="line" data-scrub role="slider" tabindex="0" aria-label="Posizione nel brano" aria-valuemin="0" aria-valuemax="${Math.round(t.dur || 0)}" aria-valuenow="0"><i></i></div><p class="ends dt num"><span data-now>0:00</span><span data-left></span></p></div>
+      <div><div class="track" data-scrub data-whole role="slider" tabindex="0" aria-label="Posizione nel brano" aria-valuemin="0" aria-valuemax="${Math.round(t.dur || 0)}" aria-valuenow="0"></div><p class="ends dt num"><span data-now>0:00</span><span data-left></span></p></div>
       <div class="ctl"><button class="ib" data-step="-1" aria-label="Precedente">${use("prev")}</button><button class="play" data-toggle aria-label="Ascolta">${use("play")}</button><button class="ib" data-step="1" aria-label="Successivo">${use("next")}</button></div>
       <div data-panelmix></div></div>`)
-  bar(p, t)
+  panelWave()
   if (!same && !RM()) for (const el of [$(".shot .cover", p), $(".in", p)]) el.animate([{opacity: .4}, {opacity: 1}], {duration: 200, easing: "ease-out"})
   // Fermo prima di cominciare: il conto parte dall'inizio del brano
   if (!Player.current()) Player.loadShape(t).then(s => {
     if (Player.current() || p.dataset.id !== t.id) return
     const [say, much] = countdown(s, 0, t.dur)
     $("[data-count]", p).innerHTML = `${say}<b>${much}</b>`; $("[data-left]", p).textContent = "−" + fmt(s?.dur || t.dur)
+    panelWave()
   })
   const show = list => { const box = $("[data-panelmix]", p); if (box && p.dataset.id === t.id) box.innerHTML = `<h3>Si mixa con</h3>${list.length ? rows(t, list.slice(0, 3)) : `<p class="note">${noMixes(t)}</p>`}` }
   if (mixesOf(t)) show(mixesOf(t)); else loadMixes(t).then(show).catch(() => {})
+}
+
+function panelWave() {
+  const t = Player.shown(), s = t && Player.shapeOf(t.id), box = wide.matches && $("#panel .track")
+  if (s && box) trackWave(box, s, vivid(tintOf(t)), Player.current() ? Player.ride : null)
 }
 
 // ---- Fila della serata ----
@@ -153,6 +188,7 @@ function syncDeck(root) {
   const t = JSON.parse(card.dataset.track), on = Player.current()?.id === t.id, key = t.id + on
   if (box.dataset.for === key) return
   box.dataset.for = key
+  if (on) card.style.setProperty("--deep", deep(tintOf(t))); else card.style.removeProperty("--deep")
   box.toggleAttribute("data-scrub", on); box.toggleAttribute("data-whole", on)
   for (const [name, value] of Object.entries({role: "slider", tabindex: "0", "aria-label": "Posizione nel brano", "aria-valuemin": "0", "aria-valuenow": "0"})) set(box, name, on ? value : null)
   Player.loadShape(t).then(s => { if (box.isConnected && box.dataset.for === key) trackWave(box, s, vivid(tintOf(t)), on ? Player.ride : null) })
@@ -178,7 +214,8 @@ export function syncPage(root, list) {
 Player.listen(what => {
   const t = Player.current(), root = document
   if (what === "track") { drawMini(t); drawPanel(); syncStrip(root); syncRows(root); syncDeck(root); live(root); lightKeys(t); showMini(root) }
-  if (what === "data" || (what === "shape" && !t.dur)) { drawMini(t); drawPanel(); showMini(root) }
+  if (what === "shape") panelWave()
+  if (what === "data" || (what === "shape" && !t.dur)) { drawMini(t); drawPanel(); syncRows(root); live(root); showMini(root) }
   if (what !== "tick") syncIcons()
 })
 wide.addEventListener("change", () => { drawPanel(); syncIcons(); Player.tick() })

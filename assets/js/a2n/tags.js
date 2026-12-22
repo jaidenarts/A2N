@@ -2,6 +2,7 @@
 // titolo, artista, genere, BPM, tonalità (convertita in Camelot) e copertina dai tag del file,
 // tinta della copertina, struttura (battute, drop, onda a tre bande) e durata dall'audio stesso.
 import {breather, shapeOf} from "./analysis.js"
+import {measure} from "./tint.js"
 
 const latin = a => { let s = ""; for (const c of a) s += String.fromCharCode(c); return s }
 
@@ -58,31 +59,7 @@ async function covers(out, bmp) {
   const mid = square(bmp, 600), big = Math.min(bmp.width, bmp.height) > 660 && square(bmp, 1200)
   const [cover, thumb, art] = await Promise.all([jpeg(mid, .86), jpeg(square(mid, 256), .8), big && jpeg(big, .8)])
   Object.assign(out, {cover, thumb}, art && {art})
-  out.tint = tintOf(square(mid, 32).getContext("2d").getImageData(0, 0, 32, 32).data)
-}
-
-// Una tinta sola, presa dove la foto è davvero colorata: [croma, angolo, chiarezza media] in OKLCH. La croma è 0
-// se la copertina è in bianco e nero. La chiarezza dice quanto schiarire l'onda ritagliata nella foto (tint.js).
-export function tintOf(px) {
-  const lin = v => (v /= 255) <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4, turn = 2 * Math.PI, N = 36
-  const all = [], hist = new Float64Array(N)
-  let light = 0
-  for (let i = 0; i + 3 < px.length; i += 4) {
-    const r = lin(px[i]), g = lin(px[i + 1]), b = lin(px[i + 2])
-    const l = Math.cbrt(.4122214708 * r + .5363325363 * g + .0514459929 * b), m = Math.cbrt(.2119034982 * r + .6806995451 * g + .1073969566 * b), s = Math.cbrt(.0883024619 * r + .2817188376 * g + .6299787005 * b)
-    const x = 1.9779984951 * l - 2.428592205 * m + .4505937099 * s, y = .0259040371 * l + .7827717662 * m - .808675766 * s
-    const p = {L: .2104542553 * l + .793617785 * m - .0040720468 * s, C: Math.hypot(x, y), H: (Math.atan2(y, x) + turn) % turn}
-    light += p.L; all.push(p)
-    if (p.C > .035 && p.L > .1) hist[Math.floor(p.H / turn * N) % N] += p.C
-  }
-  light = +(light / (all.length || 1)).toFixed(3)
-  const smooth = Array.from(hist, (v, i) => v + .7 * (hist[(i + 1) % N] + hist[(i + N - 1) % N])), center = (smooth.indexOf(Math.max(...smooth)) + .5) / N * turn
-  const near = all.filter(p => p.C > .035 && p.L > .1 && Math.abs(((p.H - center + 1.5 * turn) % turn) - turn / 2) < turn / 12)
-  if (near.length < all.length * .03 || !near.length) return [0, 0, light]
-  let x = 0, y = 0
-  for (const p of near) { x += p.C * Math.cos(p.H); y += p.C * Math.sin(p.H) }
-  const chroma = near.map(p => p.C).sort((a, b) => a - b)[Math.floor(near.length * .75)]
-  return [+chroma.toFixed(3), +((Math.atan2(y, x) + turn) % turn).toFixed(3), light]
+  out.tint = measure(square(mid, 32).getContext("2d").getImageData(0, 0, 32, 32).data)
 }
 
 // RIFF/AIFF possono avere centinaia di MB di audio prima dei tag. Si leggono solo

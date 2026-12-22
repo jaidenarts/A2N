@@ -20,7 +20,9 @@ config :a2n, A2N.Repo,
 config :a2n, A2NWeb.Endpoint,
   # Binding to loopback ipv4 address prevents access from other machines.
   # Change to `ip: {0, 0, 0, 0}` to allow access from other machines.
-  http: [ip: {127, 0, 0, 1}],
+  # In sviluppo i file caricati passano dal websocket, e il silenzio di un WAV si comprime 700 volte: col limite normale
+  # (25) la connessione cadrebbe a metà. In produzione vanno dritti nel bucket.
+  http: [ip: {127, 0, 0, 1}, websocket_options: [max_inflate_ratio: 2000]],
   check_origin: false,
   code_reloader: true,
   debug_errors: true,

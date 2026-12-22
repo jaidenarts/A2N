@@ -778,12 +778,13 @@ export function splash() {
 
 // Le azioni di chi sta dentro un brano sono quelle della pagina sotto
 document.addEventListener("click", e => {
-  const b = e.target.closest("[data-npmenu],[data-npset],[data-npcrate]"); if (!b) return
+  const b = e.target.closest("[data-npmenu],[data-npset],[data-npcrate],[data-npedit]"); if (!b) return
   const page = window.A2N_PAGE, t = Player.current(); if (!page || !t) return
   if ("npset" in b.dataset) {
     return page.toggleSet(b, t.id)
   }
   if ("npcrate" in b.dataset) return page.crateSub(b, t)
+  if ("npedit" in b.dataset) return page.metaModal(t)
   page.trackMenu(b, t, true)
 })
 
@@ -919,7 +920,6 @@ function applyListState() {
       const title = active ? (count === 1 ? "1 brano" : `${count} brani`) : heading.dataset.listTitle
       const header = heading.closest(".list-header")
       header.classList.toggle("filtered", active)
-      header.classList.toggle("no-matches", !ce.hidden)
       if (heading.textContent !== title) heading.textContent = title
     }
     if (reset) reset.hidden = !active || !count

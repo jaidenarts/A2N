@@ -55,7 +55,7 @@ defmodule A2NWeb.ListeningTest do
     # Un filtro che non ha brani non occupa spazio: nessun brano è in set
     refute has_element?(view, "[data-focus=set]")
     assert has_element?(view, "#list .row[data-s*='128']")
-    assert has_element?(view, "[data-list-title][aria-live=polite]", "Tutti i brani")
+    assert has_element?(view, "[data-list-title][aria-live=polite]", "1 brano con Andrea")
     assert has_element?(view, ".list-header [data-resetfilters][aria-label][hidden]")
     assert has_element?(view, "#list .row time.life[datetime][data-expiry]")
     {:ok, mine, _} = live(conn, "/personale")

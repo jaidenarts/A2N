@@ -159,12 +159,13 @@ defmodule A2NWeb.A2NComponents do
     """
   end
 
-  attr :title, :string, default: "Tutti i brani"
+  @doc "Quanti brani stai guardando, l'ordine e la vista. Con un filtro o una ricerca la stessa riga dice quanti ne restano."
+  attr :title, :string, required: true
 
   def list_header(assigns) do
     ~H"""
     <div class="list-header">
-      <h2 class="h-sec" data-list-title={@title} tabindex="-1" aria-live="polite" aria-atomic="true">
+      <h2 class="lede" data-list-title={@title} tabindex="-1" aria-live="polite" aria-atomic="true">
         {@title}
       </h2>
       <button
@@ -374,7 +375,7 @@ defmodule A2NWeb.A2NComponents do
 
   defp status(assigns) do
     ~H"""
-    <span class="life">{@status}</span>
+    <span class={["life", @status != "In comune" && "safe"]}>{@status}</span>
     """
   end
 

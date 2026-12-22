@@ -1,6 +1,7 @@
 /*
   A2N. Una regola sola: fuori le copertine, dentro l'onda. Elenchi su fondo neutro, foto senza niente scritto sopra, nomi
-  e dati; entrando in un brano la pagina prende il colore della copertina e l'onda le si ritaglia dentro (player.css).
+  e dati. Il colore vuol dire "sta suonando": barra, pannello e card del brano prendono quello della copertina, che si
+  scioglie nel fondo; lì, e solo lì, si vede l'onda (player.css).
 
   La scala, senza eccezioni:
     testi    12 14 15 16 22 24 30 46 (sul computer 17 48 76)      pesi 400 e 600
@@ -23,7 +24,10 @@
   src:url(/fonts/instrument-sans-latin.woff2) format('woff2');
   unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
 
+/* Il fondo di chi suona (tint.js). Registrato come colore, sfuma tutto insieme quando il brano cambia */
+@property --deep{syntax:"<color>";inherits:true;initial-value:#101012}
 :root{
+  --deep:var(--bg);
   --bg:#101012;--s1:#1c1c1f;--s2:#2b2b2f;--line:#ffffff1f;
   --ink:#f7f4ef;--ink-2:#c4c2bf;--ink-3:#9d9ca0;
   --nico:#ff7a3d;--andrea:#5ea2ff;--warn:#ffc24b;--bad:#ff8a8a;--ok:#4ade80;
@@ -32,6 +36,8 @@
   --font:'Instrument Sans',ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif;
   --tap:120ms;--show:200ms;--move:320ms;--out:cubic-bezier(.23,1,.32,1);--sheet:cubic-bezier(.32,.72,0,1);
   --sb:env(safe-area-inset-bottom,0px);--st:env(safe-area-inset-top,0px);--side:232px;--panel:420px;--pad:max(16px,env(safe-area-inset-left,0px),env(safe-area-inset-right,0px));--tabs:56px;
+  /* Il posto che prende la barra di chi suona, coi suoi margini */
+  --bar:80px;
 }
 *{box-sizing:border-box;min-width:0}
 html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
@@ -83,7 +89,7 @@ h3,.dest h2{font-size:16px;line-height:1.25;font-weight:600}
 .ib{display:grid;place-items:center;width:44px;height:44px;border-radius:99px;flex:none;color:var(--ink-2);transition:background var(--tap) var(--out)}
 .ib:active{background:var(--s2)}
 .ib:disabled{opacity:.35;cursor:default}
-.round{display:grid;place-items:center;width:44px;height:44px;border-radius:99px;background:var(--deep,var(--bg));color:var(--ink);flex:none}
+.round{display:grid;place-items:center;width:44px;height:44px;border-radius:99px;background:var(--deep);color:var(--ink);flex:none}
 .back svg{transform:rotate(90deg)}
 .play{position:relative;display:grid;place-items:center;width:64px;height:64px;border-radius:99px;background:var(--ink);color:var(--bg);flex:none;transition:background var(--tap) var(--out)}
 .play:active{background:var(--ink-2)}
@@ -116,7 +122,9 @@ select{-webkit-appearance:none;appearance:none}
 .main::-webkit-scrollbar{display:none}
 .side{display:none}
 .page{position:relative;padding:calc(4px + var(--st)) var(--pad) calc(var(--tabs) + var(--sb) + 40px)}
-.has-mini .page{padding-bottom:calc(var(--tabs) + var(--sb) + 64px + 40px)}
+.has-mini .page{padding-bottom:calc(var(--tabs) + var(--sb) + var(--bar) + 40px)}
+/* La lista finisce sopra la barra di chi suona: attorno alla card non passano pezzi di righe */
+.has-mini .app::after{content:'';position:fixed;z-index:19;inset:auto 0 0;height:calc(var(--tabs) + var(--sb) + var(--bar));background:var(--bg)}
 .topbar{position:relative;display:flex;align-items:center;height:44px;margin:0 -12px 8px 0}
 .brand{margin-right:auto}
 .mark{width:78px;height:auto;aspect-ratio:462.895/121.34}
@@ -145,7 +153,7 @@ html.nav-go #view{opacity:.4}
 .landing .flying{z-index:6;transform-origin:0 0}
 .landing .evening:has(.flying){z-index:6}
 .landing :is(.page>:not(.strip,.evenings),.evening:not(:has(.flying)),.evening>:not(.flying)){animation:appear var(--show) ease}
-.landing .flying>:is(.back,.play){animation:appear var(--show) ease var(--tap) backwards}
+.landing .flying>:is(.back,.play),.landing .flying::before{animation:appear var(--show) ease var(--tap) backwards}
 
 /* ---- Righe ----
    Ogni pezzo ha il suo nome e la griglia lo mette al suo posto: sul telefono i dati stanno sotto l'artista, sul computer in
@@ -166,7 +174,9 @@ body:not(.cards) #list .row[data-id]{content-visibility:auto}
 .row.pressing>.cover{scale:.93}
 .row>.dt{display:flex;margin-top:2px;overflow:hidden}
 .dt>*{flex:none}
+/* Sotto un brano si legge la scadenza, se ce l'ha: che è al sicuro (in set, in una serata) si dice solo dove c'è la colonna */
 .dt>.life{flex:0 1 auto;font-weight:400;overflow:hidden;text-overflow:ellipsis}
+.dt>.life.safe{display:none}
 .dt>.life.hot{color:var(--warn);font-weight:600}
 .row>.dt>*+*::before{content:'·';margin:0 4px;color:var(--ink-3)}
 .row>.av,.row>.pin,.row>.grip,.dt>.dur{display:none}
@@ -200,6 +210,8 @@ body:not(.cards) #list .row[data-id]{content-visibility:auto}
 .slat.on{flex:0 0 var(--h)}
 .strip.void{background:repeating-linear-gradient(90deg,var(--s1) 0 27px,var(--bg) 27px 28px)}
 .chosen{width:100%;height:100%;object-fit:cover}
+/* La foto scelta per la serata si scioglie nella pagina; una fila di copertine resta netta */
+.crate .strip.picked::before{content:'';position:absolute;inset:40% 0 -1px;pointer-events:none;background:var(--melt)}
 .strip.busy{opacity:.4;transition:opacity var(--show)}
 .strip>.back{position:absolute;left:var(--pad);top:12px}
 .strip>.play{position:absolute;right:var(--pad);bottom:12px;width:56px;height:56px}
@@ -231,18 +243,19 @@ body:not(.cards) #list .row[data-id]{content-visibility:auto}
 
 /* ---- Libreria: filtri, ordine, vista ---- */
 .page>.h-display+.lede{margin-top:8px}
-.filters{display:flex;gap:8px;margin:16px calc(var(--pad)*-1) 0;padding:0 var(--pad);overflow:auto hidden;scrollbar-width:none;overscroll-behavior-x:contain}
+.filters{display:flex;gap:8px;margin:4px calc(var(--pad)*-1) 0;padding:0 var(--pad);overflow:auto hidden;scrollbar-width:none;overscroll-behavior-x:contain}
 .filters::-webkit-scrollbar{display:none}
+.filters+.list{margin-top:12px}
 .chip{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 16px;border-radius:99px;background:var(--s1);font-weight:600;white-space:nowrap;flex:none;transition:background var(--tap) var(--out)}
 .chip b{font-weight:400;color:var(--ink-3)}
 .chip.alert b{color:var(--warn);font-weight:600}
 .chip:is([aria-pressed=true],[aria-checked=true]){background:var(--ink);color:var(--bg)}
 .chip:is([aria-pressed=true],[aria-checked=true]) b{color:inherit}
 .chip:active{background:var(--s2)}
-.list-header{display:flex;align-items:center;min-height:44px;margin-top:16px}
-.list-header .h-sec{white-space:nowrap}
+.list-header{display:flex;align-items:center;min-height:44px;margin-top:4px}
+.list-header .lede{font-size:15px;font-weight:400}
 .list-header:not(.filtered) .reset-list{display:none}
-.list-header.no-matches{display:none}
+.filtered .lede{font-weight:600;color:var(--ink)}
 .ltools{display:flex;align-items:center;margin-left:auto}
 .sortbtn{display:inline-flex;align-items:center;gap:4px;min-height:44px;padding:0 8px;font-weight:600;color:var(--ink-2)}
 .sortbtn svg{width:16px;height:16px}
@@ -250,12 +263,12 @@ body:not(.cards) #list .row[data-id]{content-visibility:auto}
 .vw .ib{color:var(--ink-3)}.vw .on{color:var(--ink)}
 /* La vista a copertine è la stessa riga girata in verticale: nessun markup in più */
 .list[data-filterable]{display:flex;flex-direction:column}
-body.cards .list[data-filterable]{display:grid;grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:24px 12px;margin-top:12px}
+body.cards .list[data-filterable]{display:grid;grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:24px 12px;margin-top:16px}
 body.cards .row{grid-template:"cover" auto "tx" auto "dt" auto/minmax(0,1fr);height:auto;margin:0;padding:0}
 body.cards .row>.go{inset:-4px;border-radius:16px}
 body.cards .row>.tx{margin-top:8px;padding-right:40px}
 body.cards .row>[data-menu]{position:absolute;grid-area:auto;right:-4px;bottom:12px}
-body.cards .row[aria-current]::before{display:none}
+body.cards .row[aria-current]::before,body.cards .row .life:not(.hot){display:none}
 .empty{display:grid;justify-items:start;gap:12px;padding:40px 0;color:var(--ink-2);max-width:440px}
 .empty :is(h1,h2){font-size:24px;line-height:1.1;font-weight:600;letter-spacing:-.03em;color:var(--ink)}
 
@@ -265,12 +278,13 @@ body.cards .row[aria-current]::before{display:none}
 .deck{position:relative;height:clamp(372px,calc(100dvh - 352px - var(--sb) - var(--st)),560px);touch-action:pan-y pinch-zoom}
 .has-mini .deck{height:clamp(340px,calc(100dvh - 416px - var(--sb) - var(--st)),560px)}
 .deck:focus-visible{outline-offset:8px}
-.dcard{position:absolute;inset:0 0 24px;display:flex;flex-direction:column;border-radius:28px;overflow:hidden;background:var(--s1);transform-origin:50% 100%;transition:transform var(--move) var(--sheet),opacity var(--move) ease;cursor:grab}
+.dcard{--deep:var(--s1);position:absolute;inset:0 0 24px;display:flex;flex-direction:column;border-radius:28px;overflow:hidden;background:var(--deep);transform-origin:50% 100%;transition:transform var(--move) var(--sheet),opacity var(--move) ease,--deep var(--move) ease;cursor:grab}
 .dcard.drag{cursor:grabbing;transition:none}
-.dcard:not(.top){background:var(--s2)}
+.dcard:not(.top){--deep:var(--s2)}
 .dart{position:relative;flex:1;min-height:0}
+.dart::after{content:'';position:absolute;inset:50% 0 -1px;pointer-events:none;background:var(--melt)}
 .dart .cover{height:100%;aspect-ratio:auto;border-radius:0}
-.dart .play{position:absolute;right:16px;bottom:16px;width:56px;height:56px}
+.dart .play{position:absolute;z-index:1;right:16px;bottom:16px;width:56px;height:56px}
 .dcard .meta{padding:16px 16px 12px}
 .dcard .h-sec{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .dcard .h-sec i{font-size:15px;font-weight:400;letter-spacing:0;color:var(--ink-2)}
@@ -323,7 +337,7 @@ body.cards .row[aria-current]::before{display:none}
 .up-destination{position:relative;flex:1;min-height:44px;padding-right:24px;font-size:14px;line-height:1.3;color:var(--ink-2)}
 .up-destination svg{position:absolute;right:0;top:12px}
 .upgrid:has(.upbar){padding-bottom:64px}
-.has-mini .upbar{bottom:calc(var(--tabs) + var(--sb) + 64px)}
+.has-mini .upbar{bottom:calc(var(--tabs) + var(--sb) + var(--bar))}
 .main:has(.upbar){scroll-padding-bottom:88px}
 #dest{scroll-margin-top:16px}
 .dropov{position:fixed;inset:12px;z-index:85;display:grid;place-items:center;border-radius:28px;outline:2px solid var(--ink);background:#101012eb;text-align:center;pointer-events:none;animation:appear var(--show) ease}
@@ -411,7 +425,7 @@ body.cards .row[aria-current]::before{display:none}
 .flashes .toast{pointer-events:auto;cursor:pointer}
 .flash-error{background:var(--bad)}
 .net{position:fixed;z-index:21;left:0;right:0;bottom:calc(var(--tabs) + var(--sb));padding:12px var(--pad);background:var(--s2);text-align:center;font-size:14px;line-height:1.35;animation:drop-up var(--show) var(--out)}
-.has-mini .net{bottom:calc(var(--tabs) + var(--sb) + 64px)}
+.has-mini .net{bottom:calc(var(--tabs) + var(--sb) + var(--bar))}
 @keyframes pop{from{opacity:0;transform:scale(.96)}}
 @keyframes leave{from{opacity:var(--exit-opacity,1);transform:var(--exit-transform,none)}to{opacity:0;transform:scale(.98)}}
 @keyframes rise{from{transform:translateY(100%)}}
@@ -460,7 +474,8 @@ html.vp-short{--sb:0px}
   .m-only,.tabs{display:none!important}.d-only{display:revert!important}.ghost.d-only{display:inline-flex!important}
   .app{display:grid;grid-template-columns:var(--side) minmax(0,1fr)}
   .main{scrollbar-width:thin;scrollbar-color:var(--s2) transparent}
-  .page,.has-mini .page{max-width:1100px;padding:24px var(--pad) calc(64px + 40px)}
+  .page,.has-mini .page{max-width:1100px;padding:24px var(--pad) calc(var(--bar) + 40px)}
+  .has-mini .app::after{left:var(--side);height:var(--bar)}
   .side{display:flex;flex-direction:column;height:100dvh;padding:24px 12px 12px;overflow:hidden}
   .brand{margin:0 12px 24px}
   .side .mark{width:96px}
@@ -503,7 +518,7 @@ html.vp-short{--sb:0px}
   body:not(.cards) #list .bpm i{display:none}
   body:not(.cards) #list .dt>*::before{display:none}
   body:not(.cards) #list .row[data-id]>:is(.av,.pin){display:inline-grid}
-  body:not(.cards) #list .dt>.dur{display:block}
+  body:not(.cards) #list .dt>:is(.dur,.life){display:block}
   body:not(.cards) #list .dt>:is(.dur,.life:not(.hot)){font-weight:400;color:var(--ink-3)}
   /* La maniglia sta sotto il numero, che è lo stesso dei file nello ZIP: compare passando sulla riga, o con la tastiera */
   .sortable{counter-reset:n}
@@ -514,13 +529,13 @@ html.vp-short{--sb:0px}
   .sortable .row:is(.lift,:has(.grip:focus-visible))::after{visibility:hidden}
   .evening .strip{--h:120px;margin:0 0 12px;border-radius:0}
   .strip{margin:0}
-  .net{left:var(--side);bottom:0}.has-mini .net{bottom:64px}
+  .net{left:var(--side);bottom:0}.has-mini .net{bottom:var(--bar)}
 }
 @media (min-width:1280px) and (min-height:501px){
   .h-display{font-size:76px;line-height:.95}
   .h-sec,.empty :is(h1,h2){font-size:30px}
   .tt{font-size:17px}
-  .app{padding-right:var(--panel)}
+  .app{padding-right:var(--panel)}.has-mini .app::after{display:none}
   .net,.has-mini .net{right:var(--panel);bottom:0}
   /* La copertina di chi suona è già a fianco: qui la fila non serve */
   .crate .strip:not(.void,.picked){display:none}

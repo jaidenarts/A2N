@@ -35,11 +35,11 @@ defmodule A2NWeb.PersonalLive do
         <div :if={@nav.trash > 0} class="acts m-only">
           <.link navigate={~p"/cestino"} class="ghost"><.ic name="trash" />Cestino, {@nav.trash}</.link>
         </div>
-        <.filters :if={length(@tracks) > 1} tracks={@tracks} />
         <.list_header
           :if={@tracks != []}
           title={if length(@tracks) == 1, do: "1 brano", else: "#{length(@tracks)} brani"}
         />
+        <.filters :if={length(@tracks) > 1} tracks={@tracks} />
         <div class="list" id="list" data-filterable>
           <.track_row
             :for={{t, i} <- Enum.with_index(@shown)}

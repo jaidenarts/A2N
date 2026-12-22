@@ -1,5 +1,5 @@
-// I colori che una copertina dà al lettore. La tinta è [croma, angolo, chiarezza] in OKLCH, presa dai pixel al
-// caricamento (tintOf in tags.js). Chiarezze fisse: cambia solo la tinta, così il contrasto non dipende dalla foto.
+// I colori che una copertina dà al lettore. La tinta è [croma, angolo, chiarezza] in OKLCH, presa dai pixel al caricamento.
+// Chiarezze fisse: cambia solo la tinta, così il contrasto non dipende dalla foto.
 const gamma = v => v <= .0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - .055
 
 // In sRGB non tutte le tinte arrivano alla stessa saturazione: si scende finché il colore esiste
@@ -13,13 +13,48 @@ function hex(L, C, H) {
 }
 const colored = tint => tint && tint[0] > 0
 
+// Una tinta sola, presa dove la foto è davvero colorata: [croma, angolo, chiarezza media] in OKLCH. La croma è 0
+// se la copertina è in bianco e nero.
+export function measure(px) {
+  const lin = v => (v /= 255) <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4, turn = 2 * Math.PI, N = 36
+  const all = [], hist = new Float64Array(N)
+  let light = 0
+  for (let i = 0; i + 3 < px.length; i += 4) {
+    const r = lin(px[i]), g = lin(px[i + 1]), b = lin(px[i + 2])
+    const l = Math.cbrt(.4122214708 * r + .5363325363 * g + .0514459929 * b), m = Math.cbrt(.2119034982 * r + .6806995451 * g + .1073969566 * b), s = Math.cbrt(.0883024619 * r + .2817188376 * g + .6299787005 * b)
+    const x = 1.9779984951 * l - 2.428592205 * m + .4505937099 * s, y = .0259040371 * l + .7827717662 * m - .808675766 * s
+    const p = {L: .2104542553 * l + .793617785 * m - .0040720468 * s, C: Math.hypot(x, y), H: (Math.atan2(y, x) + turn) % turn}
+    light += p.L; all.push(p)
+    if (p.C > .035 && p.L > .1) hist[Math.floor(p.H / turn * N) % N] += p.C
+  }
+  light = +(light / (all.length || 1)).toFixed(3)
+  const smooth = Array.from(hist, (v, i) => v + .7 * (hist[(i + 1) % N] + hist[(i + N - 1) % N])), center = (smooth.indexOf(Math.max(...smooth)) + .5) / N * turn
+  const near = all.filter(p => p.C > .035 && p.L > .1 && Math.abs(((p.H - center + 1.5 * turn) % turn) - turn / 2) < turn / 12)
+  if (near.length < all.length * .03 || !near.length) return [0, 0, light]
+  let x = 0, y = 0
+  for (const p of near) { x += p.C * Math.cos(p.H); y += p.C * Math.sin(p.H) }
+  const chroma = near.map(p => p.C).sort((a, b) => a - b)[Math.floor(near.length * .75)]
+  return [+chroma.toFixed(3), +((Math.atan2(y, x) + turn) % turn).toFixed(3), light]
+}
+
+// Un brano caricato prima del 22/12/2026 non ha la tinta salvata: si misura dalla miniatura, che è già sullo schermo
+const measured = new Map()
+export async function findTint(t) {
+  const src = t.thumb || t.cover
+  if (t.tint || !src || measured.has(t.id)) return false
+  measured.set(t.id, null)
+  const img = new Image(), c = document.createElement("canvas"), x = c.getContext("2d", {willReadFrequently: true})
+  img.src = src; await img.decode()
+  c.width = c.height = 32; x.imageSmoothingQuality = "high"; x.drawImage(img, 0, 0, 32, 32)
+  measured.set(t.id, measure(x.getImageData(0, 0, 32, 32).data))
+  return true
+}
+
 // Senza copertina si vede la foto del duo, che è del blu di A2N
 const DUO = [.19, 4.6, .32]
-export const tintOf = t => t.tint || (t.cover ? null : DUO)
+export const tintOf = t => t.tint || measured.get(t.id) || (t.cover ? null : DUO)
 
 // Il fondo del lettore: sempre scuro uguale. Con una copertina in bianco e nero resta neutro
 export const deep = tint => colored(tint) ? hex(.225, Math.min(.065, tint[0] * .6), tint[1]) : "#1b1b1e"
 // I bassi, il conto alla rovescia, il titolo in ascolto: sempre chiaro uguale
 export const vivid = tint => colored(tint) ? hex(.8, Math.min(.15, Math.max(.085, tint[0] * 1.15)), tint[1]) : "#f7f4ef"
-// Quanto schiarire le voci ritagliate nella foto: su una foto nera sparirebbero
-export const veil = tint => +Math.min(.34, Math.max(.1, .36 - .4 * (tint ? tint[2] : .5))).toFixed(3)

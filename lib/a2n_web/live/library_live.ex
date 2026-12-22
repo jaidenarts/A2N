@@ -44,13 +44,11 @@ defmodule A2NWeb.LibraryLive do
       <div class="page">
         <.top_bar user={@me} search />
         <h1 class="h-display">Libreria</h1>
-        <p class="lede">
-          {if length(@tracks) == 1,
-            do: "1 brano condiviso",
-            else: "#{length(@tracks)} brani condivisi"} con {@other}
-        </p>
+        <.list_header
+          :if={@tracks != []}
+          title={"#{if length(@tracks) == 1, do: "1 brano", else: "#{length(@tracks)} brani"} con #{@other}"}
+        />
         <.filters :if={@tracks != []} tracks={@tracks} glance={@glance} />
-        <.list_header :if={@tracks != []} />
         <div class="list" id="list" data-filterable>
           <.track_row
             :for={{t, i} <- Enum.with_index(@shown)}

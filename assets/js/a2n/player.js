@@ -3,6 +3,7 @@
 // Cosa si vede sta altrove: now.js (barra in basso, pannello del Mac, riga, fila) e inside.js (dentro il brano).
 import {T, fmt, toast} from "./ui.js"
 import {barAt, countdown, openShape, secondsAt} from "./wave.js"
+import {findTint} from "./tint.js"
 
 const audio = new Audio()
 audio.preload = "none"
@@ -102,6 +103,7 @@ export function loadShape(t) {
 // ---- Ascoltare ----
 const around = d => { const i = queue.findIndex(t => t.id === cur?.id); return i < 0 || queue.length < 2 ? null : queue[(i + d + queue.length) % queue.length] }
 export const next = () => around(1)
+export const previous = () => around(-1)
 export const upcoming = n => { const i = queue.findIndex(t => t.id === cur?.id); return i < 0 ? [] : Array.from({length: Math.min(n, queue.length - 1)}, (_, k) => queue[(i + k + 1) % queue.length]) }
 export const inQueue = id => queue.find(t => t.id === id)
 
@@ -119,6 +121,7 @@ export async function play(track, list, {seconds = 0} = {}) {
   cur = track
   emit("track"); align(); tick()
   loadShape(track)
+  findTint(track).then(found => { if (found && cur?.id === track.id) emit("data") }).catch(() => {})
   try {
     const url = await urlFor(track.id, track)
     if (mine !== attempt) return
@@ -317,7 +320,7 @@ document.addEventListener("click", e => {
 // Dal computer anche con le frecce: una battuta alla volta.
 let scrub = null
 const fractionOf = e => { const r = scrub.el.getBoundingClientRect(); return Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) }
-const timeAt = f => { const s = shapeOf(cur.id); return s && "whole" in scrub.el.dataset ? secondsAt(s, f) : f * (s?.dur || cur.dur || audio.duration || 0) }
+const timeAt = f => { const s = shapeOf(cur.id); return s && "whole" in scrub.el.dataset ? secondsAt(s, f, scrub.el.clientWidth) : f * (s?.dur || cur.dur || audio.duration || 0) }
 document.addEventListener("pointerdown", e => {
   const el = e.target.closest?.("[data-scrub]"); if (!el || !cur || e.button > 0) return
   e.preventDefault()
