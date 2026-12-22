@@ -328,7 +328,7 @@ defmodule A2NWeb.A2NComponents do
       data-hot={@hot && "1"}
       data-set={@track.in_set && "1"}
       style={@style}
-      data-track={Present.track_json_light(@track, @ctx)}
+      data-track={Present.track_json_light(@track, @ctx, url: @eager)}
     >
       <button class="art" data-play={@track.id} aria-label={"Ascolta #{@track.title}"}>
         <.cover track={@track} eager={@eager} />

@@ -18,7 +18,11 @@ const audio = new Audio()
 audio.preload = "none"
 let cur = null          // brano in ascolto (oggetto dal data-track della riga)
 let queue = []          // coda: i brani della lista da cui è partito l'ascolto
-let fetchUrl = null     // funzione che chiede al server un URL firmato fresco
+// Funzione che chiede al server un URL firmato fresco. Finché la pagina non è collegata aspetta: un brano
+// toccato nel frattempo si accende subito e parte appena arriva l'indirizzo, invece di dare errore.
+let connected
+const whenConnected = new Promise(resolve => { connected = resolve })
+let fetchUrl = async id => (await whenConnected)(id)
 
 export const current = () => cur
 let rehearsal = null
@@ -26,7 +30,7 @@ let switching = false
 const paused = () => audio.paused && !switching
 export const isPlaying = () => !!cur && !paused()
 
-export function setUrlFetcher(fn) { fetchUrl = fn }
+export function setUrlFetcher(fn) { fetchUrl = fn; connected(fn) }
 
 // Indirizzi firmati già pronti, così al tocco il brano parte senza chiedere niente al server:
 // - all'apertura di una pagina arrivano in blocco quelli delle prime tracce (warmUrls);
@@ -139,6 +143,9 @@ export async function play(track, list, opts = {}) {
   // (prima il nuovo brano mostrava per un attimo il punto in cui era arrivato il vecchio)
   switching = true
   audio.pause()
+  // Al primo brano l'indirizzo può arrivare dopo il tocco: load() dentro il gesto fa sì che l'iPhone
+  // accetti il play() anche allora
+  if (!audio.src) audio.load()
   cur = track
   setAura(track.pal)
   renderPlayer()

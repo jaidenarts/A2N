@@ -127,7 +127,8 @@ defmodule A2NWeb.TrackActions do
          expiresAt: t.expires_at
        })}
     else
-      _ -> {:noreply, toast(socket, "Non riesco a cambiare il set")}
+      # Il browser l'ha già acceso: con ok: false lo rimette com'era
+      _ -> {:reply, %{ok: false}, toast(socket, "Non riesco a cambiare il set")}
     end
   end
 
@@ -380,7 +381,7 @@ defmodule A2NWeb.TrackActions do
 
         socket =
           if Enum.all?(ids, &Map.has_key?(by_id, &1)),
-            do: Phoenix.Component.assign(socket, :tracks, Enum.map(ids, &Map.fetch!(by_id, &1))),
+            do: A2NWeb.CrateLive.put_tracks(socket, Enum.map(ids, &Map.fetch!(by_id, &1))),
             else: A2NWeb.CrateLive.reload(socket)
 
         {:noreply, socket}

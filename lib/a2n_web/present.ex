@@ -84,9 +84,15 @@ defmodule A2NWeb.Present do
   @doc """
   Per le righe che hanno già l'onda nella loro tela (`data-peaks`): stessi dati senza l'onda,
   così ogni brano la porta una volta sola. Il browser la prende dalla tela quando serve.
+
+  Con `url: true` porta anche l'indirizzo firmato del file: serve alle prime righe, che si toccano
+  appena la pagina si vede. Senza, il brano aspetta che la pagina si colleghi e lo chieda (a freddo
+  in 4G fino a un secondo). Per tutte peserebbe: mezzo KB a riga che non si comprime.
   """
-  def track_json_light(track, ctx),
-    do: track |> track_map(ctx) |> Map.drop([:peaks, :url, :urlAt]) |> Jason.encode!()
+  def track_json_light(track, ctx, opts \\ []) do
+    drop = if opts[:url], do: [:peaks], else: [:peaks, :url, :urlAt]
+    track |> track_map(ctx) |> Map.drop(drop) |> Jason.encode!()
+  end
 
   @doc "L'onda compatta per l'attributo data-peaks: un byte per punto (0–100) in base64, un terzo del JSON."
   def peaks_attr(track) do

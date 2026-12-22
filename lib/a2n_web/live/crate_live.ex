@@ -33,9 +33,34 @@ defmodule A2NWeb.CrateLive do
 
   def reload(socket) do
     case Queries.crate(socket.assigns.crate_id, socket.assigns.current_user) do
-      {:ok, crate} -> assign(socket, crate: crate, tracks: Queries.crate_tracks(crate))
-      _ -> assign(socket, crate: nil, tracks: [])
+      {:ok, crate} ->
+        # La serata senza la sua scaletta: gli elementi contengono i brani, quindi toccando un brano
+        # cambierebbe "la serata", che ogni riga riceve, e il server le rimanderebbe tutte
+        # (258 KB con 100 brani per un tocco su "In set").
+        socket
+        |> assign(
+          crate: %{crate | items: []},
+          added_by: Map.new(crate.items, &{&1.track_id, &1.added_by_id})
+        )
+        |> put_tracks(Queries.crate_tracks(crate))
+
+      _ ->
+        assign(socket, crate: nil, tracks: [])
     end
+  end
+
+  @doc "La scaletta e tutto ciò che se ne ricava: si calcola quando cambia, non a ogni disegno."
+  def put_tracks(socket, tracks) do
+    bytes = Enum.reduce(tracks, 0, &((&1.size_bytes || 0) + &2))
+
+    assign(socket,
+      tracks: tracks,
+      length: duration_label(tracks),
+      curve: bpm_curve_points(tracks),
+      version: Zip.version(socket.assigns.crate.name, tracks),
+      audio_size: audio_size(bytes),
+      too_large: bytes > Zip.max_bytes()
+    )
   end
 
   @impl true
@@ -50,18 +75,10 @@ defmodule A2NWeb.CrateLive do
   end
 
   def render(assigns) do
-    bytes = Enum.reduce(assigns.tracks, 0, &((&1.size_bytes || 0) + &2))
-
     assigns =
       assigns
       |> assign(:me, Present.owner(%{owner_id: assigns.current_user.id}, assigns.ctx))
-      |> assign(:length, duration_label(assigns.tracks))
       |> assign(:crate_when, Present.crate_when(assigns.crate.date))
-      |> assign(:curve, bpm_curve_points(assigns.tracks))
-      |> assign(:added_by, Map.new(assigns.crate.items || [], &{&1.track_id, &1.added_by_id}))
-      |> assign(:version, Zip.version(assigns.crate.name, assigns.tracks))
-      |> assign(:audio_size, audio_size(bytes))
-      |> assign(:too_large, bytes > Zip.max_bytes())
       |> assign(:other, A2NWeb.LibraryLive.other_name(assigns.ctx, assigns.current_user))
       |> assign(:uploading, Enum.reject(assigns.uploads.audio.entries, & &1.done?))
 

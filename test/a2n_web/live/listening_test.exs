@@ -63,6 +63,24 @@ defmodule A2NWeb.ListeningTest do
     refute has_element?(mine, "a[href='/carica']")
   end
 
+  test "the first rows carry the file address, the others ask for it", %{conn: conn} do
+    owner = dj("Nico")
+    dj("Andrea")
+    for i <- 1..9, do: track(owner, :shared, %{title: "Brano #{i}"})
+    {:ok, _, html} = conn |> log_in(owner) |> live("/")
+
+    urls =
+      html
+      |> LazyHTML.from_fragment()
+      |> LazyHTML.query("#list .row")
+      |> LazyHTML.attribute("data-track")
+      |> Enum.map(&Jason.decode!(&1)["url"])
+
+    assert length(urls) == 9
+    assert Enum.count(urls, &is_binary/1) == 8
+    assert List.last(urls) == nil
+  end
+
   test "the arrival animation is acknowledged with the track actually added", %{conn: conn} do
     me = dj("Nico")
     dj("Andrea")

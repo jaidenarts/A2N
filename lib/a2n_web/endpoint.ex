@@ -11,8 +11,10 @@ defmodule A2NWeb.Endpoint do
     same_site: "Lax"
   ]
 
+  # compress: una pagina di brani è testo molto ripetitivo. Cambiando sezione viaggiavano 160-415 KB,
+  # compressi diventano meno di un decimo: in 4G sono centinaia di millisecondi.
   socket "/live", Phoenix.LiveView.Socket,
-    websocket: [connect_info: [session: @session_options]],
+    websocket: [connect_info: [session: @session_options], compress: true],
     longpoll: [connect_info: [session: @session_options]]
 
   # Serve at "/" the static files from "priv/static" directory.

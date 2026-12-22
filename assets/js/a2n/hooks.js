@@ -8,6 +8,31 @@ import {expiryLabel} from "./expiry"
 
 const jsonAttr = (el, name, fallback) => { try { return JSON.parse(el.getAttribute(name) || "") } catch (_) { return fallback } }
 
+function queueOf(root) {
+  const rows = $$("#list [data-track]", root).filter(r => rowVisible(r))
+  const ord = {bpm: "--ob", key: "--ok", title: "--ot"}[listState.sort]
+  if (ord && $("#list[data-filterable]", root)) rows.sort((a, b) => (+a.style.getPropertyValue(ord) || 0) - (+b.style.getPropertyValue(ord) || 0))
+  return rows.map(r => { try { return JSON.parse(r.dataset.track) } catch (_) { return null } }).filter(Boolean)
+}
+
+// Fra quando la pagina si vede e quando si collega passa fino a un secondo (4G, app chiusa da giorni): i
+// tocchi non si perdono. Un brano parte subito; gli altri comandi si rifanno appena la pagina è pronta.
+let early = null
+document.addEventListener("click", e => {
+  if (window.A2N_PAGE || !(e.target instanceof Element) || !e.target.closest("#app")) return
+  const b = e.target.closest("button,a"), row = e.target.closest("[data-track]")
+  if (row && (b ? "play" in b.dataset : isPhone())) {
+    e.preventDefault()
+    early = null
+    Player.play(trackOf(row), queueOf(document))
+  } else if (b?.localName === "button") early = {b, at: performance.now()}
+}, true)
+function replayEarly() {
+  const {b, at} = early || {}
+  early = null
+  if (b?.isConnected && performance.now() - at < 5000) b.click()
+}
+
 export const Page = {
   mounted() {
     window.A2N_PAGE = this
@@ -49,6 +74,7 @@ export const Page = {
     }
     this.clock = setInterval(this.updateDates, 60000)
     document.addEventListener("visibilitychange", this.updateDates)
+    replayEarly()
   },
   updated() { this.after() },
   destroyed() {
@@ -86,12 +112,7 @@ export const Page = {
   crates() { return jsonAttr(this.el, "data-crates", []) },
   // Coda nell'ordine che vedi: solo i brani visibili coi filtri attivi, nell'ordinamento scelto
   // Senza chiedere al telefono di misurare la pagina: visibilità dai filtri, ordine dalle posizioni nelle righe
-  queue() {
-    const rows = $$("#list [data-track]", this.el).filter(r => rowVisible(r))
-    const ord = {bpm: "--ob", key: "--ok", title: "--ot"}[listState.sort]
-    if (ord && $("#list[data-filterable]", this.el)) rows.sort((a, b) => (+a.style.getPropertyValue(ord) || 0) - (+b.style.getPropertyValue(ord) || 0))
-    return rows.map(r => { try { return JSON.parse(r.dataset.track) } catch (_) { return null } }).filter(Boolean)
-  },
+  queue() { return queueOf(this.el) },
 
   exportState(requested = false) {
     const link = $("#crate-zip", this.el), state = $("#crate-last-request", this.el)
@@ -134,7 +155,7 @@ export const Page = {
     if (d.play) { e.preventDefault(); Player.play(trackOf(b) || jsonAttr(b, "data-track-json"), this.queue()) }
     else if (d.menu) this.trackMenu(b, trackOf(b), jsonAttr(b, "data-menu", []))
     else if ("typeMenu" in d) this.typeMenu(b, trackOf(b))
-    else if (d.inset) this.pushEvent("toggle_set", {id: d.inset})
+    else if (d.inset) this.toggleSet(b, d.inset)
     else if ("newcrate" in d) this.newCrate(null)
     else if (d.addto) this.picker(d.addto, d.cratename, d.cratescope)
     else if ("upcrate" in d) $("#pick", this.el)?.click()
@@ -144,6 +165,17 @@ export const Page = {
     else if ("zip" in d) this.downloadAll()
     else if ("enablepush" in d) this.enablePush(d.vapid)
     else if ("profile" in d) this.profileModal(d.name)
+  },
+
+  // "In set" si accende al tocco; se il server dice di no torna com'era (l'avviso lo manda lui)
+  toggleSet(button, id) {
+    const show = on => {
+      button.classList.toggle("on", on); button.setAttribute("aria-pressed", String(on))
+      button.closest(".row")?.toggleAttribute("data-set", on)
+    }
+    const on = button.getAttribute("aria-pressed") !== "true"
+    show(on)
+    this.pushEvent("toggle_set", {id}, r => { if (r?.ok === false) show(!on) })
   },
 
   // ---- Menu del brano (⋯) ----
