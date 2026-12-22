@@ -3,6 +3,7 @@
 import {$, $$, esc, use, isPhone, RM, toast, modal, openMenu, closeMenu, afterMenu as later, TYPES, T, coverHtml, sheetHead, trackOf} from "./ui"
 import * as Player from "./player"
 import {drawAll} from "./wave"
+import {remakeOld} from "./remake"
 import {crateFeedback} from "./crate_motion"
 import {expiryLabel} from "./expiry"
 
@@ -107,6 +108,7 @@ export const Page = {
     Player.warmUrls($$("[data-track]", this.el).slice(0, 24).map(r => r.dataset.id || r.dataset.card || trackOf(r)?.id), ids => new Promise(res => this.pushEvent("urls", {ids}, res)))
     this.bindDeck()
     this.bindSort()
+    remakeOld($$(".row[data-old]", this.el))
   },
 
   crates() { return jsonAttr(this.el, "data-crates", []) },
@@ -522,14 +524,15 @@ export const Page = {
         key, analysis, title: title.slice(0, 200), artist: (tags.artist || (k > 0 ? base.slice(0, k) : "")).slice(0, 200),
         title_tag: !!tags.title, artist_tag: !!tags.artist, duration: tags.duration || null,
         genre: tags.genre || "", bpm: tags.bpm || null, tonality: tags.key || "", type: guessType(title + " " + base),
-        cover: tags.cover || null, cover_bad: !!tags.coverBad, palette: tags.pal || null,
+        cover: tags.cover || null, thumb: tags.thumb || null, tint: tags.tint || null, cover_bad: !!tags.coverBad, palette: tags.pal || null,
       }
       this.pushEvent("meta", meta)
       pending.add(key)
       good.push(f)
       // Anche un'analisi senza risultati chiude la relativa attesa sul server.
       audioShape(f, {active, bpm: tags.bpm, key: tags.key}).then(s => {
-        if (active()) this.pushEvent("meta_shape", {key, analysis, peaks: s.peaks, duration: s.duration, bpm: s.bpm, tonality: s.key})
+        // La copertina grande (200 KB) viaggia qui e non con i tag: prima devono comparire titolo e miniatura
+        if (active()) this.pushEvent("meta_shape", {key, analysis, peaks: s.peaks, duration: s.duration, bpm: s.bpm, tonality: s.key, shape: s.shape, art: tags.art})
       })
     }
     if (good.length && active()) this.upload("audio", good)

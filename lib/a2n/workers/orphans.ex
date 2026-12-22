@@ -55,12 +55,12 @@ defmodule A2N.Workers.Orphans do
 
   @doc false
   def known_keys do
-    # Anche le immagini delle serate sono in uso (stanno sotto covers/ come le copertine), e le copie per
-    # l'ascolto (audio/…stream.mp3)
+    # In uso sono anche le copie per l'ascolto (audio/…stream.mp3), le copertine alle altre misure e le
+    # immagini delle serate (stanno sotto covers/ come le copertine)
     %{rows: rows} =
       A2N.Repo.query!(
-        "SELECT file_key, cover_key FROM tracks UNION ALL SELECT stream_key, NULL FROM tracks " <>
-          "UNION ALL SELECT cover_key, NULL FROM crates"
+        "SELECT file_key, stream_key, cover_key, thumb_key, art_key FROM tracks " <>
+          "UNION ALL SELECT cover_key, NULL, NULL, NULL, NULL FROM crates"
       )
 
     rows |> List.flatten() |> Enum.reject(&(&1 in [nil, ""])) |> MapSet.new()

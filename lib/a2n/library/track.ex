@@ -58,6 +58,19 @@ defmodule A2N.Library.Track do
     attribute :content_type, :string, default: "audio/mpeg"
     attribute :cover_key, :string
 
+    # La stessa copertina alle altre misure (cover_key è a 600 px): 256 px per le righe, un quinto del peso,
+    # e fino a 1200 px per il lettore. nil sui brani di prima: si usa quella da 600.
+    attribute :thumb_key, :string
+    attribute :art_key, :string
+
+    # Tinta della copertina: [croma, angolo, chiarezza] in OKLCH, croma 0 se è in bianco e nero
+    attribute :tint, {:array, :float}, public?: true
+
+    # Struttura del brano e onda a tre bande (A2N.Library.Shape). L'onda pesa e serve solo al brano in
+    # ascolto: non si legge insieme alle liste, la chiede il lettore.
+    attribute :grid, :map, public?: true
+    attribute :wave, :string, select_by_default?: false
+
     # Colore del brano (dalla copertina) e forma d'onda, calcolati nel browser al caricamento
     attribute :palette, {:array, :string}, public?: true, default: []
     attribute :peaks, {:array, :integer}, public?: true, default: []
@@ -144,8 +157,13 @@ defmodule A2N.Library.Track do
         :file_name,
         :content_type,
         :cover_key,
+        :thumb_key,
+        :art_key,
+        :tint,
         :palette,
         :peaks,
+        :grid,
+        :wave,
         :note
       ]
 
@@ -196,12 +214,12 @@ defmodule A2N.Library.Track do
     # Forma d'onda, durata e BPM/tonalità stimati che arrivano dal browser dopo il caricamento
     # (succede nelle crate, dove il brano nasce appena finisce l'upload)
     update :set_shape do
-      accept [:peaks, :duration_s, :bpm, :key]
+      accept [:peaks, :duration_s, :bpm, :key, :grid, :wave, :art_key]
     end
 
-    # Onda precisa (400 punti) ricavata dal browser di chi ascolta un brano caricato prima
-    update :set_peaks do
-      accept [:peaks]
+    # Struttura, tinta e misure di copertina rifatte dal file, per un brano caricato prima che ci fossero
+    update :remake do
+      accept [:peaks, :grid, :wave, :tint, :thumb_key, :art_key]
     end
 
     # Dalla tua lista alla libreria condivisa (parte la finestra di 72 ore)
@@ -335,8 +353,8 @@ defmodule A2N.Library.Track do
       authorize_if expr(owner_id == ^actor(:id))
     end
 
-    # Solo l'onda: la può migliorare chiunque possa ascoltare il brano
-    policy action(:set_peaks) do
+    # Dati ricavati dal file, non scelte di chi l'ha caricato: li può rifare chi può ascoltare il brano
+    policy action(:remake) do
       authorize_if expr(owner_id == ^actor(:id))
       authorize_if expr(scope == :shared)
     end
@@ -358,8 +376,7 @@ defmodule A2N.Library.Track do
     module A2NWeb.Endpoint
     prefix "library"
     publish_all :create, "changed"
-    # L'onda ricalcolata (set_peaks) non cambia niente di quello che si vede: nessuna ricarica
-    publish_all :update, "changed", except: [:set_peaks]
+    publish_all :update, "changed"
     publish_all :destroy, "changed"
   end
 end

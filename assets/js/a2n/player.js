@@ -2,7 +2,7 @@
 // Disco che gira (fisica dal Music Player Widget di 21st.dev), aura dai colori del brano,
 // lettore grande su telefono e desktop con trascinamento verso il basso per chiudere.
 import {$, $$, esc, use, fmt, isPhone, RM, T, coverHtml, toast, parseKey, keyScore, keyColor, bpmDelta, mixes} from "./ui"
-import {drawWave, peaksStore, latestPeaks, decodePeaks} from "./wave"
+import {drawWave, latestPeaks, decodePeaks} from "./wave"
 import {expiryLabel} from "./expiry"
 import {audioContext} from "./audio_context"
 // La prova del passaggio (~60 KB con audio, filtri e time-stretch) si scarica solo al primo uso:
@@ -158,7 +158,6 @@ export async function play(track, list, opts = {}) {
     audio.src = opts.seconds ? `${url}#t=${opts.seconds}` : url
     await audio.play()
     setTimeout(() => prefetchAround(track.id), 1500)
-    upgradeWave(track, url)
   } catch (e) {
     // Tocchi veloci su più brani: il play() del brano lasciato viene interrotto dal successivo
     // (AbortError). Non è un errore: l'avviso serve solo se è il brano scelto per ultimo a non partire.
@@ -224,33 +223,6 @@ function generatedArt(t) {
     x.globalAlpha = 1; x.fillStyle = "#101012"; x.beginPath(); x.arc(S / 2, S / 2, 46 * k, 0, Math.PI * 2); x.fill()
     const url = c.toDataURL("image/jpeg", 0.85); artCache.set(t.id, url); return url
   } catch (_) { return null }
-}
-
-// I brani caricati prima avevano un'onda a 180 punti fatta sui picchi (piatta). La prima volta che
-// qualcuno di voi ascolta il brano, il browser ricava quella precisa (400 punti) e la salva per tutti.
-// Sul telefono solo per file fino a 25 MB, e qualche secondo dopo l'avvio, per non farlo scattare.
-const upgraded = new Set()
-function upgradeWave(track, url) {
-  // Sul telefono mai: scaricare e decodificare il file intero rubava rete e processore al brano
-  // che stai ascoltando (e a quello che scegli dopo). Lo fa il computer, e vale per tutti e due.
-  if (isPhone() || (track.peaks || []).length >= 300 || upgraded.has(track.id) || (track.size || 0) > 60e6) return
-  upgraded.add(track.id)
-  const idle = window.requestIdleCallback || (f => setTimeout(f, 1))
-  setTimeout(() => idle(async () => {
-    // cambiato brano o prova del passaggio in corso? niente scaricamenti in più adesso
-    if (!cur || cur.id !== track.id || rehearsal) { upgraded.delete(track.id); return }
-    try {
-      const res = await fetch(url); if (!res.ok) return
-      const {decodeAudio, peaksOf} = await import("./tags")
-      const peaks = peaksOf(await decodeAudio(await res.arrayBuffer()))
-      const page = window.A2N_PAGE; if (!page) return
-      page.pushEvent("reshape", {id: track.id, peaks})
-      peaksStore.set(track.id, peaks)
-      track.peaks = peaks
-      const row = document.querySelector(`canvas[data-wave="${track.id}"]`); if (row) { row.dataset.peaks = JSON.stringify(peaks); row._sig = null; row._parsed = null }
-      if (cur && cur.id === track.id) { cur.peaks = peaks; for (const cv of waveCanvases()) drawWave(cv, peaks, audio.duration ? audio.currentTime / audio.duration : 0) }
-    } catch (_) {}
-  }), 4000)
 }
 
 export function toggle() {

@@ -22,7 +22,7 @@ defmodule A2N.Library.Queries do
 
   # Il menu e l'elenco delle serate mostrano solo copertine e numeri: dei brani si leggono i campi
   # che servono, non l'onda (400 punti) di ogni brano di ogni serata a ogni pagina.
-  @crate_track_fields [:id, :title, :cover_key, :trashed_at]
+  @crate_track_fields [:id, :title, :cover_key, :thumb_key, :trashed_at]
 
   def crates(actor) do
     Crate

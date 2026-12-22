@@ -17,16 +17,38 @@ defmodule A2NWeb.TrackActions do
     end
   end
 
-  # Onda precisa ricavata dal browser per un brano caricato prima (solo i tuoi: lo controlla la policy)
-  def handle("reshape", %{"id" => id, "peaks" => [_ | _] = peaks}, socket)
-      when length(peaks) >= 300 and length(peaks) <= 400 do
-    peaks = Enum.map(peaks, fn v -> if is_integer(v), do: v |> max(0) |> min(100), else: 0 end)
-
-    with {:ok, t} <- get_track(id, socket), true <- length(t.peaks || []) < 300 do
-      Ash.update(t, %{peaks: peaks}, action: :set_peaks, actor: me(socket))
+  # Struttura e onda del brano in ascolto: pesano, quindi le chiede il lettore quando servono
+  def handle("wave", %{"id" => id}, socket) do
+    with {:ok, id} <- Ecto.UUID.cast(id),
+         {:ok, %Track{} = t} <-
+           Track
+           |> Ash.Query.filter(id == ^id)
+           |> Ash.Query.select([:id, :grid, :wave, :peaks])
+           |> Ash.read_one(actor: me(socket)) do
+      {:reply, %{id: t.id, grid: t.grid, wave: t.wave, peaks: t.peaks || []}, socket}
+    else
+      _ -> {:reply, %{id: id, grid: nil, wave: nil, peaks: []}, socket}
     end
+  end
 
-    {:noreply, socket}
+  # Il file caricato, con tag e copertina, per rifare i dati di un brano di prima: non conta come download
+  def handle("source_url", %{"id" => id}, socket) do
+    case get_track(id, socket) do
+      {:ok, t} -> {:reply, %{url: A2N.Storage.url(t.file_key)}, socket}
+      _ -> {:reply, %{}, socket}
+    end
+  end
+
+  # Struttura, tinta e misure di copertina rifatte dal computer di uno dei due: valgono per tutti
+  def handle("remake", %{"id" => id} = params, socket) do
+    with {:ok, shape} <- A2N.Library.Shape.cast(params["shape"]),
+         {:ok, %{grid: nil} = t} <- get_track(id, socket),
+         attrs = Map.merge(shape, A2NWeb.Uploads.cover_sizes(params)),
+         {:ok, _} <- Ash.update(t, attrs, action: :remake, actor: me(socket)) do
+      {:reply, %{ok: true}, socket}
+    else
+      _ -> {:reply, %{ok: false}, socket}
+    end
   end
 
   # Spazio usato nel bucket, per la scheda del profilo

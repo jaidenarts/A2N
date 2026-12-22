@@ -187,7 +187,7 @@ defmodule A2NWeb.UploadLive do
           <div
             :if={@meta["cover"]}
             class="cover"
-            style={"--cover:url('#{@meta["cover"]}') center/cover no-repeat"}
+            style={"--cover:url('#{@meta["thumb"] || @meta["cover"]}') center/cover no-repeat"}
           >
           </div>
           <div :if={!@meta["cover"]} class="cover fb"></div>

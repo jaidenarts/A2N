@@ -1,6 +1,7 @@
 // Lettura dei dati di un file audio nel browser, prima del caricamento (brand book, tavola 06):
 // titolo, artista, genere, BPM, tonalità (convertita in Camelot) e copertina dai tag del file,
-// colori della copertina per la luce dell'interfaccia, forma d'onda e durata dall'audio stesso.
+// tinta della copertina, struttura (battute, drop, onda a tre bande) e durata dall'audio stesso.
+import {breather, shapeOf} from "./analysis.js"
 
 const latin = a => { let s = ""; for (const c of a) s += String.fromCharCode(c); return s }
 
@@ -60,14 +61,49 @@ export function paletteOf(bmp) {
   })
 }
 
-// Copertina ridotta a 600×600 JPEG: leggera da inviare, nitida anche sul disco grande
-async function coverDataUrl(bmp) {
-  const size = Math.min(600, Math.max(bmp.width, bmp.height))
-  const c = document.createElement("canvas"); c.width = c.height = size
-  const x = c.getContext("2d")
-  const s = Math.min(bmp.width, bmp.height), sx = (bmp.width - s) / 2, sy = (bmp.height - s) / 2
-  x.drawImage(bmp, sx, sy, s, s, 0, 0, size, size)
-  return c.toDataURL("image/jpeg", 0.86)
+// La copertina quadrata, tagliata dal centro, alle misure che servono (A2N.Library.Track): 600 px, 256 per le
+// righe (16 KB invece di 77) e fino a 1200 per il lettore, se il file ce l'ha
+function square(src, size, side = Math.min(src.width, src.height)) {
+  const c = document.createElement("canvas"); c.width = c.height = Math.min(size, side)
+  const x = c.getContext("2d"); x.imageSmoothingQuality = "high"
+  x.drawImage(src, (src.width - side) / 2, (src.height - side) / 2, side, side, 0, 0, c.width, c.height)
+  return c
+}
+// toBlob comprime fuori dal filo principale: con toDataURL la pagina restava ferma un decimo di secondo a brano
+const jpeg = (canvas, quality) => new Promise((resolve, reject) => canvas.toBlob(blob => {
+  const r = new FileReader()
+  r.onload = () => resolve(r.result); r.onerror = reject
+  r.readAsDataURL(blob)
+}, "image/jpeg", quality))
+async function covers(out, bmp) {
+  const mid = square(bmp, 600), big = Math.min(bmp.width, bmp.height) > 660 && square(bmp, 1200)
+  const [cover, thumb, art] = await Promise.all([jpeg(mid, .86), jpeg(square(mid, 256), .8), big && jpeg(big, .8)])
+  Object.assign(out, {cover, thumb}, art && {art})
+  out.tint = tintOf(square(mid, 32).getContext("2d").getImageData(0, 0, 32, 32).data)
+}
+
+// Una tinta sola, presa dove la foto è davvero colorata: [croma, angolo, chiarezza media] in OKLCH. La croma è 0
+// se la copertina è in bianco e nero. La chiarezza dice quanto schiarire l'onda ritagliata nella foto (tint.js).
+export function tintOf(px) {
+  const lin = v => (v /= 255) <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4, turn = 2 * Math.PI, N = 36
+  const all = [], hist = new Float64Array(N)
+  let light = 0
+  for (let i = 0; i + 3 < px.length; i += 4) {
+    const r = lin(px[i]), g = lin(px[i + 1]), b = lin(px[i + 2])
+    const l = Math.cbrt(.4122214708 * r + .5363325363 * g + .0514459929 * b), m = Math.cbrt(.2119034982 * r + .6806995451 * g + .1073969566 * b), s = Math.cbrt(.0883024619 * r + .2817188376 * g + .6299787005 * b)
+    const x = 1.9779984951 * l - 2.428592205 * m + .4505937099 * s, y = .0259040371 * l + .7827717662 * m - .808675766 * s
+    const p = {L: .2104542553 * l + .793617785 * m - .0040720468 * s, C: Math.hypot(x, y), H: (Math.atan2(y, x) + turn) % turn}
+    light += p.L; all.push(p)
+    if (p.C > .035 && p.L > .1) hist[Math.floor(p.H / turn * N) % N] += p.C
+  }
+  light = +(light / (all.length || 1)).toFixed(3)
+  const smooth = Array.from(hist, (v, i) => v + .7 * (hist[(i + 1) % N] + hist[(i + N - 1) % N])), center = (smooth.indexOf(Math.max(...smooth)) + .5) / N * turn
+  const near = all.filter(p => p.C > .035 && p.L > .1 && Math.abs(((p.H - center + 1.5 * turn) % turn) - turn / 2) < turn / 12)
+  if (near.length < all.length * .03 || !near.length) return [0, 0, light]
+  let x = 0, y = 0
+  for (const p of near) { x += p.C * Math.cos(p.H); y += p.C * Math.sin(p.H) }
+  const chroma = near.map(p => p.C).sort((a, b) => a - b)[Math.floor(near.length * .75)]
+  return [+chroma.toFixed(3), +((Math.atan2(y, x) + turn) % turn).toFixed(3), light]
 }
 
 // RIFF/AIFF possono avere centinaia di MB di audio prima dei tag. Si leggono solo
@@ -334,7 +370,7 @@ export async function readTags(file) {
   let bmp
   try {
     bmp = await createImageBitmap(new Blob([data], {type}))
-    out.cover = await coverDataUrl(bmp)
+    await covers(out, bmp)
     out.pal = paletteOf(bmp)
     delete out.coverBad
   } catch (_) {
@@ -354,16 +390,21 @@ export function audioShape(file, options = {}) {
 async function analyze(file, {bpm, key, active}) {
   if (file.size > 60 * 1024 * 1024 || (active && !active())) return {}
   try {
-    const buf = await decodeAudio(await file.arrayBuffer())
-    const ch = buf.getChannelData(0)
-    const shape = {duration: Math.round(buf.duration), peaks: peaksOf(buf)}
-    if (!bpm) shape.bpm = estimateBpm(ch, buf.sampleRate)
-    if (!key) shape.key = estimateKey(ch, buf.sampleRate)
-    return shape
+    const buf = await decodeAudio(await file.arrayBuffer()), sr = buf.sampleRate, pause = breather()
+    const channels = Array.from({length: Math.min(2, buf.numberOfChannels)}, (_, i) => buf.getChannelData(i))
+    const out = {duration: Math.round(buf.duration), peaks: peaksOf(channels)}
+    await pause()
+    if (!key) out.key = await estimateKey(channels[0], sr, pause)
+    await pause()
+    const shape = await shapeOf(channels, sr, {bpm, pause})
+    if (shape) out.shape = shape
+    // Senza un battito chiaro (ambient, rumore) meglio nessun numero che un numero sbagliato
+    if (!bpm && shape?.clear) out.bpm = shape.bpm
+    return out
   } catch (_) { return {} }
 }
 
-export async function decodeAudio(bytes) {
+async function decodeAudio(bytes) {
   const C = window.AudioContext || window.webkitAudioContext
   const ctx = new C()
   try { return await ctx.decodeAudioData(bytes) } finally { ctx.close && ctx.close() }
@@ -372,8 +413,7 @@ export async function decodeAudio(bytes) {
 // Onda precisa: per ogni pezzo l'energia media (si vedono break, drop e riprese) mescolata al picco
 // (si vedono i colpi), su entrambi i canali. Si normalizza sul 98° percentile, non sul massimo:
 // un solo picco non schiaccia tutto il resto.
-export function peaksOf(buf, n = 400) {
-  const chans = Array.from({length: Math.min(2, buf.numberOfChannels)}, (_, i) => buf.getChannelData(i))
+function peaksOf(chans, n = 400) {
   const len = chans[0].length, step = Math.max(1, Math.floor(len / n)), rms = [], pk = []
   for (let i = 0; i < n; i++) {
     let sum = 0, cnt = 0, m = 0
@@ -386,49 +426,6 @@ export function peaksOf(buf, n = 400) {
   const top = arr => { const s = [...arr].sort((a, b) => a - b); return s[Math.floor(s.length * 0.98)] || 1 }
   const tr = top(rms), tp = top(pk)
   return rms.map((r, i) => Math.round(Math.min(1, 0.7 * r / tr + 0.3 * pk[i] / tp) * 100))
-}
-
-// BPM stimati dal file quando il tag manca. Pensato per musica da club (cassa regolare):
-// 1) passa-basso sulla cassa, 2) inviluppo di energia ogni ~3 ms, 3) attacchi (salite di energia),
-// 4) autocorrelazione: ogni BPM tra 78 e 185 somma i picchi a 1–4 battute (passo 0,05 BPM).
-// Si analizzano al massimo 90 secondi presi dal centro del brano.
-export function estimateBpm(ch, sr) {
-  const hop = Math.max(64, Math.round(sr / 344)), fps = sr / hop
-  const span = Math.min(ch.length, Math.round(sr * 90)), from = Math.max(0, Math.floor((ch.length - span) / 2))
-  const a = 1 - Math.exp(-2 * Math.PI * 160 / sr)
-  const frames = Math.floor(span / hop)
-  if (frames < fps * 8) return null
-  // Inviluppo levigato (~25 Hz): senza, l'energia oscilla col periodo della cassa stessa
-  const c = 1 - Math.exp(-2 * Math.PI * 25 / sr)
-  const env = new Float32Array(frames)
-  let y = 0, z = 0
-  for (let f = 0; f < frames; f++) {
-    const o = from + f * hop
-    for (let i = 0; i < hop; i++) { y += a * (ch[o + i] - y); z += c * (y * y - z) }
-    env[f] = Math.log1p(z * 1000)
-  }
-  const on = new Float32Array(frames)
-  let mean = 0
-  for (let f = 1; f < frames; f++) { on[f] = Math.max(0, env[f] - env[f - 1]); mean += on[f] }
-  mean /= frames
-  for (let f = 0; f < frames; f++) on[f] = Math.max(0, on[f] - mean)
-  // Autocorrelazione una volta sola, poi ogni BPM candidato (passo 0,05) somma i picchi a 1, 2, 3 e 4 battute
-  const maxLag = Math.min(frames - 1, Math.ceil(fps * 60 / 78 * 4) + 2)
-  const AC = new Float32Array(maxLag + 1)
-  for (let l = 1; l <= maxLag; l++) { let s = 0; for (let f = l; f < frames; f++) s += on[f] * on[f - l]; AC[l] = s / (frames - l) }
-  const at = x => { const i = Math.floor(x), t = x - i; return i + 1 > maxLag ? 0 : AC[i] * (1 - t) + AC[i + 1] * t }
-  let best = -1, bpm = 0, sum = 0, n = 0
-  for (let b = 78; b <= 185; b += 0.05) {
-    const lag = fps * 60 / b
-    const sc = at(lag) + 0.7 * at(2 * lag) + 0.5 * at(3 * lag) + 0.4 * at(4 * lag)
-    sum += sc; n++
-    if (sc > best) { best = sc; bpm = b }
-  }
-  // Senza un battito chiaro (ambient, rumore) meglio nessun numero che un numero sbagliato
-  if (!bpm || best <= 0 || best < 2.2 * (sum / n)) return null
-  while (bpm < 85) bpm *= 2
-  while (bpm > 180) bpm /= 2
-  return Math.round(bpm * 10) / 10
 }
 
 // Tonalità stimata dal file quando il tag manca, in notazione Camelot (es. "8A").
@@ -470,7 +467,7 @@ function corr(a, b) {
 // Classe di altezza (0 = Do) → Camelot. Maggiore: Do = 8B, Sol = 9B… Minore: La = 8A, Mi = 9A…
 export const camelotOf = (pc, minor) => minor ? `${((pc + 3) * 7 + 7) % 12 + 1}A` : `${(pc * 7 + 7) % 12 + 1}B`
 
-export function estimateKey(ch, sr) {
+async function estimateKey(ch, sr, pause) {
   const d = Math.max(1, Math.round(sr / 11025)), sr2 = sr / d
   const span = Math.min(ch.length, Math.round(sr * 90)), from = Math.max(0, Math.floor((ch.length - span) / 2))
   const len = Math.floor(span / d)
@@ -486,6 +483,7 @@ export function estimateKey(ch, sr) {
   const chroma = new Float64Array(12), bass = new Float64Array(12), re = new Float64Array(N), im = new Float64Array(N), fr = new Float64Array(12)
   let used = 0
   for (let o = 0; o + N <= len; o += hop) {
+    await pause()
     let e = 0
     for (let i = 0; i < N; i++) { re[i] = x[o + i] * win[i]; im[i] = 0; e += x[o + i] * x[o + i] }
     if (e / N < 1e-6) continue // silenzio

@@ -8,6 +8,7 @@ defmodule A2NWeb.Uploads do
   """
   import Phoenix.Component, only: [assign: 3, update: 3]
   import Phoenix.LiveView
+  alias A2N.Library.Shape
   alias A2N.Storage
 
   # "audio/*" copre AIFF, FLAC e M4A: la libreria MIME conosce solo .mp3 e .wav come estensioni
@@ -50,10 +51,12 @@ defmodule A2NWeb.Uploads do
     meta =
       params
       |> Map.take(
-        ~w(title artist genre bpm tonality type cover cover_bad palette duration analysis)
+        ~w(title artist genre bpm tonality type cover thumb cover_bad palette tint duration analysis)
       )
       |> Map.update("cover", nil, &valid_cover/1)
+      |> Map.update("thumb", nil, &valid_cover/1)
       |> Map.update("palette", nil, &valid_palette/1)
+      |> Map.update("tint", nil, &Shape.tint/1)
       |> Map.put("sources", sources)
 
     socket
@@ -143,6 +146,8 @@ defmodule A2NWeb.Uploads do
       Map.merge(meta, %{
         "peaks" => sanitize_peaks(params["peaks"]),
         "duration" => params["duration"] || meta["duration"],
+        "shape" => valid_shape(params["shape"]),
+        "art" => valid_cover(params["art"]),
         "analyzed" => true
       })
 
@@ -162,8 +167,11 @@ defmodule A2NWeb.Uploads do
     with {:ok, track} <- Ash.get(A2N.Library.Track, track_id, actor: user) do
       peaks = sanitize_peaks(meta["peaks"])
 
+      art = if track.cover_key && is_nil(track.art_key), do: store_cover(meta["art"])
+
       attrs =
-        %{}
+        if(track.grid, do: %{}, else: meta["shape"] || %{})
+        |> then(&if(art, do: Map.put(&1, :art_key, art), else: &1))
         |> then(
           &if(peaks != [] and track.peaks in [nil, []], do: Map.put(&1, :peaks, peaks), else: &1)
         )
@@ -241,6 +249,8 @@ defmodule A2NWeb.Uploads do
           key
       end
 
+    shape = m["shape"] || %{}
+
     params = %{
       title: present(m["title"]) || Path.rootname(entry.client_name),
       artist: present(m["artist"]),
@@ -254,8 +264,13 @@ defmodule A2NWeb.Uploads do
       file_name: entry.client_name,
       content_type: content_type(entry),
       cover_key: store_cover(m["cover"]),
+      thumb_key: store_cover(m["thumb"]),
+      art_key: store_cover(m["art"]),
+      tint: m["tint"],
       palette: if(m["cover"], do: m["palette"] || [], else: []),
       peaks: m["peaks"] || [],
+      grid: shape[:grid],
+      wave: shape[:wave],
       note: if(destination == :propose, do: present(note)),
       destination: destination
     }
@@ -282,9 +297,26 @@ defmodule A2NWeb.Uploads do
 
   defp valid_palette(_), do: nil
 
+  defp valid_shape(params) do
+    case Shape.cast(params) do
+      {:ok, shape} -> shape
+      :error -> nil
+    end
+  end
+
   @doc "Titolo normalizzato per riconoscere i doppioni."
   def norm(artist, title) do
     "#{artist} - #{title}" |> String.downcase() |> String.replace(~r/\s+/u, " ") |> String.trim()
+  end
+
+  @doc "Miniatura, copertina grande e tinta mandate dal browser per un brano già caricato: solo ciò che c'è."
+  def cover_sizes(params) do
+    %{
+      thumb_key: store_cover(valid_cover(params["thumb"])),
+      art_key: store_cover(valid_cover(params["art"])),
+      tint: Shape.tint(params["tint"])
+    }
+    |> Map.reject(fn {_, v} -> is_nil(v) end)
   end
 
   @doc "Salva un'immagine (data URL jpeg/png, max 1,5 MB) nel bucket sotto covers/. Ritorna la chiave o nil."

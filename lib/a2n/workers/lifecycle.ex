@@ -71,11 +71,10 @@ defmodule A2N.Workers.Lifecycle do
     |> Ash.Query.filter(not is_nil(trashed_at) and trashed_at <= ^cutoff)
     |> Ash.read!(authorize?: false)
     |> Enum.each(fn t ->
-      with :ok <- A2N.Storage.delete(t.file_key),
-           :ok <- A2N.Storage.delete(t.stream_key),
-           :ok <- A2N.Storage.delete(t.cover_key) do
-        Ash.destroy!(t, action: :purge, authorize?: false)
-      end
+      keys = [t.file_key, t.stream_key, t.cover_key, t.thumb_key, t.art_key]
+
+      if Enum.all?(keys, &(A2N.Storage.delete(&1) == :ok)),
+        do: Ash.destroy!(t, action: :purge, authorize?: false)
     end)
   end
 end

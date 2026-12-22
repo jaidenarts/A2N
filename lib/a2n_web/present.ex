@@ -31,6 +31,15 @@ defmodule A2NWeb.Present do
   def cover_url(%{cover_key: key}) when is_binary(key) and key != "", do: Storage.url(key)
   def cover_url(_), do: nil
 
+  @doc "La copertina alla misura giusta: `:thumb` per le righe, `:art` per il lettore (vedi CoverController)."
+  def cover_url(%{id: id, thumb_key: key}, :thumb) when is_binary(key),
+    do: "/cover/#{id}?s=s&v=#{:erlang.phash2(key)}"
+
+  def cover_url(%{id: id, art_key: key}, :art) when is_binary(key),
+    do: "/cover/#{id}?s=l&v=#{:erlang.phash2(key)}"
+
+  def cover_url(track, _size), do: cover_url(track)
+
   @doc "Immagine scelta per la serata (stesso schema delle copertine: indirizzo fisso + ?v=)."
   def crate_cover_url(%{id: id, cover_key: key}) when is_binary(key) and key != "",
     do: "/crate-cover/#{id}?v=#{:erlang.phash2(key)}"
@@ -119,6 +128,10 @@ defmodule A2NWeb.Present do
       dur: track.duration_s,
       genre: track.genre,
       cover: cover_url(track),
+      thumb: cover_url(track, :thumb),
+      art: cover_url(track, :art),
+      tint: Map.get(track, :tint),
+      drop: track |> Map.get(:grid) |> A2N.Library.Shape.main_drop(),
       fp: fallback_pos(track),
       pal: palette(track),
       peaks: peaks(track),
@@ -217,7 +230,7 @@ defmodule A2NWeb.Present do
       bpm: track.bpm,
       key: track.key,
       type: track.type,
-      cover: cover_url(track),
+      cover: cover_url(track, :thumb),
       fp: fallback_pos(track)
     }
   end
