@@ -1,8 +1,7 @@
 defmodule A2NWeb.Layouts do
   @moduledoc """
-  Layout di A2N: barra laterale su desktop (marchio, sezioni, crate, spazio usato),
-  schede in basso su telefono. Il lettore vive nel layout principale (root) per non fermarsi
-  quando si cambia pagina.
+  Il guscio di A2N: barra laterale sul computer (marchio, sezioni, serate, profilo), schede in basso sul
+  telefono. Il lettore vive nel layout principale (root) per non fermarsi quando si cambia pagina.
   """
   use A2NWeb, :html
   import A2NWeb.A2NComponents
@@ -18,7 +17,6 @@ defmodule A2NWeb.Layouts do
     required: true,
     doc: "libreria | proposte | personale | carica | crate | crate-<id>"
 
-  attr :body_class, :string, default: nil
   slot :inner_block, required: true
 
   def app(assigns) do
@@ -27,14 +25,14 @@ defmodule A2NWeb.Layouts do
 
     ~H"""
     <div
-      class={["app", @body_class]}
+      class="app"
       id="app"
       phx-hook="Page"
       data-view={@active}
       data-crates={@nav.crates_json}
       data-other={A2NWeb.LibraryLive.other_name(@ctx, @current_user)}
     >
-      <aside class="side" id="side">
+      <aside class="side" id="side" aria-label="Sezioni e serate">
         <.link class="brand" navigate={~p"/"} aria-label="A2N, vai alla libreria"><.mark /></.link>
         <nav class="nav" aria-label="Sezioni">
           <.nav_link
@@ -72,26 +70,23 @@ defmodule A2NWeb.Layouts do
             count={@nav.trash}
           />
         </nav>
-        <h4>Serate</h4>
+        <h4><.link navigate={~p"/crate"}>Serate</.link></h4>
         <div class="crates">
           <.link
             :for={c <- @nav.crates}
             navigate={~p"/crate/#{c.id}"}
             class={@active == "crate-#{c.id}" && "on"}
+            aria-current={@active == "crate-#{c.id}" && "page"}
             data-crate-link={c.id}
           >
-            <i>
-              <.crate_cover :if={A2NWeb.Present.crate_cover_url(c)} crate={c} />
-              <.cover :if={!A2NWeb.Present.crate_cover_url(c)} track={first_track(c)} tag="span" />
-            </i><span>{c.name}</span><span class="count">{c.items_count}</span>
+            <.crate_cover crate={c} /><span class="tt">{c.name}</span><span class="dt num">{c.items_count}</span>
           </.link>
           <button type="button" data-newcrate><.ic name="plus" /><span>Nuova serata</span></button>
         </div>
         <div class="me">
-          <.avatar user={A2NWeb.Present.owner(%{owner_id: @current_user.id}, @ctx)} size="" />
-          <%!-- Nome e stato delle notifiche a sinistra, Profilo ed Esci come icone a destra: niente link sottolineati in pila --%>
-          <div class="who">
-            <b>{A2NWeb.Present.user_name(@current_user)}</b>
+          <.avatar user={A2NWeb.Present.owner(%{owner_id: @current_user.id}, @ctx)} />
+          <div class="tx">
+            <p class="tt">{A2NWeb.Present.user_name(@current_user)}</p>
             <button
               :if={@nav.vapid}
               type="button"
@@ -102,7 +97,7 @@ defmodule A2NWeb.Layouts do
           </div>
           <button
             type="button"
-            class="meb"
+            class="ib"
             data-profile
             data-name={A2NWeb.Present.user_name(@current_user)}
             aria-label="Profilo"
@@ -110,15 +105,12 @@ defmodule A2NWeb.Layouts do
           >
             <.ic name="gear" />
           </button>
-          <.link href={~p"/sign-out"} method="delete" class="meb" aria-label="Esci" title="Esci">
+          <.link href={~p"/sign-out"} method="delete" class="ib" aria-label="Esci" title="Esci">
             <.ic name="signout" />
           </.link>
         </div>
       </aside>
       <main class="main" id="main">
-        <div class="aura" aria-hidden="true">
-          <div class="blob"></div><div class="grain"></div><div class="shade"></div>
-        </div>
         <div id="view">{render_slot(@inner_block)}</div>
       </main>
     </div>
@@ -132,17 +124,23 @@ defmodule A2NWeb.Layouts do
         label="Proposte"
         badge={@nav.pending}
       />
-      <.link
-        navigate={@upload_to}
-        class={["plus", @active == "carica" && "on"]}
-        aria-current={@active == "carica" && "page"}
-      >
-        <span class="pl"><.ic name="plus" /></span>Carica
-      </.link>
+      <.tab to={@upload_to} id="carica" active={@active} icon="up" label="Carica" />
       <.tab to={~p"/personale"} id="personale" active={@active} icon="user" label="Mia lista" />
       <.tab to={~p"/crate"} id="crate" active={@active} icon="crate" label="Serate" />
     </nav>
     <.flash_toasts flash={@flash} />
+    """
+  end
+
+  attr :crate, :map, required: true
+
+  # Nella barra laterale una serata è la sua foto, o la copertina del primo brano
+  defp crate_cover(assigns) do
+    assigns = assign(assigns, :photo, A2NWeb.Present.crate_cover_url(assigns.crate))
+
+    ~H"""
+    <span :if={@photo} class="cover"><img src={@photo} alt="" loading="lazy" decoding="async" /></span>
+    <.cover :if={!@photo} track={first_track(@crate)} />
     """
   end
 
@@ -157,9 +155,9 @@ defmodule A2NWeb.Layouts do
   defp nav_link(assigns) do
     ~H"""
     <.link navigate={@to} class={@active == @id && "on"} aria-current={@active == @id && "page"}>
-      <.ic name={@icon} class="o" /><.ic :if={@icon != "up"} name={@icon <> "-on"} class="f" /><span>{@label}</span>
-      <span :if={@badge && @badge > 0} class="badge">{@badge}</span>
-      <span :if={@count} class="count">{@count}</span>
+      <.ic name={@icon} class="o" /><.ic name={@icon <> "-on"} class="f" /><span>{@label}</span>
+      <span :if={(@badge || 0) > 0} class="badge num">{@badge}</span>
+      <span :if={@count} class="dt num">{@count}</span>
     </.link>
     """
   end
@@ -180,10 +178,10 @@ defmodule A2NWeb.Layouts do
 
     ~H"""
     <.link navigate={@to} class={@on && "on"} aria-current={@on && "page"}>
-      <span class="ic"><.ic name={@icon} class="o" /><.ic name={@icon <> "-on"} class="f" /></span>{@label}<span
-        :if={@badge && @badge > 0}
-        class="b"
-      >{@badge}</span>
+      <.ic name={@icon} class="o" /><.ic name={@icon <> "-on"} class="f" /><span class="lb">{@label}</span><span
+        :if={(@badge || 0) > 0}
+        class="badge num"
+      >{@badge}<span class="sr"> da decidere</span></span>
     </.link>
     """
   end

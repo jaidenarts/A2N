@@ -43,13 +43,14 @@ defmodule A2NWeb.ProposalsLive do
       nav={@nav}
       ctx={@ctx}
       active="proposte"
-      body_class="v-proposte"
     >
       <div class="page">
-        <.top_bar user={@me} search={false} />
+        <.top_bar user={@me} />
         <h1 class="h-display">Proposte</h1>
-        <p class="lede short-m">
-          “Accetta” lo porta in libreria, “Passa” lo lascia nella lista di {@other}.
+        <p class="lede">
+          {if @top != [],
+            do: "#{length(@inbox)} da decidere",
+            else: "Quando #{@other} ti propone un brano ti arriva una notifica."}
         </p>
         <div class={["prop", @top == [] && "calm"]}>
           <div :if={@top != []} id="deckWrap">
@@ -58,6 +59,7 @@ defmodule A2NWeb.ProposalsLive do
               id="deck"
               tabindex="0"
               data-top={List.first(@top) && List.first(@top).id}
+              role="group"
               aria-roledescription="mazzo"
               aria-label="Proposte da decidere. Frecce sinistra e destra per decidere, Backspace per annullare."
             >
@@ -70,40 +72,29 @@ defmodule A2NWeb.ProposalsLive do
               />
             </div>
             <div class="decide">
-              <button class="ghost left" data-decide="left"><.ic name="x" />Passa</button>
-              <button class="cta right" data-decide="right">Accetta<.ic name="check" /></button>
+              <button class="ghost" data-decide="left"><.ic name="x" />Passa</button>
+              <button class="cta" data-decide="right"><.ic name="check" />Accetta</button>
               <.why_bar :if={@why} track={@why} />
-              <span class="mid num">
-                {length(@inbox)} da decidere
-                <button phx-click="undo" disabled={@history == []}><.ic name="undo" />Annulla</button>
-              </span>
+              <button :if={@history != []} class="textb" phx-click="undo"><.ic name="undo" />Annulla l’ultima scelta</button>
             </div>
             <p :if={@top_note != ""} class="proposal-note">{@top_note}</p>
           </div>
-          <div :if={@top == []} class="pempty" id="pempty">
-            <span class="ok"><.ic name="check" /></span>
-            <div>
-              <b>Niente da decidere</b>
-              <span>Quando {@other} ti propone un brano ti arriva una notifica.</span>
-            </div>
-            <button :if={@history != []} class="ghost" phx-click="undo"><.ic name="undo" />Annulla</button>
+          <div :if={@top == []} class="empty" id="pempty">
+            <h2>Niente da decidere</h2>
+            <p>“Accetta” porta il brano in libreria, “Passa” lo lascia nella lista di {@other}.</p>
+            <button :if={@history != []} class="ghost" phx-click="undo"><.ic name="undo" />Annulla l’ultima scelta</button>
           </div>
           <.why_bar :if={@why && @top == []} track={@why} />
           <div class="psent">
-            <div :if={@pending != []}>
-              <h2 class="h-sec">In attesa</h2>
-              <p class="psub">Le hai proposte a {@other}: deve ancora decidere.</p>
-              <div class="plist">
-                <.pitem :for={t <- @pending} :key={t.id} track={t} />
-              </div>
-            </div>
-            <div :if={@decided != []}>
+            <section :if={@pending != []}>
+              <h2 class="h-sec">In attesa di {@other}</h2>
+              <.pitem :for={t <- @pending} :key={t.id} track={t} />
+            </section>
+            <section :if={@decided != []}>
               <h2 class="h-sec">Decise da {@other}</h2>
-              <div class="plist">
-                <.pitem :for={t <- @decided} :key={t.id} track={t} />
-              </div>
-            </div>
-            <p :if={@sent == []} class="psub">
+              <.pitem :for={t <- @decided} :key={t.id} track={t} />
+            </section>
+            <p :if={@sent == []} class="lede">
               Le tue proposte compaiono qui. Da Carica scegli “Proponi” per mandargli un brano.
             </p>
           </div>
@@ -135,30 +126,27 @@ defmodule A2NWeb.ProposalsLive do
 
   attr :track, :map, required: true
 
-  # Una tua proposta: copertina, titolo, e lo stato come testo colorato (niente etichetta a capsula)
+  # Una tua proposta: la stessa riga degli elenchi, con com'è andata al posto dei dati
   defp pitem(assigns) do
     ~H"""
-    <div class="pitem">
-      <div class="art"><.cover track={@track} /></div>
-      <div>
-        <div class="tt">{@track.title}</div>
-        <div class="ar">
-          {@track.artist}{if @track.artist, do: " · "}{Present.ago(@track.inserted_at)}
-        </div>
+    <div class="row told">
+      <.cover track={@track} />
+      <div class="tx">
+        <p class="tt"><.track_title track={@track} /></p>
+        <p class="ar">{Present.artist(@track)}, {Present.ago(@track.inserted_at)}</p>
       </div>
-      <span class={[
-        "pstate",
+      <p class={[
+        "dt pstate",
         @track.proposal_state == :accepted && "ok",
         @track.proposal_state == :passed && "no"
       ]}>
         {case @track.proposal_state do
-          :accepted -> "In " <> type_plural(@track.type)
-          :passed -> "Nella tua lista"
+          :accepted -> "Accettato, è in " <> type_plural(@track.type)
+          :passed -> "Passato, resta nella tua lista"
           _ -> type_label(@track.type)
-        end}<small :if={@track.proposal_state == :passed && @track.pass_reason}>{Present.pass_reason_label(
-          @track.pass_reason
-        )}</small>
-      </span>
+        end}{if @track.proposal_state == :passed && @track.pass_reason,
+          do: ": " <> Present.pass_reason_label(@track.pass_reason)}
+      </p>
     </div>
     """
   end
@@ -174,39 +162,40 @@ defmodule A2NWeb.ProposalsLive do
     <div
       class={["dcard", @depth == 0 && "top"]}
       data-card={@track.id}
-      data-track={Present.track_json_light(@track, @ctx)}
+      data-track={Present.track_json(@track, @ctx, url: @depth == 0)}
       style={"transform:translateY(#{@depth * 10}px) scale(#{1 - @depth * 0.045});z-index:#{10 - @depth}"}
       aria-hidden={@depth > 0 && "true"}
       inert={@depth > 0}
     >
-      <.cover track={@track} />
-      <div class="from">
-        <span class="gp"><.avatar user={Present.owner(@track, @ctx)} />{Present.user_name(
-          Present.owner(@track, @ctx)
-        )} · {Present.ago(@track.inserted_at)}</span>
+      <div class="dart">
+        <.cover track={@track} size={:mid} eager={@depth == 0} />
+        <span class="stamp no">Passa</span><span class="stamp yes">Accetta</span>
+        <button
+          class="play"
+          data-preview={@track.id}
+          data-label={"Ascolta #{@track.title}"}
+          aria-label={"Ascolta #{@track.title}"}
+        ><.ic name="play" /></button>
       </div>
-      <button class="bigplay" data-play={@track.id} aria-label={"Ascolta #{@track.title}"}><.ic name="play" /></button>
-      <button
-        class="dropbtn"
-        data-dropplay={@track.id}
-        aria-label={"#{@preview} · Ascolta #{@track.title}"}
-      >{@preview}</button>
-      <div class="badges">
-        <span class="gp" style={"--tc:#{type_color(@track.type)}"}><i></i>Va in {type_plural(
-          @track.type
-        )}</span>
-        <span :if={@track.bpm} class="gp num">{@track.bpm} BPM · {@track.key}</span>
-      </div>
-      <span class="stamp no">PASSA</span><span class="stamp yes">ACCETTA</span>
       <div class="meta">
-        <div class="t">{@track.title}</div>
-        <div class="a">{@track.artist}{if @track.genre, do: " · " <> @track.genre}</div>
-        <canvas
-          data-wave={@track.id}
-          data-seek
-          data-peaks={Present.peaks_attr(@track)}
-          aria-hidden="true"
-        ></canvas>
+        <p class="h-sec" title={@track.title}><.track_title track={@track} /></p>
+        <p class="ar"><.type_line track={@track} /></p>
+        <div class="ends">
+          <p class="dt num">
+            <span :if={@track.bpm} class="bpm">{@track.bpm} BPM</span><span
+              :if={@track.key}
+              class="key"
+            >{@track.key}</span><span class="life">da {Present.user_name(Present.owner(@track, @ctx))}, {Present.ago(
+              @track.inserted_at
+            )}</span>
+          </p>
+          <button
+            class="textb"
+            data-dropplay={@track.id}
+            aria-label={"#{@preview} · Ascolta #{@track.title}"}
+          >{@preview}</button>
+        </div>
+        <div class="track"></div>
       </div>
     </div>
     """
@@ -215,7 +204,7 @@ defmodule A2NWeb.ProposalsLive do
   defp preview_label(track) do
     cond do
       cue = Present.cue(track) -> "Da #{cue}"
-      length(Present.peaks(track)) >= 40 and (track.duration_s || 0) > 0 -> "Dal drop"
+      A2N.Library.Shape.main_drop(track.grid) -> "Dal drop"
       true -> "Anteprima"
     end
   end

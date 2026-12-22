@@ -40,7 +40,9 @@ defmodule A2NWeb.ListeningTest do
     track(sender, :propose, %{peaks: [], duration_s: 100})
     {:ok, view, _} = conn |> log_in(listener) |> live("/proposte")
     assert has_element?(view, ".dcard.top [data-dropplay]", "Anteprima")
-    assert has_element?(view, ".dcard.top canvas[data-peaks='']")
+
+    # Il server non promette un'onda che non ha: il riquadro resta vuoto finché il browser non la trova
+    refute has_element?(view, ".dcard.top canvas")
   end
 
   test "the library has focus filters and the personal upload starts private", %{conn: conn} do
@@ -55,12 +57,23 @@ defmodule A2NWeb.ListeningTest do
     assert has_element?(view, "#list .row[data-s*='128']")
     assert has_element?(view, "[data-list-title][aria-live=polite]", "Tutti i brani")
     assert has_element?(view, ".list-header [data-resetfilters][aria-label][hidden]")
-    assert has_element?(view, "#list .c-life time[datetime] [data-expiry]")
-    assert has_element?(view, "#list .artist-line time[datetime] [data-expiry]")
-    refute has_element?(view, ".lifering")
+    assert has_element?(view, "#list .row time.life[datetime] [data-expiry]")
     {:ok, mine, _} = live(conn, "/personale")
     assert has_element?(mine, "a[href='/carica?dest=personal']")
     refute has_element?(mine, "a[href='/carica']")
+  end
+
+  test "the name of a track and its version are told apart, a tempo already in the data is dropped" do
+    split = &Present.split_title(%{title: &1, bpm: &2})
+    assert split.("Tram 28 (Dub)", 125) == {"Tram 28", "(Dub)"}
+
+    assert split.("Bad Bunny - Yo Perreo - Afro Edit", nil) ==
+             {"Bad Bunny", "- Yo Perreo - Afro Edit"}
+
+    assert split.("MONACO (Afro Remix) (139bpm)", 139) == {"MONACO", "(Afro Remix)"}
+    assert split.("MONACO (139bpm)", nil) == {"MONACO", "(139bpm)"}
+    assert split.("128 BPM", 128) == {"128 BPM", nil}
+    assert split.("(Intro)", nil) == {"(Intro)", nil}
   end
 
   test "the first rows carry the file address, the others ask for it", %{conn: conn} do
@@ -114,7 +127,7 @@ defmodule A2NWeb.ListeningTest do
     {:ok, mine, _} = conn |> log_in(me) |> live("/personale")
     assert has_element?(mine, "[data-list-title][aria-live=polite]", "2 brani")
     refute has_element?(mine, ".row time[datetime]")
-    assert has_element?(mine, "#t-#{shared.id} .m-st", "In comune")
-    refute has_element?(mine, "#t-#{private.id} .m-st", "In comune")
+    assert has_element?(mine, "#t-#{shared.id} .life", "In comune")
+    refute has_element?(mine, "#t-#{private.id} .life")
   end
 end

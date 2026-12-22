@@ -1,7 +1,9 @@
-/* A2N — il CSS lo unisce esbuild: prima il reset di base, poi lo stile dell'app (dal prototipo e dal brand book).
-   Tailwind non c'è più: l'app non usava le sue classi e il suo reset è copiato in reset.css. */
+/* A2N — il CSS lo unisce esbuild: il reset di base, la scala e le pagine, il lettore, la prova del passaggio.
+   Tailwind non c'è: l'app non usava le sue classi e il suo reset è copiato in reset.css. */
 @layer theme, base;
 @import "./reset.css";
 @import "./a2n.css";
+@import "./player.css";
+@import "./rehearsal.css";
 
 [data-phx-session], [data-phx-teleported-src] { display: contents }

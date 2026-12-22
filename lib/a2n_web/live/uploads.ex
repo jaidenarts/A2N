@@ -51,11 +51,10 @@ defmodule A2NWeb.Uploads do
     meta =
       params
       |> Map.take(
-        ~w(title artist genre bpm tonality type cover thumb cover_bad palette tint duration analysis)
+        ~w(title artist genre bpm tonality type cover thumb cover_bad tint duration analysis)
       )
       |> Map.update("cover", nil, &valid_cover/1)
       |> Map.update("thumb", nil, &valid_cover/1)
-      |> Map.update("palette", nil, &valid_palette/1)
       |> Map.update("tint", nil, &Shape.tint/1)
       |> Map.put("sources", sources)
 
@@ -267,7 +266,6 @@ defmodule A2NWeb.Uploads do
       thumb_key: store_cover(m["thumb"]),
       art_key: store_cover(m["art"]),
       tint: m["tint"],
-      palette: if(m["cover"], do: m["palette"] || [], else: []),
       peaks: m["peaks"] || [],
       grid: shape[:grid],
       wave: shape[:wave],
@@ -289,13 +287,6 @@ defmodule A2NWeb.Uploads do
     do: url
 
   defp valid_cover(_), do: nil
-
-  defp valid_palette([a, b, c | _] = p) when is_binary(a) and is_binary(b) and is_binary(c) do
-    p = Enum.take(p, 3)
-    if Enum.all?(p, &(&1 =~ ~r/^#[0-9a-fA-F]{6}$/)), do: p, else: nil
-  end
-
-  defp valid_palette(_), do: nil
 
   defp valid_shape(params) do
     case Shape.cast(params) do

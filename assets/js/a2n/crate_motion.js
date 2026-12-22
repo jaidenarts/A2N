@@ -8,7 +8,7 @@ export function crateFeedback(event, page, crateId, trackFor) {
 
   return reply => {
     if (!reply?.added || RM() || !page.isConnected || page.dataset.view !== view || $("#np")) return
-    const target = isPhone() ? $('#tabs a[href="/crate"] .ic') : $(`[data-crate-link="${crateId}"] i`, page)
+    const target = isPhone() ? $('#tabs a[href="/crate"] svg') : $(`[data-crate-link="${crateId}"] .cover`, page)
     if (!target) return
     const rect = target.getBoundingClientRect()
     const x = rect.left + rect.width / 2, y = rect.top + rect.height / 2
@@ -24,8 +24,8 @@ export function crateFeedback(event, page, crateId, trackFor) {
     const chip = document.createElement("span")
     chip.setAttribute("aria-hidden", "true")
     chip.className = "crate-arrival"
-    chip.style.cssText = `position:fixed;z-index:91;pointer-events:none;left:${x - 17}px;top:${y - 17}px;width:34px;height:34px;border-radius:9px;overflow:hidden;box-shadow:0 3px 14px #0006`
-    chip.innerHTML = coverHtml(track, "span")
+    chip.style.cssText = `position:fixed;z-index:91;pointer-events:none;left:${x - 17}px;top:${y - 17}px;width:34px;height:34px;border-radius:9px;overflow:hidden`
+    chip.innerHTML = coverHtml(track)
     document.body.append(chip)
 
     const flight = chip.animate([

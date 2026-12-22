@@ -13,7 +13,11 @@ function hex(L, C, H) {
 }
 const colored = tint => tint && tint[0] > 0
 
-// Il fondo del lettore: sempre scuro uguale. Senza copertina, o con una in bianco e nero, resta neutro
+// Senza copertina si vede la foto del duo, che è del blu di A2N
+const DUO = [.19, 4.6, .32]
+export const tintOf = t => t.tint || (t.cover ? null : DUO)
+
+// Il fondo del lettore: sempre scuro uguale. Con una copertina in bianco e nero resta neutro
 export const deep = tint => colored(tint) ? hex(.225, Math.min(.065, tint[0] * .6), tint[1]) : "#1b1b1e"
 // I bassi, il conto alla rovescia, il titolo in ascolto: sempre chiaro uguale
 export const vivid = tint => colored(tint) ? hex(.8, Math.min(.15, Math.max(.085, tint[0] * 1.15)), tint[1]) : "#f7f4ef"

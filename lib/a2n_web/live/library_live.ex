@@ -1,7 +1,6 @@
 defmodule A2NWeb.LibraryLive do
   @moduledoc """
-  Libreria condivisa. In alto le card dei brani che scadono entro 24 ore (oppure, con una libreria
-  grande, gli ultimi arrivati); poi tutti i brani con filtri per tipo, ordinamento e vista lista o card.
+  Libreria condivisa: tutti i brani, con filtri, ordinamento e vista a righe o a copertine fatti nel browser.
   """
   use A2NWeb, :live_view
   import A2NWeb.A2NComponents
@@ -18,32 +17,13 @@ defmodule A2NWeb.LibraryLive do
   def reload(socket) do
     tracks = Queries.library(socket.assigns.current_user)
 
-    hot =
-      tracks
-      |> Enum.filter(&Lifecycle.hot?(&1.expires_at))
-      |> Enum.sort_by(& &1.expires_at, DateTime)
-
-    # "Ultimi arrivati" ripete l'inizio della lista: sul telefono il CSS lo nasconde (classe recent)
-    {rail_title, rail_kind, rail} =
-      cond do
-        hot != [] ->
-          {"In scadenza", "hot", hot}
-
-        length(tracks) > 8 ->
-          {"Ultimi arrivati", "recent", tracks |> sort("recent") |> Enum.take(10)}
-
-        true ->
-          {nil, nil, []}
-      end
+    hot = Enum.count(tracks, &Lifecycle.hot?(&1.expires_at))
 
     assign(socket,
       tracks: tracks,
-      rail_title: rail_title,
-      rail_kind: rail_kind,
-      rail: rail,
       glance: [
+        {"hot", hot, "In scadenza", "Entro 24 ore"},
         {"new", Enum.count(tracks, &Present.new?/1), "Nuovi", "Ultime 48 ore"},
-        {"hot", length(hot), "In scadenza", "Entro 24 ore"},
         {"set", Enum.count(tracks, & &1.in_set), "In set", "Non scadono"}
       ],
       # Tutti i brani, dal più recente: filtri, ricerca e ordinamento li fa il browser (risposta immediata)
@@ -62,68 +42,32 @@ defmodule A2NWeb.LibraryLive do
     ~H"""
     <Layouts.app flash={@flash} current_user={@current_user} nav={@nav} ctx={@ctx} active="libreria">
       <div class="page">
-        <.top_bar user={@me} />
-        <div class="library-head">
-          <div>
-            <h1 class="h-display">Libreria</h1>
-            <p class="lede">
-              {if length(@tracks) == 1,
-                do: "1 brano condiviso",
-                else: "#{length(@tracks)} brani condivisi"} con {@other}
-            </p>
-          </div>
-          <div
-            :if={Enum.any?(@glance, fn {_, n, _, _} -> n > 0 end)}
-            class="glance"
-            role="group"
-            aria-label="Filtra la libreria"
-          >
-            <button
-              :for={{k, n, l, s} <- @glance}
-              :if={n > 0}
-              type="button"
-              class={["gl", k == "hot" && n > 0 && "alert"]}
-              data-focus={k}
-              aria-pressed="false"
-              title={s}
-              aria-controls="list"
-            >
-              <span>{l}</span><b class="num">{n}</b>
-            </button>
-          </div>
+        <.top_bar user={@me} search />
+        <h1 class="h-display">Libreria</h1>
+        <p class="lede">
+          {if length(@tracks) == 1,
+            do: "1 brano condiviso",
+            else: "#{length(@tracks)} brani condivisi"} con {@other}
+        </p>
+        <.filters :if={@tracks != []} tracks={@tracks} glance={@glance} />
+        <.list_header :if={@tracks != []} />
+        <div class="list" id="list" data-filterable>
+          <.track_row
+            :for={{t, i} <- Enum.with_index(@shown)}
+            :key={t.id}
+            track={t}
+            ctx={@ctx}
+            rank={@ranks[t.id]}
+            eager={i < 8}
+          />
         </div>
-        <div :if={@rail != []} class={["rail-sec", @rail_kind]}>
-          <div class="sec-row">
-            <h2 class="h-sec">{@rail_title}</h2>
-          </div>
-          <div class="rail">
-            <.card
-              :for={{t, i} <- Enum.with_index(@rail)}
-              :key={t.id}
-              track={t}
-              ctx={@ctx}
-              eager={i < 2}
-            />
-          </div>
-        </div>
-        <div class="catalog">
-          <.list_header />
-          <.chips tracks={@tracks} />
-          <div class="list" id="list" data-filterable>
-            <.track_row
-              :for={{t, i} <- Enum.with_index(@shown)}
-              :key={t.id}
-              track={t}
-              ctx={@ctx}
-              rank={@ranks[t.id]}
-              eager={i < 8}
-            />
-            <.empty :if={@shown == []} title="Libreria vuota">
-              Carica il primo brano: lo vedrete entrambi.
-            </.empty>
-          </div>
-          <.empty_filtered />
-        </div>
+        <.empty :if={@shown == []} title="Libreria vuota">
+          Carica il primo brano: lo vedrete entrambi.
+          <:action>
+            <.link navigate={~p"/carica"} class="cta"><.ic name="up" />Carica un brano</.link>
+          </:action>
+        </.empty>
+        <.empty_filtered />
       </div>
     </Layouts.app>
     """

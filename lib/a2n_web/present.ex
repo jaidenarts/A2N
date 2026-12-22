@@ -1,5 +1,5 @@
 defmodule A2NWeb.Present do
-  @moduledoc "Trasforma i dati per l'interfaccia: JSON per il lettore e i menu, colori, copertine."
+  @moduledoc "Trasforma i dati per l'interfaccia: JSON per il lettore e i menu, titoli, copertine, date."
   alias A2N.Storage
 
   # Colori delle persone (brand book, tavola 07): arancio per il primo DJ, azzurro per il secondo
@@ -55,9 +55,6 @@ defmodule A2NWeb.Present do
     "#{15 + rem(x, 70)}% #{15 + rem(div(x, 128), 70)}%"
   end
 
-  def peaks(%{peaks: [_ | _] = peaks}), do: peaks
-  def peaks(_), do: []
-
   # A timed note survives the move from a proposal to the shared library.
   def cue(%{note: note, duration_s: duration}) when is_binary(note) do
     case Regex.run(~r/^(\d{1,3}):([0-5]\d)(?:\s|$)/, note) do
@@ -87,36 +84,20 @@ defmodule A2NWeb.Present do
     Map.new(tracks, &{&1.id, {b[&1.id], k[&1.id], t[&1.id]}})
   end
 
-  @doc "I dati del brano per il lettore e i menu (data-track)."
-  def track_json(track, ctx), do: track |> track_map(ctx) |> Jason.encode!()
-
   @doc """
-  Per le righe che hanno già l'onda nella loro tela (`data-peaks`): stessi dati senza l'onda,
-  così ogni brano la porta una volta sola. Il browser la prende dalla tela quando serve.
+  I dati del brano per il lettore e i menu (`data-track`).
 
   Con `url: true` porta anche l'indirizzo firmato del file: serve alle prime righe, che si toccano
   appena la pagina si vede. Senza, il brano aspetta che la pagina si colleghi e lo chieda (a freddo
   in 4G fino a un secondo). Per tutte peserebbe: mezzo KB a riga che non si comprime.
   """
-  def track_json_light(track, ctx, opts \\ []) do
-    drop = if opts[:url], do: [:peaks], else: [:peaks, :url, :urlAt]
-    track |> track_map(ctx) |> Map.drop(drop) |> Jason.encode!()
-  end
-
-  @doc "L'onda compatta per l'attributo data-peaks: un byte per punto (0–100) in base64, un terzo del JSON."
-  def peaks_attr(track) do
-    track
-    |> peaks()
-    |> Enum.map(fn v -> v |> round() |> max(0) |> min(100) end)
-    |> :erlang.list_to_binary()
-    |> Base.encode64()
-  end
+  def track_json(track, ctx, opts \\ []), do: track |> track_map(ctx, opts) |> Jason.encode!()
 
   @doc "Gli stessi dati come mappa: servono anche alle risposte del server (es. i mixabili)."
-  def track_map(track, ctx) do
+  def track_map(track, ctx, opts \\ []) do
     owner = owner(track, ctx)
 
-    %{
+    map = %{
       id: track.id,
       title: track.title,
       artist: track.artist,
@@ -132,80 +113,49 @@ defmodule A2NWeb.Present do
       art: cover_url(track, :art),
       tint: Map.get(track, :tint),
       drop: track |> Map.get(:grid) |> A2N.Library.Shape.main_drop(),
-      fp: fallback_pos(track),
-      pal: palette(track),
-      peaks: peaks(track),
+      fp: if(is_nil(cover_url(track)), do: fallback_pos(track)),
       cue: cue(track),
       note:
         if(track.scope == :proposal || Map.get(track, :proposal_state) == :accepted,
           do: Map.get(track, :note)
         ),
       by: user_name(owner),
-      byColor: user_color(owner),
       dl: Map.get(track, :downloads_count) || 0,
       size: Map.get(track, :size_bytes),
       added: ago(Map.get(track, :shared_at) || Map.get(track, :inserted_at)),
       expiresAt: Map.get(track, :expires_at),
-      inCrate: MapSet.member?(Map.get(ctx, :in_crates, MapSet.new()), track.id),
-      # Indirizzo del file già firmato: il brano parte al tocco senza chiedere niente al server
-      url: if(Map.get(track, :file_key), do: Storage.url(Storage.play_key(track), stable: true)),
-      urlAt: Storage.window_start(),
       mine:
         not is_nil(Map.get(track, :owner_id)) and
           Map.get(Map.get(ctx, :me) || %{}, :id) == Map.get(track, :owner_id)
     }
+
+    if opts[:url] && Map.get(track, :file_key),
+      do:
+        Map.merge(map, %{
+          url: Storage.url(Storage.play_key(track), stable: true),
+          urlAt: Storage.window_start()
+        }),
+      else: map
   end
 
-  def palette(%{palette: [_, _, _ | _] = p}) do
-    p = Enum.take(p, 3)
-    if Enum.all?(p, &(is_binary(&1) and &1 =~ ~r/^#[0-9a-fA-F]{6}$/)), do: p, else: palette(nil)
+  @doc """
+  Il titolo in due parti: il nome, e la versione fra parentesi o dopo il trattino, che si legge ma pesa meno.
+  Il BPM scritto nel titolo si toglie se c'è già fra i dati. Uguale a `titleHtml` in ui.js.
+  """
+  def split_title(%{title: title, bpm: bpm}) do
+    short =
+      if bpm, do: title |> String.replace(~r/\s*\(?\b\d{2,3}\s?bpm\)?/i, "") |> String.trim()
+
+    title = if short in [nil, ""], do: title, else: short
+
+    case Regex.run(~r/^(.+?)\s+((?:\(|\[|- ).*)$/u, title) do
+      [_, name, version] -> {name, version}
+      _ -> {title, nil}
+    end
   end
 
-  def palette(_), do: ["#244be8", "#6d5bd0", "#4e7ce5"]
-
-  @doc "Voci del menu ⋯ di un brano."
-  def menu_json(track, ctx, crate) do
-    mine? = track.scope == :personal and track.owner_id == ctx.me.id
-    other = ctx.users |> Map.values() |> Enum.find(&(&1.id != ctx.me.id))
-
-    items =
-      [%{label: "Scarica", icon: "dl", href: "/download/#{track.id}"}] ++
-        if(mine?,
-          do: [
-            %{label: "Metti in libreria", icon: "lib", event: "share"},
-            %{label: "Proponi a " <> user_name(other || %{}), icon: "inbox", prompt: "propose"}
-          ],
-          else: []
-        ) ++
-        if(track.scope == :shared,
-          do: [
-            %{
-              label: if(track.in_set, do: "Togli dal set", else: "Metti in set"),
-              icon: "pin",
-              event: "toggle_set"
-            }
-          ],
-          else: []
-        ) ++
-        [
-          %{label: "Modifica", icon: "edit", form: "meta"},
-          %{label: "Aggiungi a una serata", icon: "crate", sub: "crate"}
-        ] ++
-        if(crate,
-          do: [
-            %{
-              label: "Togli da questa serata",
-              icon: "x",
-              event: "remove_from_crate",
-              value: %{id: track.id, crate_id: crate.id}
-            }
-          ],
-          else: []
-        ) ++
-        ["-", %{label: "Elimina", icon: "trash", danger: true, confirm: "trash"}]
-
-    Jason.encode!(items)
-  end
+  def artist(%{artist: artist}) when is_binary(artist) and artist != "", do: artist
+  def artist(_), do: "Artista non scritto"
 
   @doc "Elenco crate per il sottomenu \"Aggiungi a\"."
   def crates_json(crates) do
@@ -230,7 +180,7 @@ defmodule A2NWeb.Present do
       bpm: track.bpm,
       key: track.key,
       type: track.type,
-      cover: cover_url(track, :thumb),
+      thumb: cover_url(track, :thumb),
       fp: fallback_pos(track)
     }
   end

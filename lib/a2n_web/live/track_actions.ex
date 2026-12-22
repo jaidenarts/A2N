@@ -110,9 +110,7 @@ defmodule A2NWeb.TrackActions do
         tracks =
           (Queries.library(user) ++ Queries.mine(user))
           |> then(&A2N.Library.Mix.suggestions(t, &1))
-          |> Enum.map(fn {c, rel} ->
-            c |> A2NWeb.Present.track_map(socket.assigns.ctx) |> Map.put(:rel, rel)
-          end)
+          |> Enum.map(fn {c, _relation} -> A2NWeb.Present.track_map(c, socket.assigns.ctx) end)
 
         {:reply, %{id: t.id, tracks: tracks}, socket}
 

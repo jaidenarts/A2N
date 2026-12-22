@@ -195,6 +195,9 @@
       <symbol id="sort" viewBox="0 0 256 256" fill="currentColor">
         <path d="M120.49,167.51a12,12,0,0,1,0,17l-32,32a12,12,0,0,1-17,0l-32-32a12,12,0,1,1,17-17L68,179V48a12,12,0,0,1,24,0V179l11.51-11.52A12,12,0,0,1,120.49,167.51Zm96-96-32-32a12,12,0,0,0-17,0l-32,32a12,12,0,0,0,17,17L164,77V208a12,12,0,0,0,24,0V77l11.51,11.52a12,12,0,0,0,17-17Z" />
       </symbol>
+      <symbol id="up-on" viewBox="0 0 256 256" fill="currentColor">
+        <path d="M74.34,77.66a8,8,0,0,1,0-11.32l48-48a8,8,0,0,1,11.32,0l48,48A8,8,0,0,1,176,80H136v64a8,8,0,0,1-16,0V80H80A8,8,0,0,1,74.34,77.66ZM216,144a8,8,0,0,0-8,8v56H48V152a8,8,0,0,0-16,0v56a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V152A8,8,0,0,0,216,144Z" />
+      </symbol>
       <symbol id="lib-on" viewBox="0 0 256 256" fill="currentColor">
         <path d="M128,24A104,104,0,1,0,232,128,104.11,104.11,0,0,0,128,24ZM72,128a8,8,0,0,1-16,0,72.08,72.08,0,0,1,72-72,8,8,0,0,1,0,16A56.06,56.06,0,0,0,72,128Zm32,0a24,24,0,1,1,24,24A24,24,0,0,1,104,128Zm24,72a8,8,0,0,1,0-16,56.06,56.06,0,0,0,56-56,8,8,0,0,1,16,0A72.08,72.08,0,0,1,128,200Z" />
       </symbol>
@@ -219,8 +222,11 @@
     </div>
     {@inner_content}
     <div :if={assigns[:current_user]} id="player-root" phx-update="ignore">
-      <div class="player idle" id="player" role="region" aria-label="Lettore"></div>
+      <div class="mini" id="mini" role="region" aria-label="In ascolto" hidden></div>
+      <aside class="panel" id="panel" aria-label="Brano in primo piano"></aside>
     </div>
+    <%!-- Lo accende app.js quando la connessione con il server cade per più di un attimo --%>
+    <p class="net" id="net" role="status" hidden></p>
     <div class="toasts" id="toasts" aria-live="polite"></div>
   </body>
 </html>

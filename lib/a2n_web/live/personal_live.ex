@@ -29,29 +29,34 @@ defmodule A2NWeb.PersonalLive do
     ~H"""
     <Layouts.app flash={@flash} current_user={@current_user} nav={@nav} ctx={@ctx} active="personale">
       <div class="page">
-        <.top_bar user={@me} upload_to={~p"/carica?dest=personal"} />
+        <.top_bar user={@me} search />
         <h1 class="h-display">La mia lista</h1>
-        <p class="lede">
-          Solo tua. Qui i brani non scadono.
-        </p>
-        <.link :if={@nav.trash > 0} navigate={~p"/cestino"} class="minilink m-only"><.ic name="trash" />Cestino ({@nav.trash})</.link>
-        <div>
-          <.list_header
-            :if={@tracks != []}
-            title={if length(@tracks) == 1, do: "1 brano", else: "#{length(@tracks)} brani"}
-          />
-          <.chips :if={@tracks != []} tracks={@tracks} />
-          <div class="list" id="list" data-filterable>
-            <.track_row :for={t <- @shown} :key={t.id} track={t} ctx={@ctx} rank={@ranks[t.id]} />
-            <.empty :if={@shown == []} title="Ancora niente">
-              Carica un brano con “Solo per me”, o qui finiscono le proposte che l’altro DJ passa.
-              <:action>
-                <.link navigate={~p"/carica?dest=personal"} class="cta"><.ic name="up" />Carica un brano</.link>
-              </:action>
-            </.empty>
-          </div>
-          <.empty_filtered />
+        <p class="lede">Solo tua. Qui i brani non scadono.</p>
+        <div :if={@nav.trash > 0} class="acts m-only">
+          <.link navigate={~p"/cestino"} class="ghost"><.ic name="trash" />Cestino, {@nav.trash}</.link>
         </div>
+        <.filters :if={length(@tracks) > 1} tracks={@tracks} />
+        <.list_header
+          :if={@tracks != []}
+          title={if length(@tracks) == 1, do: "1 brano", else: "#{length(@tracks)} brani"}
+        />
+        <div class="list" id="list" data-filterable>
+          <.track_row
+            :for={{t, i} <- Enum.with_index(@shown)}
+            :key={t.id}
+            track={t}
+            ctx={@ctx}
+            rank={@ranks[t.id]}
+            eager={i < 8}
+          />
+        </div>
+        <.empty :if={@shown == []} title="Ancora niente">
+          Carica un brano con “Solo per me”, o qui finiscono le proposte che l’altro DJ passa.
+          <:action>
+            <.link navigate={~p"/carica?dest=personal"} class="cta"><.ic name="up" />Carica un brano</.link>
+          </:action>
+        </.empty>
+        <.empty_filtered />
       </div>
     </Layouts.app>
     """

@@ -18,7 +18,7 @@ defmodule A2NWeb.UpdateWeightTest do
     one = Enum.at(tracks, 20)
     sent = sent_bytes(view, fn -> render_hook(view, "toggle_set", %{"id" => one.id}) end)
 
-    assert has_element?(view, ~s(#t-#{one.id} [data-inset][aria-pressed="true"]))
+    assert has_element?(view, "#t-#{one.id}[data-set]")
     # Prima erano 105 KB, tutta la serata: una riga pesa circa 3 KB e si porta dietro quella dopo
     assert sent < 8_000
   end

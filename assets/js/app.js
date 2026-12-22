@@ -34,7 +34,7 @@ const liveSocket = new LiveSocket("/live", Socket, {
   uploaders: Uploaders,
 })
 
-topbar.config({barColors: {0: "#f7f4ef"}, shadowColor: "rgba(0, 0, 0, .3)"})
+topbar.config({barColors: {0: "#f7f4ef"}, barThickness: 2, shadowBlur: 0})
 // Cambio di sezione: la pagina vecchia si attenua subito (entro un decimo di secondo si vede che il
 // tocco è stato preso) e la barra in alto parte prima. Senza, fino a 300 ms non cambiava niente
 // oltre all'icona, e veniva da toccare di nuovo.
@@ -70,6 +70,23 @@ window.addEventListener("phx:static-changed", () => {
   try { sessionStorage.setItem("a2n-update-reload", String(Date.now())) } catch (_) {}
   location.reload()
 })
+
+// Senza connessione le pagine già aperte si leggono e i brani già partiti continuano, ma non si può cambiare niente:
+// si dice, se dura più di un secondo e mezzo (un passaggio da Wi-Fi a 4G non deve far lampeggiare avvisi)
+let netTimer = null
+function net(down) {
+  clearTimeout(netTimer)
+  const el = document.getElementById("net"); if (!el) return
+  if (!down) { el.hidden = true; return }
+  netTimer = setTimeout(() => {
+    el.textContent = navigator.onLine === false ? "Sei offline. Riprovo da solo: per ora non puoi cambiare niente." : "Il server non risponde. Riprovo da solo: per ora non puoi cambiare niente."
+    el.hidden = false
+  }, 1500)
+}
+const socket = liveSocket.getSocket()
+socket.onOpen(() => net(false))
+socket.onError(() => { if (document.getElementById("net")?.hidden) net(true) })
+addEventListener("offline", () => net(true))
 
 liveSocket.connect()
 window.liveSocket = liveSocket

@@ -43,7 +43,9 @@ defmodule A2N.StreamCopyTest do
     assert Storage.play_key(t) == t.stream_key
 
     # L'indirizzo che il lettore riceve punta alla copia
-    url = A2NWeb.Present.track_map(t, A2NWeb.Present.ctx(nico, [nico], MapSet.new())).url
+    url =
+      A2NWeb.Present.track_map(t, A2NWeb.Present.ctx(nico, [nico], MapSet.new()), url: true).url
+
     "/files/" <> token = url
     assert {:ok, %{k: key}} = Storage.verify_local_token(token)
     assert key == t.stream_key

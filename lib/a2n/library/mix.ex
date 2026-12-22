@@ -66,39 +66,39 @@ defmodule A2N.Library.Mix do
   `nil` se mancano sia la tonalità sia il BPM. Giallo vuol dire che uno dei due va gestito
   (pitch o salto di tonalità), rosso tutti e due.
   """
-  def transition(nil, _next), do: nil
-
   def transition(prev, next) do
-    keys? = parse(prev.key) != nil and parse(next.key) != nil
-    gap = bpm_gap(prev.bpm, next.bpm)
-    key_ok? = keys? and key_score(prev.key, next.key) > 0
-
-    # Solo i controlli possibili: true se il passaggio regge, false se va gestito
-    checks =
-      if(keys?, do: [key_ok?], else: []) ++ if(gap, do: [gap <= @bpm_window], else: [])
-
-    unless checks == [] do
-      level = Enum.at([:good, :warn, :bad], Enum.count(checks, &(&1 == false)))
-      keys = keys? && "#{String.upcase(prev.key)} → #{String.upcase(next.key)}"
-      bpm = gap && bpm_label(prev.bpm, next.bpm)
-
-      problems =
-        Enum.reject(
-          [keys? && !key_ok? && "tonalità lontana", gap && gap > @bpm_window && bpm],
-          &(&1 in [nil, false])
-        )
-
+    if t = trouble(prev, next) do
+      keys = t.keys? && "#{String.upcase(prev.key)} → #{String.upcase(next.key)}"
+      bpm = bpm_gap(prev.bpm, next.bpm) && "BPM #{shift(prev.bpm, next.bpm)}"
+      problems = Enum.filter([t.far? && "tonalità lontana", t.shift && bpm], & &1)
       shown = if problems == [], do: [keys, bpm], else: [keys | problems]
-      text = shown |> Enum.reject(&(&1 in [nil, false])) |> Enum.join(" · ")
-      {level, text, Enum.join(problems, " · ")}
+      {t.level, shown |> Enum.filter(& &1) |> Enum.join(" · "), Enum.join(problems, " · ")}
     end
   end
 
-  # Differenza col tempo più vicino (anche metà o doppio), col segno: "BPM +3%"
-  defp bpm_label(a, b) do
+  @doc """
+  Cosa va gestito passando da `prev` a `next`: `level` come in `transition/2`, `far?` se la tonalità è
+  lontana, `shift` di quanto cambia il tempo (`"+24%"`) se è oltre il pitch. `nil` se non si può dire.
+  """
+  def trouble(nil, _next), do: nil
+
+  def trouble(prev, next) do
+    keys? = parse(prev.key) != nil and parse(next.key) != nil
+    gap = bpm_gap(prev.bpm, next.bpm)
+    far? = keys? and key_score(prev.key, next.key) == 0
+    shift = if gap && gap > @bpm_window, do: shift(prev.bpm, next.bpm)
+
+    if keys? or gap do
+      level = Enum.at([:good, :warn, :bad], Enum.count([far?, shift], & &1))
+      %{level: level, keys?: keys?, far?: far?, shift: shift}
+    end
+  end
+
+  # Differenza col tempo più vicino (anche metà o doppio), col segno
+  defp shift(a, b) do
     target = Enum.min_by([b, b * 2, b / 2], &abs(&1 - a))
     pct = round((target - a) / a * 100)
-    "BPM #{if pct >= 0, do: "+", else: "−"}#{abs(pct)}%"
+    "#{if pct >= 0, do: "+", else: "−"}#{abs(pct)}%"
   end
 
   defp relation(3), do: "same"

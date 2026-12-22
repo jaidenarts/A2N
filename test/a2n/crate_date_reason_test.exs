@@ -57,11 +57,11 @@ defmodule A2N.CrateDateReasonTest do
 
       view |> element("#crate-date") |> render_change(%{"date" => "2026-12-25"})
       assert %{date: ~D[2026-12-25]} = Ash.get!(Crate, crate.id, actor: nico)
-      assert view |> element(".cdate .num") |> render() =~ "ven 25 dic"
+      assert view |> element(".cdate span") |> render() =~ "ven 25 dic"
 
       view |> element("#crate-date") |> render_change(%{"date" => ""})
       assert %{date: nil} = Ash.get!(Crate, crate.id, actor: nico)
-      assert view |> element(".cdate") |> render() =~ "Data"
+      assert view |> element(".cdate span") |> render() =~ "Data da scegliere"
     end
   end
 

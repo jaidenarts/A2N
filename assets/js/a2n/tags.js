@@ -40,27 +40,6 @@ export function guessType(s) {
   return "original"
 }
 
-// Tre colori vivi dalla copertina, per l'aura in alto e il disco
-export function paletteOf(bmp) {
-  const c = document.createElement("canvas"); c.width = c.height = 24
-  const x = c.getContext("2d"); x.drawImage(bmp, 0, 0, 24, 24)
-  const d = x.getImageData(0, 0, 24, 24).data, px = []
-  for (let i = 0; i < d.length; i += 4) {
-    const r = d[i], g = d[i + 1], b = d[i + 2], mx = Math.max(r, g, b), mn = Math.min(r, g, b)
-    px.push({r, g, b, w: (mx - mn) / 255 * (mx / 255), h: Math.atan2(Math.sqrt(3) * (g - b), 2 * r - g - b)})
-  }
-  px.sort((a, b) => b.w - a.w)
-  const top = px.slice(0, 120).sort((a, b) => a.h - b.h), n = Math.ceil(top.length / 3)
-  const hex = v => Math.round(v).toString(16).padStart(2, "0")
-  const DUO = ["#244be8", "#6d5bd0", "#4e7ce5"]
-  return [0, 1, 2].map(k => {
-    const g = top.slice(k * n, (k + 1) * n)
-    if (!g.length) return DUO[k]
-    const a = g.reduce((s, p) => [s[0] + p.r, s[1] + p.g, s[2] + p.b], [0, 0, 0])
-    return "#" + a.map(v => hex(v / g.length)).join("")
-  })
-}
-
 // La copertina quadrata, tagliata dal centro, alle misure che servono (A2N.Library.Track): 600 px, 256 per le
 // righe (16 KB invece di 77) e fino a 1200 per il lettore, se il file ce l'ha
 function square(src, size, side = Math.min(src.width, src.height)) {
@@ -371,7 +350,6 @@ export async function readTags(file) {
   try {
     bmp = await createImageBitmap(new Blob([data], {type}))
     await covers(out, bmp)
-    out.pal = paletteOf(bmp)
     delete out.coverBad
   } catch (_) {
     out.coverBad = true

@@ -71,8 +71,11 @@ defmodule A2N.Library.Track do
     attribute :grid, :map, public?: true
     attribute :wave, :string, select_by_default?: false
 
-    # Colore del brano (dalla copertina) e forma d'onda, calcolati nel browser al caricamento
+    # Tre colori della copertina, di prima: ora c'è `tint`. Nessuno la legge né la scrive più, la colonna
+    # resta finché non si decide di toglierla
     attribute :palette, {:array, :string}, public?: true, default: []
+
+    # Onda a una banda (400 punti): riconosce i doppioni, e si disegna se manca la struttura
     attribute :peaks, {:array, :integer}, public?: true, default: []
 
     attribute :scope, :atom,
@@ -160,7 +163,6 @@ defmodule A2N.Library.Track do
         :thumb_key,
         :art_key,
         :tint,
-        :palette,
         :peaks,
         :grid,
         :wave,

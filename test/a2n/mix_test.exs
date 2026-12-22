@@ -66,6 +66,8 @@ defmodule A2N.MixTest do
     test "senza tonalità né BPM non giudica" do
       assert Mix.transition(%{key: nil, bpm: nil}, %{key: "8A", bpm: 124}) == nil
       assert Mix.transition(nil, %{key: "8A", bpm: 124}) == nil
+      assert Mix.trouble(nil, %{key: "8A", bpm: 124}) == nil
+      assert Mix.trouble(%{key: nil, bpm: nil}, %{key: "8A", bpm: 124}) == nil
     end
 
     test "con un dato solo giudica su quello" do

@@ -50,22 +50,21 @@ defmodule A2NWeb.UploadLive do
       nav={@nav}
       ctx={@ctx}
       active="carica"
-      body_class="v-carica"
     >
       <div class="page">
-        <.top_bar user={@me} search={false} />
+        <.top_bar user={@me} />
         <h1 class="h-display">Carica</h1>
         <input
           type="file"
           id="pick"
           accept=".mp3,.wav,.aif,.aiff,.flac,.m4a"
           multiple
-          class="upload-input"
+          class="sr"
           aria-label="Scegli i file audio"
         />
         <form id="upload-form" phx-change="validate" phx-submit="save" class="upgrid">
           <aside class="dest" id="dest">
-            <h3>Destinazione dei brani</h3>
+            <h2>Destinazione dei brani</h2>
             <div role="radiogroup" aria-label="Destinazione">
               <button
                 :for={{v, b, s} <- @dests}
@@ -93,7 +92,6 @@ defmodule A2NWeb.UploadLive do
             </label>
             <button
               class="cta"
-              style="width:100%;margin-top:8px"
               type="submit"
               disabled={@ready == 0 or @busy}
             >
@@ -106,13 +104,14 @@ defmodule A2NWeb.UploadLive do
           </aside>
           <div class="up-files">
             <label class="drop" id="drop" for="pick" data-dropzone="box">
-              <div class="ico"><.ic name="up" /></div>
+              <.ic name="up" />
               <strong><span class="d-only">Trascina qui i brani</span><span class="m-only">Scegli i file</span></strong>
               <small>MP3, WAV, AIFF, FLAC, M4A</small>
             </label>
             <.live_file_input
               upload={@uploads.audio}
-              class="upload-input"
+              class="sr"
+              tabindex="-1"
               aria-label="File audio da caricare"
             />
             <p :for={err <- upload_errors(@uploads.audio)} class="err">{Uploads.error_text(err)}</p>
@@ -124,13 +123,13 @@ defmodule A2NWeb.UploadLive do
                 errors={upload_errors(@uploads.audio, entry)}
               />
               <div :for={d <- @done} class="file">
-                <div class="hd">
-                  <div class="art"><.cover track={d.track} /></div>
-                  <div>
-                    <div class="nm">{d.track.title}</div>
-                    <div class="sz">{d.label}</div>
+                <div class="row told">
+                  <.cover track={d.track} />
+                  <div class="tx">
+                    <p class="tt"><.track_title track={d.track} /></p>
+                    <p class="ar">{d.label}</p>
                   </div>
-                  <span class="ok-dot"><.ic name="check" /></span>
+                  <.ic name="check" class="done" />
                 </div>
               </div>
             </div>
@@ -182,19 +181,15 @@ defmodule A2NWeb.UploadLive do
       data-up={@entry.ref}
       data-up-key={Uploads.key(@entry)}
     >
-      <div class="hd">
-        <div class="art">
-          <div
-            :if={@meta["cover"]}
-            class="cover"
-            style={"--cover:url('#{@meta["thumb"] || @meta["cover"]}') center/cover no-repeat"}
-          >
-          </div>
-          <div :if={!@meta["cover"]} class="cover fb"></div>
-        </div>
-        <div>
-          <div class="nm">{@entry.client_name}</div>
-          <div class="sz num">
+      <div class="row told">
+        <span class={["cover", !@meta["cover"] && "fb"]}><img
+          :if={@meta["cover"]}
+          src={@meta["thumb"] || @meta["cover"]}
+          alt=""
+        /></span>
+        <div class="tx">
+          <p class="tt">{@entry.client_name}</p>
+          <p class="ar num">
             {cond do
               @errors != [] ->
                 Uploads.error_text(hd(@errors))
@@ -210,7 +205,7 @@ defmodule A2NWeb.UploadLive do
 
                 "#{Float.round(@entry.client_size / 1_048_576, 1)} MB · #{cover}#{suffix}"
             end}
-          </div>
+          </p>
         </div>
         <button
           type="button"
@@ -243,27 +238,24 @@ defmodule A2NWeb.UploadLive do
       </div>
       <div :if={@errors == []} class="types" role="radiogroup" aria-label="Tipo">
         <button
-          :for={{id, label, _plural, color} <- types()}
+          :for={{id, label, _plural} <- types()}
           type="button"
-          class={["chip", (@meta["type"] || "original") == Atom.to_string(id) && "on"]}
+          class={["chip ty-#{id}", (@meta["type"] || "original") == Atom.to_string(id) && "on"]}
           role="radio"
           aria-checked={to_string((@meta["type"] || "original") == Atom.to_string(id))}
           phx-click="utype"
           phx-value-ref={@entry.ref}
           phx-value-type={id}
-          style={"--tc:#{color}"}
-        >
-          <i></i>{label}
-        </button>
+        >{label}</button>
       </div>
-      <div :if={@meta["dupe"]} class="dup" role="status">
-        <b>Forse ce l’hai già.</b> {@meta["dupe"]} Se è un doppione, toglilo con la ×.
-      </div>
-      <div :if={@meta["cover_bad"]} class="warn">
+      <p :if={@meta["dupe"]} class="note warn" role="status">
+        Forse ce l’hai già. {@meta["dupe"]} Se è un doppione, toglilo con la ×.
+      </p>
+      <p :if={@meta["cover_bad"]} class="note warn">
         Copertina illeggibile: uso l’immagine di A2N. Il caricamento prosegue.
-      </div>
-      <div :if={!@entry.done? and @errors == []} class="prog">
-        <i style={"width:#{@entry.progress}%"}></i>
+      </p>
+      <div :if={!@entry.done? and @errors == []} class="line">
+        <i style={"transform:translateX(#{@entry.progress - 100}%)"}></i>
       </div>
     </div>
     """

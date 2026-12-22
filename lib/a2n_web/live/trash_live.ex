@@ -19,24 +19,23 @@ defmodule A2NWeb.TrashLive do
     ~H"""
     <Layouts.app flash={@flash} current_user={@current_user} nav={@nav} ctx={@ctx} active="cestino">
       <div class="page">
-        <.top_bar user={@me} search={false} />
+        <.top_bar user={@me} />
         <h1 class="h-display">Cestino</h1>
-        <p class="lede">
-          Un brano ripristinato ha di nuovo 72 ore.
-        </p>
+        <p :if={@tracks != []} class="lede">Un brano ripristinato ha di nuovo 72 ore.</p>
         <div class="list" id="list">
-          <div :for={t <- @tracks} class="trashrow" id={"x-#{t.id}"}>
-            <div class="art"><.cover track={t} /></div>
-            <div>
-              <div class="tt">{t.title}</div>
-              <div class="ar">{t.artist} · {left(t.trashed_at)}</div>
+          <div :for={t <- @tracks} class="row told" id={"x-#{t.id}"}>
+            <.cover track={t} />
+            <div class="tx">
+              <p class="tt"><.track_title track={t} /></p>
+              <p class="ar"><.type_line track={t} /></p>
             </div>
+            <p class="dt num"><span>{left(t.trashed_at)}</span></p>
             <button class="ghost" phx-click="restore" phx-value-id={t.id}><.ic name="undo" />Ripristina</button>
           </div>
-          <.empty :if={@tracks == []} title="Cestino vuoto">
-            Qui arrivano i brani eliminati o scaduti.
-          </.empty>
         </div>
+        <.empty :if={@tracks == []} title="Cestino vuoto">
+          Qui arrivano i brani eliminati o scaduti. Restano 7 giorni.
+        </.empty>
       </div>
     </Layouts.app>
     """

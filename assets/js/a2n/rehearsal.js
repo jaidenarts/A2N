@@ -20,8 +20,6 @@ const repeatIcon = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" s
 
 function markup(a, b) {
   return `<div class="pass-body">
-    <div class="pass-light glow-a" aria-hidden="true">${coverHtml(a)}</div>
-    <div class="pass-light glow-b" aria-hidden="true">${coverHtml(b)}</div>
     <div class="pass-head"><h2 id="pass-title">Prova il passaggio</h2>
       <button data-adjust aria-expanded="false" disabled>${use("edit")}<span>Regola</span></button>
       <button data-points title="Copia punti del mix" aria-label="Copia punti del mix" disabled>${use("copy")}<span>Copia punti</span></button>
@@ -36,8 +34,8 @@ function markup(a, b) {
     <div class="pass-pair">
       ${deck(a, "A")}
       <div class="pass-art" aria-hidden="true">
-        <div class="pass-sleeve sleeve-a">${coverHtml(a)}</div>
-        <div class="pass-sleeve sleeve-b">${coverHtml(b)}</div>
+        <div class="pass-sleeve sleeve-a">${coverHtml(a, "mid")}</div>
+        <div class="pass-sleeve sleeve-b">${coverHtml(b, "mid")}</div>
       </div>
       ${deck(b, "B")}
     </div>
@@ -203,7 +201,7 @@ function bindCopy(el) {
 
 function artwork(el) {
   const at = sel => $(sel, el)
-  const a = at(".sleeve-a"), b = at(".sleeve-b"), lightA = at(".glow-a"), lightB = at(".glow-b")
+  const a = at(".sleeve-a"), b = at(".sleeve-b")
   return mix => {
     const turn = Math.sin(mix * Math.PI)
     a.style.transform = `translateX(${-35 - turn * 13}%) rotate(${-4 - mix * 9}deg) scale(${1 - mix * .19})`
@@ -211,8 +209,6 @@ function artwork(el) {
     a.style.zIndex = mix >= .5 ? "0" : "1"
     a.style.opacity = 1 - mix * .34
     b.style.opacity = .66 + mix * .34
-    lightA.style.opacity = .62 - .42 * mix
-    lightB.style.opacity = .2 + .42 * mix
   }
 }
 

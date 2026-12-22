@@ -1,8 +1,7 @@
 defmodule A2NWeb.CrateLive do
   @moduledoc """
-  Una crate (brand book, tavola 13): "Scarica tutta" in primo piano, "Copia tracklist" a portata,
-  "Aggiungi brani" dalla libreria o dalla tua lista, file caricati direttamente dentro,
-  scaletta riordinabile con la maniglia.
+  Una serata: la fila delle sue copertine, "Scarica" in primo piano, i brani in ordine. Si accende solo il
+  dato che crea il problema col brano prima. File caricati direttamente dentro, scaletta riordinabile.
   """
   use A2NWeb, :live_view
   import A2NWeb.A2NComponents
@@ -56,7 +55,6 @@ defmodule A2NWeb.CrateLive do
     assign(socket,
       tracks: tracks,
       length: duration_label(tracks),
-      curve: bpm_curve_points(tracks),
       version: Zip.version(socket.assigns.crate.name, tracks),
       audio_size: audio_size(bytes),
       too_large: bytes > Zip.max_bytes()
@@ -91,7 +89,7 @@ defmodule A2NWeb.CrateLive do
       active={"crate-#{@crate.id}"}
     >
       <div
-        class="page"
+        class="page crate"
         data-dropzone="page"
         data-droptitle={"Rilascia per aggiungere a “#{@crate.name}”"}
         data-dropnote={
@@ -100,35 +98,26 @@ defmodule A2NWeb.CrateLive do
             else: "Vanno anche in libreria, condivisi con #{@other}"
         }
       >
-        <.top_bar user={@me} search={false} />
-        <%!-- Immagine della serata: tocchi e ne scegli un'altra. Senza immagine, il mosaico dei primi brani --%>
-        <div class="chead">
+        <.strip crate={@crate} tracks={@tracks} id="strip" eager>
+          <.link class="round back" navigate={~p"/crate"} aria-label="Torna alle serate"><.ic name="down" /></.link>
           <button
-            type="button"
-            class="ccover"
-            id="crate-cover"
-            data-cratepic={@crate.id}
-            data-hascover={Present.crate_cover_url(@crate) && "1"}
-            aria-label="Cambia l'immagine della serata"
-            title="Cambia immagine"
-          >
-            <.crate_cover :if={Present.crate_cover_url(@crate)} crate={@crate} eager />
-            <span :if={!Present.crate_cover_url(@crate)} class="stack">
-              <span :for={t <- mosaic(@tracks, @crate)}><.cover track={t} tag="span" eager /></span>
-            </span>
-            <span class="ccover-ed" aria-hidden="true"><.ic name="image" /></span>
-          </button>
-          <div class="chead-t">
-            <form id="crate-date" phx-change="crate_date" class="cdate-f">
-              <label class={[
-                "cdate",
-                @crate.date && "set",
-                @crate_when in ["stasera", "domani"] && "soon"
-              ]}>
-                <span :if={!@crate.date}><.ic name="plus" />Data</span>
-                <span :if={@crate.date} class="num">
-                  {Present.crate_day(@crate.date)}{if @crate_when, do: " · #{@crate_when}"}
-                </span>
+            :if={@tracks != []}
+            class="play"
+            data-playall
+            data-label="Ascolta la serata"
+            aria-label="Ascolta la serata"
+          ><.ic name="play" /></button>
+        </.strip>
+        <header class="chead">
+          <h1 class="h-display">{@crate.name}</h1>
+          <div class="lede num">
+            <form id="crate-date" phx-change="crate_date">
+              <label class={["cdate", @crate_when in ["stasera", "domani"] && "soon"]}>
+                <span>{if @crate.date,
+                  do:
+                    Present.crate_day(@crate.date) <>
+                      if(@crate_when, do: ", " <> @crate_when, else: ""),
+                  else: "Data da scegliere"}</span>
                 <input
                   type="date"
                   name="date"
@@ -138,77 +127,66 @@ defmodule A2NWeb.CrateLive do
                 />
               </label>
             </form>
-            <h1 class="h-display">{@crate.name}</h1>
-            <p class="lede num">
-              {length(@tracks)} {if length(@tracks) == 1, do: "brano", else: "brani"} · {if @length,
-                do: "#{@length} · "}{if @crate.scope == :personal,
-                do: "solo tua",
-                else: "condivisa con #{@other}"}
-            </p>
+            <span>{count(@tracks)}</span>
+            <span :if={@length}>{@length}</span>
+            <span :if={@crate.scope == :personal}>solo tua</span>
+            <span :if={@tracks == [] and @crate.scope != :personal}>condivisa con {@other}</span>
           </div>
-        </div>
-        <div class="crate-acts">
-          <a
-            :if={@tracks != [] && !@too_large}
-            class="cta"
-            id="crate-zip"
-            href={~p"/crate/#{@crate.id}/export.zip?#{[v: @version]}"}
-            download
-            data-zipdl
-            data-version={@version}
-            data-crate-id={@crate.id}
-            aria-describedby="crate-export"
-            title="File ZIP con brani numerati in ordine e playlist M3U8"
-          ><.ic name="dl" />Scarica la serata</a>
-          <a :if={@too_large} class="cta" href={~p"/crate/#{@crate.id}/playlist.m3u8"} download>
-            <.ic name="dl" />Scarica solo la playlist
-          </a>
-          <button
-            class={if @tracks == [], do: "cta", else: "ghost"}
-            data-addto={@crate.id}
-            data-cratename={@crate.name}
-            data-cratescope={@crate.scope}
-          ><.ic name="plus" />Aggiungi brani</button>
-          <button class="ghost" data-upcrate><.ic name="up" />Carica file</button>
-          <button :if={@tracks != []} class="ghost" data-copy data-cratename={@crate.name}><.ic name="copy" />Copia tracklist</button>
-          <button
-            class="ib"
-            data-cratemore={@crate.id}
-            data-cratename={@crate.name}
-            aria-haspopup="menu"
-            aria-label="Altre azioni sulla serata"
-          ><.ic name="more" /></button>
-        </div>
-        <p :if={@tracks != [] && !@too_large} class="crate-export num" id="crate-export">
-          ZIP · {@audio_size}<span id="crate-last-request" phx-update="ignore"></span>
-        </p>
-        <.bpm_curve :if={@curve} curve={@curve} />
-        <p :if={@too_large} class="crate-export num" role="status">
-          {@audio_size}: troppo per uno ZIP (massimo 4 GiB). Dividi la serata o scarica solo la playlist.
-        </p>
+          <p class="lede num live" id="live" phx-update="ignore" hidden></p>
+          <div class="acts">
+            <a
+              :if={@tracks != [] && !@too_large}
+              class="cta"
+              id="crate-zip"
+              href={~p"/crate/#{@crate.id}/export.zip?#{[v: @version]}"}
+              download
+              data-version={@version}
+              data-crate-id={@crate.id}
+              title="File ZIP con brani numerati in ordine e playlist M3U8"
+            ><.ic name="dl" />Scarica <span class="num">{@audio_size}</span></a>
+            <a :if={@too_large} class="cta" href={~p"/crate/#{@crate.id}/playlist.m3u8"} download>
+              <.ic name="dl" />Scarica la playlist
+            </a>
+            <button
+              :if={@tracks != []}
+              class="ghost"
+              data-addto={@crate.id}
+              data-cratename={@crate.name}
+              data-cratescope={@crate.scope}
+            ><.ic name="plus" />Aggiungi</button>
+            <button :if={@tracks != []} class="ghost d-only" data-copy data-cratename={@crate.name}><.ic name="copy" />Copia tracklist</button>
+            <button
+              class="ib"
+              data-cratemore={@crate.id}
+              data-cratename={@crate.name}
+              aria-haspopup="menu"
+              aria-expanded="false"
+              aria-label="Altre azioni sulla serata"
+            ><.ic name="more" /></button>
+          </div>
+          <p :if={@too_large} class="note num" role="status">
+            {@audio_size} sono troppi per uno ZIP (massimo 4 GiB): dividi la serata o scarica solo la playlist.
+          </p>
+          <p class="note num" id="crate-last-request" phx-update="ignore" hidden></p>
+        </header>
         <input
           type="file"
           id="pick"
           accept=".mp3,.wav,.aif,.aiff,.flac,.m4a"
           multiple
-          class="upload-input"
+          class="sr"
+          tabindex="-1"
           aria-label="Scegli i file audio"
         />
-        <form id="crate-upload" phx-change="validate" class="upload-input">
-          <.live_file_input
-            upload={@uploads.audio}
-            class="upload-input"
-            aria-label="File audio da caricare"
-          />
+        <form id="crate-upload" phx-change="validate" class="sr">
+          <.live_file_input upload={@uploads.audio} tabindex="-1" aria-label="File audio da caricare" />
         </form>
+        <div class="sortbar" role="status">
+          <p>Trascina i brani dalla maniglia.</p>
+          <button type="button" class="ghost" data-sortdone>Fatto</button>
+        </div>
         <div id={"order-#{@order_reset}"}>
-          <div
-            class="list sortable"
-            id="list"
-            data-crate={@crate.id}
-            style="margin-top:28px"
-            aria-describedby="sorthelp"
-          >
+          <div class="list sortable" id="list" data-crate={@crate.id} aria-describedby="sorthelp">
             <.track_row
               :for={
                 {t, i, prev} <- Enum.zip([@tracks, Stream.iterate(0, &(&1 + 1)), [nil | @tracks]])
@@ -222,75 +200,43 @@ defmodule A2NWeb.CrateLive do
               eager={i < 8}
             />
             <div :for={e <- @uploading} :key={e.ref} class="row pending" data-up-key={Uploads.key(e)}>
-              <span class="art"><span class="cover fb"></span></span>
-              <div>
-                <div class="tt">{e.client_name}</div>
-                <div class="prog"><i style={"width:#{e.progress}%"}></i></div>
+              <span class="cover"></span>
+              <div class="tx">
+                <p class="tt">{e.client_name}</p>
+                <div class="line"><i style={"transform:translateX(#{e.progress - 100}%)"}></i></div>
               </div>
-            </div>
-            <div :if={@tracks == [] and @uploading == []} class="empty cempty">
-              <h3>Serata vuota</h3>
-              <p>
-                Aggiungi brani dalla libreria o dalla tua lista. {if @crate.scope == :personal,
-                  do: "I file caricati qui vanno anche nella tua lista.",
-                  else: "I file caricati qui entrano anche nella libreria condivisa con #{@other}."}
-              </p>
             </div>
           </div>
         </div>
+        <div :if={@tracks == [] and @uploading == []} class="empty">
+          <h2>Qui ci vanno le copertine</h2>
+          <p>
+            Aggiungi i brani dalla libreria o carica i file. Ti segnalo i passaggi difficili man mano che la
+            serata prende forma.
+          </p>
+          <div class="acts">
+            <button
+              class="cta"
+              data-addto={@crate.id}
+              data-cratename={@crate.name}
+              data-cratescope={@crate.scope}
+            ><.ic name="plus" />Aggiungi brani</button>
+            <button class="ghost" data-upcrate><.ic name="up" />Carica file</button>
+          </div>
+        </div>
         <p class="sr" id="sorthelp">
-          Trascina la maniglia a destra di un brano per cambiare l’ordine. Con la tastiera: frecce su e giù sulla maniglia.
+          Trascina la maniglia di un brano per cambiare l’ordine. Con la tastiera: frecce su e giù sulla maniglia.
         </p>
         <span class="sr" aria-live="polite" id="sortlive"></span>
-        <label :if={@tracks != []} class="cdrop" for="pick" tabindex="0">
-          <.ic name="up" />
-          <span class="d-only"><b>Trascina qui i file</b>&nbsp;o clicca per caricarli direttamente in questa serata</span>
-          <span class="m-only"><b>Carica file direttamente qui</b></span>
-        </label>
       </div>
     </Layouts.app>
     """
   end
 
-  attr :curve, :map, required: true
-
-  # L'andamento della serata a colpo d'occhio: una linea coi BPM brano dopo brano.
-  # Ai lati il primo e l'ultimo BPM, cioè i due capi della linea (minimo e massimo confondevano).
-  defp bpm_curve(assigns) do
-    ~H"""
-    <div
-      class="bpmline"
-      role="img"
-      aria-label={"Andamento dei BPM: da #{@curve.first} a #{@curve.last}, minimo #{@curve.min}, massimo #{@curve.max}"}
-    >
-      <span class="num">{@curve.first}</span>
-      <svg viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true">
-        <polyline points={@curve.points} />
-      </svg>
-      <span class="num">{@curve.last} BPM</span>
-    </div>
-    """
-  end
-
-  @doc "Punti della linea dei BPM (0–100 in orizzontale, 2–22 in verticale); nil con meno di tre brani col BPM."
-  def bpm_curve_points(tracks) do
-    bpms = for %{bpm: bpm} <- tracks, is_integer(bpm) and bpm > 0, do: bpm
-
-    if length(bpms) >= 3 do
-      {min, max} = Enum.min_max(bpms)
-      span = max(max - min, 1)
-      step = 100 / (length(bpms) - 1)
-
-      points =
-        bpms
-        |> Enum.with_index()
-        |> Enum.map_join(" ", fn {bpm, i} ->
-          "#{Float.round(i * step, 1)},#{Float.round(22 - (bpm - min) / span * 20, 1)}"
-        end)
-
-      %{points: points, min: min, max: max, first: hd(bpms), last: List.last(bpms)}
-    end
-  end
+  @doc "\"14 brani\", \"1 brano\", \"nessun brano\"."
+  def count([]), do: "nessun brano"
+  def count([_]), do: "1 brano"
+  def count(tracks), do: "#{length(tracks)} brani"
 
   defp audio_size(0), do: "dimensione da verificare"
   defp audio_size(bytes) when bytes < 1_000_000, do: "#{ceil(bytes / 1000)} KB"
@@ -439,13 +385,5 @@ defmodule A2NWeb.CrateLive do
           )
         end
     end
-  end
-
-  # Quattro riquadri: i primi brani (ripetendo il primo se sono meno di quattro)
-  defp mosaic(tracks, crate) do
-    first = List.first(tracks) || %{id: crate.id}
-
-    for i <- 0..3,
-        do: Enum.at(tracks, i) || if(tracks == [], do: %{id: "#{crate.id}#{i}"}, else: first)
   end
 end
