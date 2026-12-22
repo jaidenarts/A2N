@@ -1,0 +1,45 @@
+{
+  "about": "Regole scritte due volte, sul server e nel browser: test/a2n_web/same_rules_test.exs e test/js/same_rules_test.mjs leggono questi stessi casi",
+  "titles": [
+    ["Tram 28 (Dub)", 125, "Tram 28", "(Dub)"],
+    ["Bad Bunny - Yo Perreo - Afro Edit", null, "Bad Bunny", "- Yo Perreo - Afro Edit"],
+    ["MONACO (Afro Remix) (139bpm)", 139, "MONACO", "(Afro Remix)"],
+    ["MONACO (139bpm)", null, "MONACO", "(139bpm)"],
+    ["Sirena 118 BPM", 118, "Sirena", null],
+    ["128 BPM", 128, "128 BPM", null],
+    ["(Intro)", null, "(Intro)", null],
+    ["Notte [Extended Mix]", 124, "Notte", "[Extended Mix]"],
+    ["Re-Edit", 120, "Re-Edit", null]
+  ],
+  "passages": [
+    [{"key": "8A", "bpm": 124}, {"key": "8A", "bpm": 124}, "", null, null],
+    [{"key": "8A", "bpm": 124}, {"key": "9A", "bpm": 126}, "", null, null],
+    [{"key": "12A", "bpm": 124}, {"key": "1A", "bpm": 124}, "", null, null],
+    [{"key": "8A", "bpm": 124}, {"key": "8B", "bpm": 126}, "", null, null],
+    [{"key": "8A", "bpm": 124}, {"key": "11A", "bpm": 125}, "warn", true, null],
+    [{"key": "8A", "bpm": 95}, {"key": "9A", "bpm": 118}, "warn", null, "+24%"],
+    [{"key": "9A", "bpm": 126}, {"key": "3B", "bpm": 150}, "bad", true, "+19%"],
+    [{"key": "8A", "bpm": 128}, {"key": "8A", "bpm": 116}, "warn", null, "−9%"],
+    [{"key": "8A", "bpm": 87}, {"key": "8A", "bpm": 174}, "", null, null],
+    [{"key": "8A", "bpm": 174}, {"key": "7A", "bpm": 87}, "", null, null],
+    [{"key": null, "bpm": 100}, {"key": "8A", "bpm": 120}, "warn", null, "+20%"]
+  ],
+  "near": [
+    ["8A", ["7A", "8B", "9A"]],
+    ["12B", ["11B", "12A", "1B"]],
+    ["1A", ["12A", "1B", "2A"]]
+  ],
+  "expiries": [
+    ["2026-12-24T09:00:00Z", "2026-12-22T12:00:00Z", "scade 24 dic"],
+    ["2026-12-23T18:00:00Z", "2026-12-22T12:00:00Z", "scade domani"],
+    ["2026-12-23T09:05:00Z", "2026-12-22T12:00:00Z", "scade domani 10:05"],
+    ["2026-12-22T17:30:00Z", "2026-12-22T12:00:00Z", "scade oggi 18:30"],
+    ["2026-12-22T12:41:10Z", "2026-12-22T12:00:00Z", "scade tra 42 min"],
+    ["2026-12-22T11:59:00Z", "2026-12-22T12:00:00Z", "scaduto"],
+    ["2026-07-14T21:30:00Z", "2026-07-14T10:00:00Z", "scade oggi 23:30"],
+    ["2026-07-14T22:30:00Z", "2026-07-14T10:00:00Z", "scade domani 00:30"],
+    ["2026-03-29T01:30:00Z", "2026-03-28T20:00:00Z", "scade domani 03:30"],
+    ["2026-10-25T01:30:00Z", "2026-10-24T20:00:00Z", "scade domani 02:30"],
+    ["2027-01-02T10:00:00Z", "2026-12-30T10:00:00Z", "scade 2 gen"]
+  ]
+}

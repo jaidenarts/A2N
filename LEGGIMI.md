@@ -10,7 +10,8 @@ La libreria musicale condivisa di Nicolò e Andrea. Elixir, Phoenix LiveView, As
 - **La mia lista**: solo tua, non scade.
 - **Serate** (nel codice: crate): condivise o solo tue; si riempiono dalla libreria, dalla tua lista o caricando i file dentro; scaletta riordinabile; "Scarica tutta", ZIP, playlist M3U per rekordbox o Serato e "Copia tracklist".
 - **Carica**: trascini i file sul computer o li scegli dal telefono; titolo, artista, BPM, tonalità (in Camelot) e copertina si leggono dai tag MP3.
-- **Lettore** che continua cambiando pagina, lettore grande su telefono e desktop, aura con i colori della copertina.
+- **Lettore**: il primo tocco fa partire un brano, il secondo ci entra. Dentro c'è l'onda ritagliata nella copertina, con le battute e quanto manca al drop. Continua cambiando pagina; sul Mac la copertina di chi suona resta a fianco della lista.
+- **Struttura del brano** (battute, drop, onda): la calcola il browser quando carichi un file. I brani caricati prima si completano da soli, alla prima visita da un computer.
 
 ## Primo avvio sul Mac
 
@@ -82,6 +83,6 @@ Apri il sito in Safari → Condividi → "Aggiungi alla schermata Home". Le noti
 | `lib/a2n/library/` | Brani, crate, regole di scadenza, notifiche |
 | `lib/a2n/workers/` | Lavori di Oban: avvisi, cestino, notifiche push |
 | `lib/a2n_web/live/` | Le pagine (LiveView) |
-| `assets/js/a2n/` | Lettore, menu, mazzo delle proposte, lettura dei tag |
-| `assets/css/a2n.css` | Lo stile, dal prototipo e dal brand book |
+| `assets/js/a2n/` | `player.js` (motore), `now.js` (chi suona, nella pagina), `inside.js` (dentro il brano), `wave.js` (l'onda), `analysis.js` (la struttura), `rehearsal.js` (prova del passaggio), `hooks.js` (menu, finestre, liste) |
+| `assets/css/` | `a2n.css` (la scala, in cima, e le pagine), `player.css`, `rehearsal.css` |
 | `design/` | Prototipo e file del marchio |

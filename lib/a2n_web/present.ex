@@ -200,8 +200,40 @@ defmodule A2NWeb.Present do
   @days ~w(lun mar mer gio ven sab dom)
   @months ~w(gen feb mar apr mag giu lug ago set ott nov dic)
 
-  @doc "Oggi in Italia. Senza database dei fusi: UTC+1, quindi d'estate sbaglia solo fra le 23 e mezzanotte."
-  def today, do: DateTime.utc_now() |> DateTime.add(3600) |> DateTime.to_date()
+  @doc "Oggi in Italia."
+  def today, do: DateTime.utc_now() |> rome() |> DateTime.to_date()
+
+  # L'ora italiana senza un archivio dei fusi: +1, e +2 dall'ultima domenica di marzo all'ultima di ottobre (cambia alle 01:00 UTC)
+  defp rome(%DateTime{} = at) do
+    summer? =
+      DateTime.compare(at, last_sunday(at.year, 3)) != :lt and
+        DateTime.compare(at, last_sunday(at.year, 10)) == :lt
+
+    DateTime.add(at, if(summer?, do: 7200, else: 3600))
+  end
+
+  defp last_sunday(year, month) do
+    last = Date.new!(year, month, 31)
+    DateTime.new!(Date.add(last, -rem(Date.day_of_week(last), 7)), ~T[01:00:00])
+  end
+
+  @doc """
+  Quando scade un brano, con le stesse parole che poi usa il browser (assets/js/a2n/expiry.js, con la sua ora): se sono già
+  uguali il testo non cambia sotto gli occhi.
+  """
+  def expiry_label(%DateTime{} = at, now \\ DateTime.utc_now()) do
+    left = DateTime.diff(at, now, :second)
+    {day, time} = {DateTime.to_date(rome(at)), Calendar.strftime(rome(at), "%H:%M")}
+
+    case Date.diff(day, DateTime.to_date(rome(now))) do
+      _ when left <= 0 -> "scaduto"
+      _ when left <= 3600 -> "scade tra #{ceil(left / 60)} min"
+      0 -> "scade oggi #{time}"
+      1 when left <= 86_400 -> "scade domani #{time}"
+      1 -> "scade domani"
+      _ -> "scade #{day.day} #{Enum.at(@months, day.month - 1)}"
+    end
+  end
 
   @doc "\"sab 20 dic\": il giorno della serata, corto."
   def crate_day(%Date{} = d),

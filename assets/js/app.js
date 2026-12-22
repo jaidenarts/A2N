@@ -4,6 +4,7 @@ import {Socket} from "phoenix"
 import {LiveSocket} from "phoenix_live_view"
 import {hooks as colocatedHooks} from "phoenix-colocated/a2n"
 import topbar from "../vendor/topbar"
+import {leaving, patching, stay} from "./a2n/crossing"
 import {Page, Search, splash} from "./a2n/hooks"
 import {isPlaying} from "./a2n/player"
 import {toast} from "./a2n/ui"
@@ -32,6 +33,7 @@ const liveSocket = new LiveSocket("/live", Socket, {
   params: {_csrf_token: csrfToken},
   hooks: {...colocatedHooks, Page, Search},
   uploaders: Uploaders,
+  dom: {onDocumentPatch: patching},
 })
 
 topbar.config({barColors: {0: "#f7f4ef"}, barThickness: 2, shadowBlur: 0})
@@ -39,11 +41,12 @@ topbar.config({barColors: {0: "#f7f4ef"}, barThickness: 2, shadowBlur: 0})
 // tocco è stato preso) e la barra in alto parte prima. Senza, fino a 300 ms non cambiava niente
 // oltre all'icona, e veniva da toccare di nuovo.
 let navTo = null, navTimer = null
-const navDone = () => { navTo = null; clearTimeout(navTimer); document.documentElement.classList.remove("nav-go") }
+const navDone = () => { navTo = null; clearTimeout(navTimer); document.documentElement.classList.remove("nav-go"); stay() }
 window.addEventListener("phx:page-loading-start", info => {
   const section = info.detail?.kind === "redirect"
   if (section) {
     try { navTo = new URL(info.detail.to, location.href).pathname } catch (_) { navTo = null }
+    leaving(navTo)
     document.documentElement.classList.add("nav-go")
     clearTimeout(navTimer); navTimer = setTimeout(navDone, 8000)
   }
@@ -71,22 +74,24 @@ window.addEventListener("phx:static-changed", () => {
   location.reload()
 })
 
-// Senza connessione le pagine già aperte si leggono e i brani già partiti continuano, ma non si può cambiare niente:
-// si dice, se dura più di un secondo e mezzo (un passaggio da Wi-Fi a 4G non deve far lampeggiare avvisi)
+// Senza connessione le pagine già aperte si leggono e i brani già partiti continuano, ma non si può cambiare niente: si dice.
+// Non subito, sennò un passaggio da Wi-Fi a 4G farebbe lampeggiare avvisi
 let netTimer = null
-function net(down) {
+const netBar = document.getElementById("net")
+function net(message, wait) {
   clearTimeout(netTimer)
-  const el = document.getElementById("net"); if (!el) return
-  if (!down) { el.hidden = true; return }
+  if (!message) { netBar.hidden = true; return }
   netTimer = setTimeout(() => {
-    el.textContent = navigator.onLine === false ? "Sei offline. Riprovo da solo: per ora non puoi cambiare niente." : "Il server non risponde. Riprovo da solo: per ora non puoi cambiare niente."
-    el.hidden = false
-  }, 1500)
+    netBar.textContent = navigator.onLine === false ? "Sei offline: per ora non puoi cambiare niente." : message
+    netBar.hidden = false
+  }, wait)
 }
 const socket = liveSocket.getSocket()
-socket.onOpen(() => net(false))
-socket.onError(() => { if (document.getElementById("net")?.hidden) net(true) })
-addEventListener("offline", () => net(true))
+socket.onOpen(() => net())
+socket.onError(() => { if (netBar.hidden) net("Il server non risponde. Riprovo da solo.", 1500) })
+addEventListener("offline", () => net("Sei offline: per ora non puoi cambiare niente.", 1500))
+// Una pagina aperta dalla memoria si vede subito: se la rete non arriva, dopo un po' va detto
+if (document.querySelector("[data-phx-main]")) net("Mi sto collegando…", 4000)
 
 liveSocket.connect()
 window.liveSocket = liveSocket

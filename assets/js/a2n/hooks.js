@@ -54,12 +54,6 @@ export const Page = {
     this.bindLongPress()
     // Prima volta dopo l'accesso: su iPhone l'invito a installare l'app, poi quello per le notifiche
     if (!onboardChecked) { onboardChecked = true; setTimeout(() => this.onboard(), 1400) }
-    // Ingresso della pagina (stagger del prototipo), solo al primo disegno
-    // Cambiando sezione niente cascata lunga: la pagina nuova compare subito con una dissolvenza breve
-    if (!RM()) {
-      const cls = pageEntered ? "enter-quick" : "enter"; pageEntered = true
-      this.el.classList.add(cls); setTimeout(() => this.el.classList.remove(cls), cls === "enter" ? 900 : 260)
-    }
     this.after()
     this.updateDates = () => {
       if (!document.hidden && syncDates(this.el)) applyListState()
@@ -88,8 +82,7 @@ export const Page = {
     syncDates(this.el)
     applyListState()
     if (pushSupported() && Notification.permission === "granted") markPushLinks()
-    this.exportState()
-    document.body.classList.toggle("v-carica", this.el.dataset.view === "carica")
+    this.zipState()
     syncPage(this.el, this.queue())
     // Gli indirizzi della prima schermata: gli altri si chiedono quando il dito tocca la riga
     Player.warmUrls($$("[data-track]", this.el).slice(0, 24).map(r => r.dataset.id || r.dataset.card))
@@ -106,22 +99,22 @@ export const Page = {
   // Senza chiedere al telefono di misurare la pagina: visibilità dai filtri, ordine dalle posizioni nelle righe
   queue() { return queueOf(this.el) },
 
-  exportState(requested = false) {
-    const link = $("#crate-zip", this.el), state = $("#crate-last-request", this.el)
-    if (!link || !state || !link.dataset.version) return
-    const key = "a2n-zip:" + link.dataset.crateId
-    try {
-      if (requested) localStorage.setItem(key, link.dataset.version)
-      const last = localStorage.getItem(key)
-      state.textContent = !last ? "" : last === link.dataset.version
-        ? " · già scaricata qui"
-        : " · cambiata, riscaricala"
-      state.classList.toggle("changed", !!last && last !== link.dataset.version)
-    } catch (_) { state.textContent = "" }
+  // Il pulsante ricorda l'ultima volta, su questo dispositivo: già scaricata, o cambiata da allora
+  zipState() {
+    const link = $("#crate-zip", this.el); if (!link) return
+    let last = null; try { last = localStorage.getItem("a2n-zip:" + link.dataset.crateId) } catch (_) {}
+    const done = last === link.dataset.version
+    link.className = done ? "ghost" : "cta"
+    $("use", link).setAttribute("href", done ? "#check" : "#dl")
+    $("[data-label]", link).textContent = done ? "Scaricata" : last ? "Riscarica" : "Scarica"
+    $(".num", link).hidden = !!last
+    link.title = done ? "Già scaricata su questo dispositivo: tocca per scaricarla di nuovo"
+      : last ? "È cambiata dopo l’ultimo scaricamento" : "File ZIP con i brani numerati in ordine e la playlist M3U8"
   },
 
   onClick(e) {
-    if (e.target.closest("#crate-zip") && !e.defaultPrevented) this.exportState(true)
+    const zip = e.target.closest("#crate-zip")
+    if (zip) { try { localStorage.setItem("a2n-zip:" + zip.dataset.crateId, zip.dataset.version) } catch (_) {} return }
     // Una striscia della fila è il suo brano
     const slat = e.target.closest("[data-slat]")
     if (slat) { const row = $(`#list .row[data-id="${slat.dataset.slat}"]`, this.el); return row && tap(trackOf(row), this.queue(), $(".cover", slat)) }
@@ -132,7 +125,7 @@ export const Page = {
       $("#dest [aria-checked=true]")?.focus({preventScroll: true})
       return $("#dest")?.scrollIntoView({block: "start", behavior: RM() ? "instant" : "smooth"})
     }
-    if ("ftype" in d) return setList({type: d.ftype}, e)
+    if ("ftype" in d) return setList({type: d.ftype, focus: ""}, e)
     if (d.sortby) return setList({sort: d.sortby})
     if ("sortmenu" in d) return openMenu(b, SORTS.map(([v, l]) => ({label: l, on: listState.sort === v, run: () => setList({sort: v})})), `<div class="sh-h">Ordina per</div>`)
     if (d.focus) return setList({focus: listState.focus === d.focus ? "" : d.focus, type: ""}, e)
@@ -199,7 +192,6 @@ export const Page = {
       timer = setTimeout(() => {
         clearTimeout(hold)
         const target = el; cancel()
-        target.classList.add("dropfire"); setTimeout(() => target.classList.remove("dropfire"), 500)
         // il clic che segue il rilascio non deve far partire il brano dall'inizio
         const swallow = ev => { ev.stopPropagation(); ev.preventDefault() }
         document.addEventListener("click", swallow, {capture: true, once: true})
@@ -355,7 +347,7 @@ export const Page = {
   },
 
   crateMenu(anchor, id, name) {
-    const some = !!$("#list .row[data-id]", this.el), photo = !!$("#strip.photo", this.el)
+    const some = !!$("#list .row[data-id]", this.el), photo = !!$("#strip.picked", this.el)
     openMenu(anchor, [
       ...(some && isPhone() ? [{label: "Riordina", icon: "grip", run: () => this.sorting(true)}] : []),
       {label: "Carica file qui", icon: "up", run: () => $("#pick", this.el)?.click()},
@@ -820,31 +812,23 @@ function fillUsage(el, u) {
 function syncDates(root) {
   const now = new Date(), dates = new Map()
   let changed = false
-  for (const label of $$("[data-expiry]", root)) {
-    const time = label.parentElement
+  for (const time of $$("[data-expiry]", root)) {
     if (!dates.has(time.dateTime)) dates.set(time.dateTime, expiryLabel(time.dateTime, now))
     const expiry = dates.get(time.dateTime)
     if (!expiry) continue
-    const text = expiry.label.replace(/ \d{4}$/, "").replace(/^(Domani|Oggi|Tra)/, w => w.toLowerCase())
-    if (label.textContent !== text) label.textContent = text
+    // Le stesse parole di A2NWeb.Present.expiry_label, ma con l'ora di questo dispositivo
+    const text = expiry.expired ? "scaduto" : "scade " + expiry.label.replace(/ \d{4}$/, "").toLowerCase()
+    if (time.textContent !== text) time.textContent = text
     if (time.title !== expiry.detail) {
       time.title = expiry.detail
       time.setAttribute("aria-label", expiry.detail)
     }
     time.classList.toggle("hot", expiry.hot)
-    time.classList.toggle("expired", !!expiry.expired)
     const row = time.closest(".row")
     if (row && row.hasAttribute("data-hot") !== expiry.hot) {
       row.toggleAttribute("data-hot", expiry.hot)
       changed = true
     }
-  }
-  const alert = $('[data-focus="hot"]', root)
-  if (alert) {
-    const count = $$("#list .row[data-hot]", root).length
-    alert.classList.toggle("alert", count > 0)
-    const number = $("b", alert)
-    if (number.textContent !== String(count)) number.textContent = count
   }
   return changed
 }
@@ -854,7 +838,7 @@ function syncDates(root) {
 // Niente viaggio al server a ogni tocco, e sopravvive agli aggiornamenti di LiveView.
 const LIST_DEF = {type: "", sort: "recent", focus: "", q: ""}
 const SORTS = [["recent", "Recenti"], ["bpm", "BPM"], ["key", "Tonalità"], ["title", "A–Z"]]
-let listState = {...LIST_DEF}, listView = null, pendingQ = "", pageEntered = false
+let listState = {...LIST_DEF}, listView = null, pendingQ = ""
 
 // Tocco su una sezione (barra in basso o laterale): si accende subito, prima che il server risponda
 document.addEventListener("pointerdown", e => {
@@ -865,27 +849,18 @@ document.addEventListener("pointerdown", e => {
 const cssq = v => String(v).replace(/\\/g, "\\\\").replace(/"/g, '\\"')
 
 function setList(patch, event) {
-  const animate = event?.detail && !RM() && Element.prototype.animate && Object.keys(patch).some(k => listState[k] !== patch[k])
-  const from = animate && $(".chip.on .indicator")?.getBoundingClientRect()
+  const changed = Object.keys(patch).some(k => listState[k] !== patch[k])
   listState = {...listState, ...patch}
   if (patch.sort) { try { localStorage.setItem("a2n-sort", patch.sort) } catch (_) {} }
   applyListState()
-  if (animate) {
-    const line = $(".chip.on .indicator")
-    const to = line?.getBoundingClientRect()
-    if (from?.width && to?.width && from.x !== to.x) {
-      line.animate([{transform: `translateX(${from.x - to.x}px) scaleX(${from.width / to.width})`}, {transform: "none"}],
-        {duration: 210, easing: "cubic-bezier(.23,1,.32,1)"})
-    }
-    revealList($("#list[data-filterable]"))
-  }
+  if (event?.detail && changed) revealList($("#list[data-filterable]"))
 }
 
 function revealList(list) {
   if (!list?.animate || RM() || !$("#cempty")?.hidden) return
   list.getAnimations().filter(a => a.id === "filter").forEach(a => a.cancel())
   list.animate([{opacity: .65, transform: "translateY(4px)"}, {opacity: 1, transform: "none"}],
-    {id: "filter", duration: 170, easing: "cubic-bezier(.23,1,.32,1)"})
+    {id: "filter", duration: 200, easing: "cubic-bezier(.23,1,.32,1)"})
 }
 
 function applyListState() {
@@ -901,14 +876,11 @@ function applyListState() {
   if (!el) { el = document.createElement("style"); el.id = "a2n-list-style"; document.head.append(el) }
   if (el.textContent !== css) el.textContent = css
 
-  $$("[data-ftype]").forEach(b => { const on = b.dataset.ftype === st.type; b.classList.toggle("on", on); b.setAttribute("aria-selected", String(on)) })
+  // Una scelta alla volta: "Tutti" è acceso quando non ce n'è un'altra
+  for (const chip of $$(".chip")) chip.setAttribute("aria-pressed", String("focus" in chip.dataset ? chip.dataset.focus === st.focus : !st.focus && chip.dataset.ftype === st.type))
   const sl = (SORTS.find(x => x[0] === st.sort) || SORTS[0])[1]
   $$("[data-sortlabel]").forEach(el => { if (el.textContent !== sl) el.textContent = sl })
   $$("[data-sortby]").forEach(b => { const on = b.dataset.sortby === st.sort; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)) })
-  $$("[data-focus]").forEach(b => {
-    const on = b.dataset.focus === st.focus
-    b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on))
-  })
   const q = $("#q"); if (q && document.activeElement !== q && q.value !== st.q) q.value = st.q
 
   // "Nessun risultato" solo se ci sono brani ma i filtri li nascondono tutti
@@ -916,19 +888,19 @@ function applyListState() {
   if (list && ce) {
     const rows = list.querySelectorAll(".row")
     const active = filtering()
-    const counts = new Map()
+    // Quanti ne trovi con ogni filtro, fra quelli che passano la ricerca
+    const counts = new Map(), key = chip => "focus" in chip.dataset ? "+" + chip.dataset.focus : chip.dataset.ftype
     for (const row of rows) {
       if (!rowVisible(row, true)) continue
-      for (const type of ["", row.dataset.type]) counts.set(type, (counts.get(type) || 0) + 1)
+      for (const k of ["", row.dataset.type, ...["hot", "new", "set"].filter(f => row.hasAttribute("data-" + f)).map(f => "+" + f)]) counts.set(k, (counts.get(k) || 0) + 1)
     }
-    const count = counts.get(st.type) || 0
-    const chips = $(".chips[role=tablist]")
-    if (chips) chips.hidden = !counts.size || (!st.type && counts.size <= 2)
-    for (const chip of $$("[data-ftype]")) {
-      const n = counts.get(chip.dataset.ftype) || 0
-      const label = $(".n", chip)
-      if (label && label.textContent !== String(n)) label.textContent = n
-      chip.hidden = !!chip.dataset.ftype && !n && st.type !== chip.dataset.ftype
+    const count = counts.get(st.focus ? "+" + st.focus : st.type) || 0
+    const chips = $$(".chip"), types = chips.filter(c => c.dataset.ftype && counts.get(c.dataset.ftype)).length
+    for (const chip of chips) {
+      const n = counts.get(key(chip)) || 0, label = $("b", chip)
+      if (label.textContent !== String(n)) label.textContent = n
+      // Un tipo solo non è una scelta; quella accesa resta anche a zero, sennò non si può spegnere
+      chip.hidden = !!key(chip) && chip.getAttribute("aria-pressed") !== "true" && (!n || (!!chip.dataset.ftype && types < 2))
     }
     ce.hidden = !rows.length || !active || count > 0
     if (!ce.hidden) {
@@ -937,7 +909,7 @@ function applyListState() {
         set: ["Nessun brano in set", "Usa la puntina su un brano per tenerlo qui."],
         new: ["Nessun nuovo brano", "Qui trovi le tracce aggiunte nelle ultime 48 ore."]
       }
-      const empty = !words.length && !counts.size && byFocus[st.focus]
+      const empty = !words.length && byFocus[st.focus]
       $("h2", ce).textContent = empty ? empty[0] : "Nessun risultato"
       $("p", ce).textContent = empty ? empty[1] : "Prova con un’altra parola o un altro filtro."
     }
@@ -1006,9 +978,9 @@ document.addEventListener("click", e => {
   const opacity = getComputedStyle(list).opacity
   list.getAnimations().filter(a => a.id === "view" || a.id === "filter").forEach(a => a.cancel())
   const show = from => list.animate([{opacity: from}, {opacity: 1}],
-    {id: "view", duration: 155, easing: "cubic-bezier(.23,1,.32,1)"})
+    {id: "view", duration: 120, easing: "cubic-bezier(.23,1,.32,1)"})
   if (document.body.classList.contains("cards") === (viewMode === "cards")) return show(opacity)
-  const hide = list.animate([{opacity}, {opacity: 0}], {id: "view", duration: 95, easing: "ease-out"})
+  const hide = list.animate([{opacity}, {opacity: 0}], {id: "view", duration: 120, easing: "ease-out"})
   hide.onfinish = () => { if (list.isConnected) { swap(); show(0) } }
 })
 

@@ -57,23 +57,10 @@ defmodule A2NWeb.ListeningTest do
     assert has_element?(view, "#list .row[data-s*='128']")
     assert has_element?(view, "[data-list-title][aria-live=polite]", "Tutti i brani")
     assert has_element?(view, ".list-header [data-resetfilters][aria-label][hidden]")
-    assert has_element?(view, "#list .row time.life[datetime] [data-expiry]")
+    assert has_element?(view, "#list .row time.life[datetime][data-expiry]")
     {:ok, mine, _} = live(conn, "/personale")
     assert has_element?(mine, "a[href='/carica?dest=personal']")
     refute has_element?(mine, "a[href='/carica']")
-  end
-
-  test "the name of a track and its version are told apart, a tempo already in the data is dropped" do
-    split = &Present.split_title(%{title: &1, bpm: &2})
-    assert split.("Tram 28 (Dub)", 125) == {"Tram 28", "(Dub)"}
-
-    assert split.("Bad Bunny - Yo Perreo - Afro Edit", nil) ==
-             {"Bad Bunny", "- Yo Perreo - Afro Edit"}
-
-    assert split.("MONACO (Afro Remix) (139bpm)", 139) == {"MONACO", "(Afro Remix)"}
-    assert split.("MONACO (139bpm)", nil) == {"MONACO", "(139bpm)"}
-    assert split.("128 BPM", 128) == {"128 BPM", nil}
-    assert split.("(Intro)", nil) == {"(Intro)", nil}
   end
 
   test "the first rows carry the file address, the others ask for it", %{conn: conn} do

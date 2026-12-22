@@ -1,7 +1,7 @@
 // L'onda di un brano, disegnata coi dati veri di analysis.js: sopra l'asse voci e strumenti, sotto i bassi.
 // Due distanze: il brano intero, una colonna a battuta, e da vicino un sedicesimo a colonna, ritagliato nella copertina.
 // Si disegna una volta e poi si sposta e basta: il movimento è di chi chiama (`ride`, in player.js).
-import {fmt} from "./ui"
+import {fmt} from "./ui.js"
 
 const INK = "247,244,239"
 

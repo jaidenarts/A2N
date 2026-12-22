@@ -1,4 +1,4 @@
-import {$, esc, use, fmt, coverHtml, RM} from "./ui"
+import {$, esc, use, fmt, coverHtml, titleHtml, RM} from "./ui"
 import {prepareTransition, stopPreview, filterPreview} from "./transition"
 import {audioContext} from "./audio_context"
 import {cueTime, mixEditor} from "./mix_editor"
@@ -10,7 +10,7 @@ function deck(track, letter) {
   const meta = [track.bpm && `${track.bpm} BPM`, track.key].filter(Boolean).join(" · ")
   return `<div class="pass-deck deck-${letter}">
     <span class="pass-label">${letter} <span>·</span> ${letter === "A" ? "In uscita" : "In entrata"}</span>
-    <h3 title="${esc(track.title)}">${esc(track.title)}</h3>
+    <h3 title="${esc(track.title)}">${titleHtml(track)}</h3>
     <p>${esc(track.artist || "Artista sconosciuto")}</p>
     <div class="pass-meta num">${esc(meta)}</div>
   </div>`
@@ -82,9 +82,9 @@ function markup(a, b) {
           </div>
         </div>
         <div class="pass-controls">
-          <button data-repeat aria-pressed="false" title="Ripeti la parte in cui i brani si sovrappongono">${repeatIcon}<span>Loop mix</span></button>
-          <button class="pass-play" data-listen aria-label="Pausa" autofocus>${use("pause")}</button>
-          <button data-continue title="Continua nel player con il secondo brano">${use("next")}<span>Passa a B</span></button>
+          <button class="act" data-repeat aria-pressed="false" title="Ripeti la parte in cui i brani si sovrappongono">${repeatIcon}<span>Loop mix</span></button>
+          <button class="play" data-listen aria-label="Pausa" autofocus>${use("pause")}</button>
+          <button class="act" data-continue title="Continua nel player con il secondo brano">${use("next")}<span>Passa a B</span></button>
         </div>
       </div>
     </div>
@@ -100,7 +100,7 @@ function fadeLanes(canvas) {
   previous.className = "pass-trace"
   previous.getContext("2d").drawImage(canvas, 0, 0)
   canvas.after(previous)
-  const fade = previous.animate([{opacity: 1}, {opacity: 0}], {duration: 210, easing: "ease-out"})
+  const fade = previous.animate([{opacity: 1}, {opacity: 0}], {duration: 200, easing: "ease-out"})
   fade.onfinish = fade.oncancel = () => previous.remove()
 }
 
@@ -235,7 +235,7 @@ function timeline(el, plan, source, first, second, renderArt) {
     const summary = [speed, filtered && "Filtri"].filter(Boolean).join(" · ")
     if (tuning.textContent !== summary) {
       write(tuning, summary)
-      if (!RM()) tuning.animate([{opacity: .3, transform: "translateY(3px)"}, {opacity: 1, transform: "none"}], {duration: 180})
+      if (!RM()) tuning.animate([{opacity: .3, transform: "translateY(3px)"}, {opacity: 1, transform: "none"}], {duration: 200})
     }
     const settings = [
       rate !== 1 ? `${speed}, tonalità originale di B` : "Velocità originale",
@@ -304,7 +304,7 @@ export function openRehearsal({a, b, source, urls, finish}) {
       const {opacity, transform} = getComputedStyle(el)
       el.classList.add("closing")
       const exit = el.animate([{opacity, transform}, {opacity: 0, transform: "translateY(12px) scale(.99)"}],
-        {duration: 160, easing: "ease-in", fill: "forwards"})
+        {duration: 200, easing: "ease-in", fill: "forwards"})
       exit.onfinish = exit.oncancel = remove
     }
     // Keep audio resumption in the original gesture even as the dialog fades out.

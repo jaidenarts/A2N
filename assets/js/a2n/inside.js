@@ -146,7 +146,7 @@ export function enter(from) {
     f.getAnimations().forEach(a => a.cancel())
     dim.animate([{opacity: dim.style.opacity}, {opacity: 0}], {duration: 200, fill: "forwards"})
     waves().forEach(e => fade(e, 0, 80)); texts().forEach(e => fade(e, 0, 120)); fade(q(".sheet-bg"), 0, 200, 40)
-    f.animate([{transform: start}, r ? {transform: toward(r)} : {transform: start, opacity: 0}], {duration: 280, easing: SHEET, fill: "forwards"}).finished.then(() => { back(); done() }, () => { back(); done() })
+    f.animate([{transform: start}, r ? {transform: toward(r)} : {transform: start, opacity: 0}], {duration: 320, easing: SHEET, fill: "forwards"}).finished.then(() => { back(); done() }, () => { back(); done() })
   }
 
   // Giù col dito: lo strato segue, e se si va abbastanza giù o abbastanza in fretta si esce. Solo sul telefono

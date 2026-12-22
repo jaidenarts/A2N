@@ -92,7 +92,7 @@ defmodule A2NWeb.A2NComponents do
       )
 
     ~H"""
-    <div class={["strip", @photo && "photo", !@photo && @first == [] && "void"]} id={@id}>
+    <div class={["strip", @photo && "picked", !@photo && @first == [] && "void"]} id={@id}>
       <img
         :if={@photo}
         class="chosen"
@@ -187,39 +187,37 @@ defmodule A2NWeb.A2NComponents do
     """
   end
 
-  @doc "I filtri, tutti in una riga: prima cosa sta succedendo (nuovi, in scadenza, in set), poi i tipi."
+  @doc """
+  I filtri: una riga, una scelta alla volta. Prima tutti, poi cosa sta succedendo (in scadenza, nuovi, in set), poi i tipi.
+  """
   attr :tracks, :list, required: true
   attr :glance, :list, default: [], doc: "{chiave, quanti, etichetta, spiegazione}"
 
   def filters(assigns) do
     ~H"""
-    <div class="filters">
-      <div :if={Enum.any?(@glance, &(elem(&1, 1) > 0))} role="group" aria-label="Filtra i brani">
-        <button
-          :for={{k, n, label, hint} <- @glance}
-          :if={n > 0}
-          type="button"
-          class={["chip", k == "hot" && "alert"]}
-          data-focus={k}
-          aria-pressed="false"
-          title={hint}
-          aria-controls="list"
-        >{label}<b class="num">{n}</b></button>
-      </div>
-      <div class="chips" role="tablist" aria-label="Filtra per tipo">
-        <button type="button" role="tab" aria-selected="true" class="chip on" data-ftype="">Tutti<b class="num n">{length(
-          @tracks
-        )}</b></button>
-        <button
-          :for={{id, _label, plural} <- types()}
-          :if={Enum.any?(@tracks, &(&1.type == id))}
-          type="button"
-          role="tab"
-          aria-selected="false"
-          class="chip"
-          data-ftype={id}
-        >{plural}<b class="num n">{Enum.count(@tracks, &(&1.type == id))}</b></button>
-      </div>
+    <div class="filters" role="group" aria-label="Filtra i brani">
+      <button type="button" class="chip" data-ftype="" aria-pressed="true" aria-controls="list">
+        Tutti<b class="num">{length(@tracks)}</b>
+      </button>
+      <button
+        :for={{k, n, label, hint} <- @glance}
+        :if={n > 0}
+        type="button"
+        class={["chip", k == "hot" && "alert"]}
+        data-focus={k}
+        aria-pressed="false"
+        title={hint}
+        aria-controls="list"
+      >{label}<b class="num">{n}</b></button>
+      <button
+        :for={{id, _label, plural} <- types()}
+        :if={Enum.any?(@tracks, &(&1.type == id))}
+        type="button"
+        class="chip"
+        data-ftype={id}
+        aria-pressed="false"
+        aria-controls="list"
+      >{plural}<b class="num">{Enum.count(@tracks, &(&1.type == id))}</b></button>
     </div>
     """
   end
@@ -334,7 +332,7 @@ defmodule A2NWeb.A2NComponents do
 
   def track_title(assigns) do
     {name, version} = Present.split_title(assigns.track)
-    assigns = assign(assigns, name: name, version: version)
+    assigns = assign(assigns, name: name, version: version && " " <> version)
 
     ~H"{@name}<i :if={@version}>{@version}</i>"
   end
@@ -369,8 +367,8 @@ defmodule A2NWeb.A2NComponents do
     <time
       class={["life", Lifecycle.hot?(@status) && "hot"]}
       datetime={DateTime.to_iso8601(@status)}
-      title={Calendar.strftime(@status, "Scade il %d/%m/%Y alle %H:%M UTC")}
-    >scade <span data-expiry>{Calendar.strftime(@status, "%d/%m")}</span></time>
+      data-expiry
+    >{Present.expiry_label(@status)}</time>
     """
   end
 

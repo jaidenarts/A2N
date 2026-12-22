@@ -32,9 +32,9 @@ export function crateFeedback(event, page, crateId, trackFor) {
       {transform: `translate(${dx * fraction}px,${dy * fraction}px) scale(.9)`, opacity: .8},
       {transform: "translate(0,0) scale(.7)", opacity: 1, offset: .78},
       {transform: "translate(0,0) scale(.4)", opacity: 0}
-    ], {duration: 260, easing: "cubic-bezier(.22,.65,.36,1)"})
+    ], {duration: 320, easing: "cubic-bezier(.22,.65,.36,1)"})
     flight.onfinish = flight.oncancel = () => chip.remove()
     target.animate([{transform: "scale(1)"}, {transform: "scale(1.16)"}, {transform: "scale(1)"}],
-      {duration: 165, delay: 120, easing: "ease-out"})
+      {duration: 200, delay: 120, easing: "ease-out"})
   }
 }

@@ -7,7 +7,7 @@ import {loadMixes, mixesOf, noMixes, rows} from "./mixes"
 import {deep, tintOf, vivid} from "./tint"
 import {countdown, trackWave} from "./wave"
 
-const wide = matchMedia("(min-width:1180px)")
+const wide = matchMedia("(min-width:1280px)")
 export const tap = (track, list, from) => { if (Player.current()?.id === track.id) enter(from); else Player.play(track, list) }
 
 // ---- Barra in basso ----
@@ -64,7 +64,7 @@ function drawPanel() {
 // Quella che suona si apre intera, le altre restano a fianco. Fino a 16: con più brani la finestra segue chi suona.
 const slat = t => `<i class="slat" data-slat="${t.id}">${coverHtml(t)}</i>`
 function syncStrip(root) {
-  const strip = $("#strip", root); if (!strip || strip.classList.contains("photo")) return
+  const strip = $("#strip", root); if (!strip || strip.classList.contains("picked")) return
   const tracks = $$("#list .row[data-track]", root), ids = tracks.map(r => r.dataset.id), at = ids.indexOf(Player.current()?.id)
   const from = Math.max(0, Math.min(ids.length - 16, at - 7)), want = ids.slice(from, from + 16), box = $(".slats", strip)
   if (!box) return
@@ -125,7 +125,8 @@ export function syncIcons(root = document) {
 }
 function live(root) {
   const el = $("#live", root), t = Player.current(); if (!el) return
-  const i = t ? $$("#list .row[data-track]", root).findIndex(r => r.dataset.id === t.id) : -1
+  // Con una foto scelta la fila non dice chi suona: lo dice la barra in basso, e qui resta il giorno
+  const i = t && !$("#strip.picked", root) ? $$("#list .row[data-track]", root).findIndex(r => r.dataset.id === t.id) : -1
   el.hidden = i < 0; el.parentElement.classList.toggle("is-live", i >= 0)
   if (i < 0) return
   el.style.setProperty("--c", vivid(tintOf(t)))

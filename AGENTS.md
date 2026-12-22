@@ -5,8 +5,14 @@ This is a web application written using the Phoenix web framework.
 - **No Tailwind, no `core_components.ex`, no heroicons, no gettext.** They were removed: the app never used them.
   Ignore every guideline below about Tailwind classes, `<.input>`, `<.icon>`, `<.button>`, `<.flash_group>`,
   daisyUI and `gettext`.
-- **Styling**: plain CSS in `assets/css/a2n.css`, on top of `assets/css/reset.css` (Tailwind's preflight, copied
-  verbatim). esbuild bundles both (`config :esbuild, a2n_css: ...`).
+- **Styling**: plain CSS on top of `assets/css/reset.css` (Tailwind's preflight, copied verbatim): `a2n.css` (tokens and
+  pages), `player.css`, `rehearsal.css`, bundled by esbuild from `app.css`. One scale, no exceptions: text 12 14 15 16 22
+  24 30 46 (17 48 76 on wide screens), weights 400 and 600, spaces 2 4 8 12 16 24 40 64, radii 4 8 16 28 and round,
+  120/200/320 ms. Flat colors: no blur, glow, grain or decorative gradients, nothing lifts on hover.
+- **One idea**: covers outside, the wave inside. Lists show cover, name and data; the waveform is seen only by entering a
+  track. The white vertical line always means "you are here", yellow and red only mark the figure that causes a problem.
+- **Rules written twice** (server and browser: title and version, passages, near keys, expiry) share their cases in
+  `test/support/same_rules.json`: change both sides and that file together. JS tests: `node --test test/js/*_test.mjs`.
 - **Icons**: the Phosphor SVG sprite in `lib/a2n_web/components/layouts/root.html.heex`, used with
   `<.ic name="..." />` from `A2NWeb.A2NComponents`.
 - **UI components**: `A2NWeb.A2NComponents` and `A2NWeb.Layouts`. User-facing copy is Italian.

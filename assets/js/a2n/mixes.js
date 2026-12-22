@@ -31,7 +31,7 @@ export const rows = (from, list, extra) => `<ol class="mixes">${list.map(t => ro
 // Senza mixabili non si lascia un vuoto: si dice cosa cercare
 export function noMixes(t, but) {
   const near = nearKeys(t.key)
-  if (!near.length && !t.bpm) return "Servono BPM o tonalità: aggiungili da Modifica."
+  if (!near.length && !t.bpm) return "Servono BPM o tonalità: aggiungili da Info e modifica."
   const keys = near.length && `in ${near[0]}, ${near[1]} o ${near[2]}`, tempo = t.bpm && `fra ${Math.ceil(t.bpm * .94)} e ${Math.floor(t.bpm * 1.06)} BPM`
   return `Nessun ${but ? "altro " : ""}brano in libreria. Cercane uno ${[keys, tempo].filter(Boolean).join(", ")}.`
 }

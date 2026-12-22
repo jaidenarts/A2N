@@ -7,14 +7,16 @@
 // - Pagine: si mostra subito l'ultima versione salvata e intanto si scarica quella nuova. Appena la
 //   pagina si collega, LiveView la aggiorna con i dati freschi: l'app si apre all'istante anche con
 //   poco segnale. Se la copia è più vecchia di 3 giorni si aspetta la rete.
+//   Senza rete, una pagina mai aperta prima dice cosa si può fare, invece dell'errore del browser.
 // - Uscendo (Esci) la memoria delle pagine e delle copertine si svuota.
 // Non passano di qui: audio, download, ZIP, caricamenti e la connessione in tempo reale.
-const V = "v4"
+const V = "v5"
 // Le copertine non hanno versione: il loro indirizzo cambia solo se cambia l'immagine, quindi restano
 // valide fra un aggiornamento e l'altro (prima ogni cambio di V le buttava tutte e si riscaricavano)
 const STATIC = `a2n-static-${V}`, COVERS = "a2n-covers", PAGES = `a2n-pages-${V}`
 const KEEP = [STATIC, COVERS, PAGES]
-const MAX_COVERS = 400, MAX_PAGES = 30, PAGE_MAX_AGE = 3 * 24 * 3600 * 1000
+// Una copertina ha tre misure (elenchi, fila e lettore, a tutto schermo): 300 brani aperti tutti sono 900 file
+const MAX_COVERS = 900, MAX_PAGES = 30, PAGE_MAX_AGE = 3 * 24 * 3600 * 1000
 
 self.addEventListener("install", event => {
   // Dove il browser lo permette (Chrome), l'audio e i file del bucket vanno dritti in rete senza
@@ -102,7 +104,22 @@ async function page(event, req) {
     event.waitUntil(fresh.catch(() => {}))
     return hit
   }
-  try { return await fresh } catch (e) { if (hit) return hit; throw e }
+  try { return await fresh } catch (_) { return hit || offline(cache) }
+}
+
+// In un'app installata non c'è il tasto Indietro: l'errore del browser sarebbe un vicolo cieco. Questa pagina usa il foglio di
+// stile già in memoria, porta alla libreria se è salvata e si ricarica da sola quando torna la rete.
+async function offline(pages) {
+  const css = (await (await caches.open(STATIC)).keys()).map(r => r.url).filter(u => /\/assets\/css\/app[^/]*\.css/.test(u)).pop()
+  const library = await pages.match("/")
+  return new Response(`<!DOCTYPE html><html lang="it"><head><meta charset="utf-8"><title>Sei offline · A2N</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="color-scheme" content="dark">
+<style>html{background:#101012;color:#f7f4ef;font-family:system-ui}</style>${css ? `<link rel="stylesheet" href="${css}">` : ""}</head>
+<body><main class="page"><div class="empty"><h1>Sei offline</h1>
+<p>Questa pagina non l’hai ancora aperta su questo dispositivo. Appena torna la rete si carica da sola.</p>
+<div class="acts"><a class="cta" href="">Riprova</a>${library ? `<a class="ghost" href="/">Vai alla libreria</a>` : ""}</div></div></main>
+<script>addEventListener("online", () => location.reload())</script></body></html>`,
+    {status: 503, headers: {"content-type": "text/html; charset=utf-8"}})
 }
 
 async function trim(cache, max) {

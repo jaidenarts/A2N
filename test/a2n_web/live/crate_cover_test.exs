@@ -17,7 +17,7 @@ defmodule A2NWeb.CrateCoverTest do
 
     {:ok, view, html} = conn |> log_in(nico) |> live("/crate/#{crate.id}")
     assert html =~ ~s(id="strip")
-    refute has_element?(view, "#strip.photo")
+    refute has_element?(view, "#strip.picked")
 
     data = "data:image/jpeg;base64," <> Base.encode64(@jpg)
     render_hook(view, "crate_cover", %{"id" => crate.id, "data" => data})
@@ -27,7 +27,7 @@ defmodule A2NWeb.CrateCoverTest do
 
     # La foto scelta prende il posto della fila di copertine (la pagina si ricarica quando arriva l'avviso)
     send(view.pid, :a2n_reload)
-    assert has_element?(view, "#strip.photo img.chosen[src^='/crate-cover/#{crate.id}']")
+    assert has_element?(view, "#strip.picked img.chosen[src^='/crate-cover/#{crate.id}']")
     url = A2NWeb.Present.crate_cover_url(saved)
     assert url =~ ~r{^/crate-cover/#{crate.id}\?v=\d+$}
 
