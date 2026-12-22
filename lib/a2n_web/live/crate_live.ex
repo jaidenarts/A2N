@@ -169,10 +169,10 @@ defmodule A2NWeb.CrateLive do
           multiple
           class="sr"
           tabindex="-1"
-          aria-label="Scegli i file audio"
+          aria-hidden="true"
         />
         <form id="crate-upload" phx-change="validate" class="sr">
-          <.live_file_input upload={@uploads.audio} tabindex="-1" aria-label="File audio da caricare" />
+          <.live_file_input upload={@uploads.audio} tabindex="-1" aria-hidden="true" />
         </form>
         <div class="sortbar" role="status">
           <p>Trascina i brani dalla maniglia.</p>

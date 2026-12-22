@@ -33,7 +33,7 @@ const liveSocket = new LiveSocket("/live", Socket, {
   params: {_csrf_token: csrfToken},
   hooks: {...colocatedHooks, Page, Search},
   uploaders: Uploaders,
-  dom: {onDocumentPatch: patching},
+  dom: {onDocumentPatch: patching}, // la fila che vola dall'elenco alla serata
 })
 
 topbar.config({barColors: {0: "#f7f4ef"}, barThickness: 2, shadowBlur: 0})
@@ -90,6 +90,8 @@ const socket = liveSocket.getSocket()
 socket.onOpen(() => net())
 socket.onError(() => { if (netBar.hidden) net("Il server non risponde. Riprovo da solo.", 1500) })
 addEventListener("offline", () => net("Sei offline: per ora non puoi cambiare niente.", 1500))
+// Se è tornata prima che il collegamento cadesse, non c'è nessuna riapertura a togliere l'avviso
+addEventListener("online", () => { if (socket.isConnected()) net() })
 // Una pagina aperta dalla memoria si vede subito: se la rete non arriva, dopo un po' va detto
 if (document.querySelector("[data-phx-main]")) net("Mi sto collegando…", 4000)
 

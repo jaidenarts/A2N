@@ -6,7 +6,8 @@ export const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;",
 export const use = (id, cls = "") => `<svg${cls ? ` class="${cls}"` : ""} aria-hidden="true"><use href="#${id}"/></svg>`
 export const fmt = s => { s = Math.max(0, s || 0); return Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0") }
 // Una sola MediaQueryList per tipo (prima se ne creava una nuova a ogni chiamata, anche 60 volte al secondo)
-const mqPhone = matchMedia("(max-width:860px)"), mqRM = matchMedia("(prefers-reduced-motion: reduce)")
+// Come nel CSS: basso vuol dire telefono in orizzontale, che può essere più largo di 860
+const mqPhone = matchMedia("(max-width:860px),(max-height:500px)"), mqRM = matchMedia("(prefers-reduced-motion: reduce)")
 export const isPhone = () => mqPhone.matches
 export const RM = () => mqRM.matches
 

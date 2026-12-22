@@ -23,7 +23,7 @@ document.addEventListener("click", e => {
   if (window.A2N_PAGE || !(e.target instanceof Element) || !e.target.closest("#app")) return
   const b = e.target.closest("button,a"), row = e.target.closest("[data-track]")
   if (row && (b ? "play" in b.dataset : isPhone())) {
-    e.preventDefault()
+    e.preventDefault(); e.stopPropagation()
     early = null
     tap(trackOf(row), queueOf(document), $(".cover", row))
   } else if (b?.localName === "button") early = {b, at: performance.now()}
@@ -34,10 +34,12 @@ function replayEarly() {
   if (b?.isConnected && performance.now() - at < 5000) b.click()
 }
 
+const toServer = (event, params, reply) => window.A2N_PAGE?.pushEvent(event, params, reply)
+
 export const Page = {
   mounted() {
     window.A2N_PAGE = this
-    Player.connect((event, params, reply) => window.A2N_PAGE?.pushEvent(event, params, reply))
+    Player.connect(toServer)
     this.handleEvent("toast", ({msg}) => toast(msg))
     this.handleEvent("track-updated", t => Player.refresh(t))
     this.el.addEventListener("click", e => this.onClick(e))
@@ -63,6 +65,7 @@ export const Page = {
     replayEarly()
   },
   updated() { this.after() },
+  reconnected() { Player.connect(toServer) },
   destroyed() {
     clearInterval(this.clock)
     document.removeEventListener("visibilitychange", this.updateDates)
@@ -302,7 +305,7 @@ export const Page = {
   },
   facts(t) {
     const crates = this.crates().filter(c => c.ids.includes(t.id)).map(c => c.name), expiry = !t.inSet && !crates.length && expiryLabel(t.expiresAt)
-    const state = t.scope === "proposal" ? "In proposta: lo vedete entrambi in Proposte." : t.inSet ? "In set: non scade finché resta spuntato."
+    const state = t.scope === "proposal" ? "In proposta: lo vedete entrambi in Proposte." : t.inSet ? "In set: non scade finché ci resta."
       : crates.length ? `In ${crates.map(c => `“${c}”`).join(", ")}: non scade finché resta in una serata.` : t.scope === "personal" ? (t.mine ? "Solo nella tua lista: non scade." : "Nella lista di " + t.by + ".")
         : expiry ? `${expiry.expired ? "Scaduto" : "Scade"} il ${expiry.date}. Mettilo in set per tenerlo.` : ""
     const line = [`Caricato da ${t.by}${t.added ? ` ${t.added}` : ""}`, t.dl ? `scaricato ${t.dl} ${t.dl === 1 ? "volta" : "volte"}` : "mai scaricato"].join(", ") + "."
@@ -542,10 +545,10 @@ export const Page = {
       const cards = $$(".dcard", deck), next = cards[cards.length - 2]
       const sgn = dir === "right" ? 1 : -1, dur = Math.round(Math.max(200, Math.min(300, 300 - Math.abs(vx) / 12)))
       setStamp(card, sgn, STEPS)
-      card.style.transition = `transform ${dur}ms var(--ease-out),opacity ${dur}ms ease`
+      card.style.transition = `transform ${dur}ms var(--out),opacity ${dur}ms ease`
       card.style.transform = RM() ? "" : `translateX(${sgn * (Math.min(innerWidth, 900) * 0.7 + 200)}px) rotate(${sgn * 16}deg)`
       card.style.opacity = 0
-      if (next) { next.style.transition = `transform ${dur + 80}ms var(--ease-out)`; next.style.transform = "translateY(0) scale(1)" }
+      if (next) { next.style.transition = `transform ${dur + 80}ms var(--out)`; next.style.transform = "translateY(0) scale(1)" }
       setTimeout(() => { this._deciding = false; this.pushEvent("decide", {id: card.dataset.card, dir}) }, dur + 40)
     }
     this._decide = decide
@@ -559,7 +562,7 @@ export const Page = {
     const card = $(".dcard.top", deck); if (!card) return
     const cards = $$(".dcard", deck), next = cards[cards.length - 2]
     let sx = 0, dx = 0, lx = 0, lt = 0, vx = 0, on = false, id = null
-    card.onpointerdown = e => { if (e.target.closest("button,canvas") || id !== null) return; id = e.pointerId; on = true; sx = lx = e.clientX; lt = performance.now(); card.setPointerCapture(id); card.classList.add("drag"); if (next) next.style.transition = "none" }
+    card.onpointerdown = e => { if (e.target.closest("button,canvas,[data-scrub]") || id !== null) return; id = e.pointerId; on = true; sx = lx = e.clientX; lt = performance.now(); card.setPointerCapture(id); card.classList.add("drag"); if (next) next.style.transition = "none" }
     card.onpointermove = e => {
       if (!on || e.pointerId !== id) return
       dx = e.clientX - sx; const tn = performance.now(); vx = (e.clientX - lx) / Math.max(1, tn - lt) * 1000; lx = e.clientX; lt = tn
@@ -618,7 +621,7 @@ export const Page = {
       const up = () => {
         g.removeEventListener("pointermove", move); g.removeEventListener("pointerup", up); g.removeEventListener("pointercancel", up)
         cancelAnimationFrame(raf); if (!moved) return
-        rowEl.style.transition = RM() ? "none" : "transform .2s var(--ease-out)"; rowEl.style.transform = `translateY(${(to - i0) * step}px)`
+        rowEl.style.transition = RM() ? "none" : "transform var(--show) var(--out)"; rowEl.style.transform = `translateY(${(to - i0) * step}px)`
         setTimeout(() => {
           const ids = rows.map(r => r.dataset.id), [x] = ids.splice(i0, 1); ids.splice(to, 0, x)
           rows.forEach(r => { r.style.transform = ""; r.style.transition = "" }); rowEl.classList.remove("lift"); list.classList.remove("sorting")
@@ -672,7 +675,7 @@ export const Page = {
       <p>Aggiungila alla schermata Home: si apre come un'app, senza barre del browser, e ricevi le notifiche.</p>
       <ol class="steps">
         <li>Se vedi una <b>X</b> in alto, tocca prima la <b>bussola</b> in basso per aprire in Safari.</li>
-        <li>Tocca <b>Condividi</b> ${use("share")}</li>
+        <li>Tocca <b>Condividi</b> ${use("up")}</li>
         <li>Scegli <b>Aggiungi alla schermata Home</b></li>
         <li>Apri A2N dall'icona ed entra</li>
       </ol>
@@ -778,9 +781,7 @@ document.addEventListener("click", e => {
   const b = e.target.closest("[data-npmenu],[data-npset],[data-npcrate]"); if (!b) return
   const page = window.A2N_PAGE, t = Player.current(); if (!page || !t) return
   if ("npset" in b.dataset) {
-    const on = b.getAttribute("aria-pressed") !== "true"
-    b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on))
-    return page.pushEvent("toggle_set", {id: t.id})
+    return page.toggleSet(b, t.id)
   }
   if ("npcrate" in b.dataset) return page.crateSub(b, t)
   page.trackMenu(b, t, true)
@@ -877,7 +878,7 @@ function applyListState() {
   if (el.textContent !== css) el.textContent = css
 
   // Una scelta alla volta: "Tutti" è acceso quando non ce n'è un'altra
-  for (const chip of $$(".chip")) chip.setAttribute("aria-pressed", String("focus" in chip.dataset ? chip.dataset.focus === st.focus : !st.focus && chip.dataset.ftype === st.type))
+  for (const chip of $$(".filters .chip")) chip.setAttribute("aria-pressed", String("focus" in chip.dataset ? chip.dataset.focus === st.focus : !st.focus && chip.dataset.ftype === st.type))
   const sl = (SORTS.find(x => x[0] === st.sort) || SORTS[0])[1]
   $$("[data-sortlabel]").forEach(el => { if (el.textContent !== sl) el.textContent = sl })
   $$("[data-sortby]").forEach(b => { const on = b.dataset.sortby === st.sort; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)) })
@@ -895,7 +896,7 @@ function applyListState() {
       for (const k of ["", row.dataset.type, ...["hot", "new", "set"].filter(f => row.hasAttribute("data-" + f)).map(f => "+" + f)]) counts.set(k, (counts.get(k) || 0) + 1)
     }
     const count = counts.get(st.focus ? "+" + st.focus : st.type) || 0
-    const chips = $$(".chip"), types = chips.filter(c => c.dataset.ftype && counts.get(c.dataset.ftype)).length
+    const chips = $$(".filters .chip"), types = chips.filter(c => c.dataset.ftype && counts.get(c.dataset.ftype)).length
     for (const chip of chips) {
       const n = counts.get(key(chip)) || 0, label = $("b", chip)
       if (label.textContent !== String(n)) label.textContent = n
@@ -906,8 +907,8 @@ function applyListState() {
     if (!ce.hidden) {
       const byFocus = {
         hot: ["Nessuna scadenza vicina", "Nelle prossime 24 ore non scade nessun brano."],
-        set: ["Nessun brano in set", "Usa la puntina su un brano per tenerlo qui."],
-        new: ["Nessun nuovo brano", "Qui trovi le tracce aggiunte nelle ultime 48 ore."]
+        set: ["Nessun brano in set", "Mettilo in set dal suo menu: resta qui e non scade."],
+        new: ["Nessun nuovo brano", "Qui trovi i brani aggiunti nelle ultime 48 ore."]
       }
       const empty = !words.length && byFocus[st.focus]
       $("h2", ce).textContent = empty ? empty[0] : "Nessun risultato"
@@ -925,13 +926,12 @@ function applyListState() {
   }
 }
 
-// Una riga passa i filtri attivi? (stesse regole del foglio di stile, senza misurare niente)
+// Una riga passa i filtri attivi, o la sola ricerca? (stesse regole del foglio di stile, senza misurare niente)
 const filtering = () => !!(listState.type || listState.focus || listState.q.trim())
-function rowVisible(r, ignoreType = false) {
+function rowVisible(r, searchOnly = false) {
   if (!r.closest(".list[data-filterable]")) return true
   const st = listState
-  if (!ignoreType && st.type && r.dataset.type !== st.type) return false
-  if (st.focus && !(st.focus in r.dataset)) return false
+  if (!searchOnly && ((st.type && r.dataset.type !== st.type) || (st.focus && !(st.focus in r.dataset)))) return false
   const words = st.q.trim().toLowerCase().split(/\s+/).filter(Boolean)
   return !words.length || words.every(w => (r.dataset.s || "").includes(w))
 }

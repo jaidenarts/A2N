@@ -55,7 +55,7 @@ i{font-style:normal}
 .h-now{font-size:30px;line-height:1.05;font-weight:600;letter-spacing:-.03em;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
 .h-now i{display:block;font-weight:400;font-size:15px;line-height:1.3;letter-spacing:0;color:var(--ink-2);margin-top:4px}
 .h-sec{font-size:24px;line-height:1.1;font-weight:600;letter-spacing:-.03em;overflow-wrap:anywhere}
-.fin{font-size:22px;line-height:1.1;font-weight:600;letter-spacing:-.03em;white-space:nowrap}
+.fin{min-height:1.1em;font-size:22px;line-height:1.1;font-weight:600;letter-spacing:-.03em;white-space:nowrap}
 .fin b{font-weight:600;color:var(--c)}
 h3,.dest h2{font-size:16px;line-height:1.25;font-weight:600}
 .lede{color:var(--ink-2);line-height:1.35}
@@ -136,30 +136,31 @@ select{-webkit-appearance:none;appearance:none}
 .tabs .badge{position:absolute;top:2px;left:calc(50% + 6px);outline:2px solid var(--bg)}
 /* Cambio di sezione: la pagina vecchia si attenua subito, si vede che il tocco è stato preso */
 #view{transition:opacity var(--tap) ease}
-html.nav-go:not(.leaving) #view{opacity:.4}
-/* Dall'elenco alla serata (crossing.js): la fila toccata resta accesa, poi cambia altezza e va al suo posto. Vola solo lei: il
-   resto della pagina nuova è già vero e si può toccare. La barra in basso ha un nome perché la fila le passi dietro */
-.leaving :is(.page>:not(.strip,.evenings),.evening:not(:has(.flying)),.evening>:not(.flying)){opacity:.4}
-.crossing{view-transition-name:none}
-.crossing .flying{view-transition-name:strip}
-.crossing .tabs{view-transition-name:tabs}.crossing .mini{view-transition-name:mini}
-.landing .page>:not(.strip){animation:appear var(--show) ease}
-::view-transition{pointer-events:none}
-::view-transition-group(*){animation-duration:var(--move);animation-timing-function:var(--sheet)}
-::view-transition-old(strip),::view-transition-new(strip){width:100%;height:100%;object-fit:fill;animation-duration:var(--move)}
+html.nav-go #view{opacity:.4}
+/* Dall'elenco alla serata (crossing.js): la copia della fila toccata resta accesa sopra la pagina, poi va al suo posto
+   insieme a quella nuova; il resto compare intorno. Passa dietro alla barra in basso */
+.strip.copy{position:fixed;z-index:19;margin:0;transform-origin:0 0;pointer-events:none}
+/* Finché le sue immagini non sono disegnate, sotto si vede la fila vera */
+.copy .cover:not(.fb){background:none}
+.landing .flying{z-index:6;transform-origin:0 0}
+.landing .evening:has(.flying){z-index:6}
+.landing :is(.page>:not(.strip,.evenings),.evening:not(:has(.flying)),.evening>:not(.flying)){animation:appear var(--show) ease}
+.landing .flying>:is(.back,.play){animation:appear var(--show) ease var(--tap) backwards}
 
 /* ---- Righe ----
    Ogni pezzo ha il suo nome e la griglia lo mette al suo posto: sul telefono i dati stanno sotto l'artista, sul computer in
-   colonna, nella vista a copertine tutto sotto la foto. Altezza sempre uguale, tre stili di testo. */
+   colonna, nella vista a copertine tutto sotto la foto. Altezza sempre uguale, tre stili di testo. La riga arriva fino ai
+   bordi e non disegna niente fuori da sé: così il browser salta quelle fuori schermo (300 brani: 93 ms invece di 282). */
 .list{margin:8px 0 0}
-.row{position:relative;display:grid;grid-template:"cover tx more" auto "cover dt more" auto/56px minmax(0,1fr) auto;align-content:center;align-items:center;column-gap:12px;height:72px;margin-right:-12px}
+.row{position:relative;display:grid;grid-template:"cover tx more" auto "cover dt more" auto/56px minmax(0,1fr) auto;align-content:center;align-items:center;column-gap:12px;height:72px;margin:0 calc(var(--pad)*-1);padding:0 calc(var(--pad) - 12px) 0 var(--pad)}
+body:not(.cards) #list .row[data-id]{content-visibility:auto}
 .row>.cover{grid-area:cover}.row>.tx{grid-area:tx}.row>.dt{grid-area:dt}.row>:is(.ib,.ghost,.done){grid-area:more}
 .row>.grip{grid-area:grip}.row>.av{grid-area:av}.row>.pin{grid-area:pin}
 .bpm{grid-area:bpm}.key{grid-area:key}.dur{grid-area:dur}.life{grid-area:life}
 .row>*{pointer-events:none}
 .row>button{pointer-events:auto}
 .row>:not(.go){position:relative}
-.row>.go{z-index:0;inset:0 calc(var(--pad)*-1 + 12px) 0 calc(var(--pad)*-1);border-radius:0;transition:background var(--tap) var(--out)}
+.row>.go{z-index:0;border-radius:0;outline-offset:-2px;transition:background var(--tap) var(--out)}
 .row>.go:active,.row.pressing>.go{background:var(--s1)}
 .row>.cover{width:100%;transition:scale var(--show) var(--out)}
 .row.pressing>.cover{scale:.93}
@@ -169,7 +170,7 @@ html.nav-go:not(.leaving) #view{opacity:.4}
 .dt>.life.hot{color:var(--warn);font-weight:600}
 .row>.dt>*+*::before{content:'·';margin:0 4px;color:var(--ink-3)}
 .row>.av,.row>.pin,.row>.grip,.dt>.dur{display:none}
-.row[aria-current]::before{content:'';position:absolute;z-index:1;left:calc(var(--pad)*-1);top:8px;bottom:8px;width:3px;background:var(--ink)}
+.row[aria-current]::before{content:'';position:absolute;z-index:1;left:0;top:8px;bottom:8px;width:3px;background:var(--ink)}
 .row[aria-current] .tt{color:var(--c)}
 .row,.dcard{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 /* Righe che si leggono e basta: cestino, proposte mandate, brani caricati. Possono andare a capo */
@@ -182,8 +183,8 @@ html.nav-go:not(.leaving) #view{opacity:.4}
 .sorting-on .sortbar{position:sticky;z-index:6;top:0;display:flex;align-items:center;justify-content:space-between;margin:8px calc(var(--pad)*-1) 0;padding:8px var(--pad);background:var(--bg);color:var(--ink-2)}
 .sorting-on .sortable .grip{display:grid;grid-area:more}.sorting-on .sortable [data-menu]{display:none}
 .grip{cursor:grab;touch-action:none}
-.row.lift{z-index:5;background:var(--s2);border-radius:16px;cursor:grabbing}
-.row.lift>.go{background:none}
+.row.lift{z-index:5;cursor:grabbing}
+.row.lift>.go{background:var(--s2)}
 .sorting .row:not(.lift){transition:transform var(--show) var(--out)}
 .sorting{user-select:none;-webkit-user-select:none}
 
@@ -206,6 +207,7 @@ html.nav-go:not(.leaving) #view{opacity:.4}
 /* Giorno e durata, e al loro posto il conto alla rovescia: stessa casella, così sotto non si muove niente */
 .when{display:grid;margin-top:8px}.when>*{grid-area:1/1}
 .when .live{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.live [data-count]:not(:empty)::before{content:'·';margin:0 4px;color:var(--ink-3)}
 /* I punti stanno nel margine di sinistra di ogni voce: a inizio riga il ritaglio li nasconde */
 .when>div{display:flex;flex-wrap:wrap;margin-left:-12px;clip-path:inset(-12px -6px -12px 8px)}
 .when>div>*{position:relative;padding-left:12px}
@@ -234,8 +236,8 @@ html.nav-go:not(.leaving) #view{opacity:.4}
 .chip{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 16px;border-radius:99px;background:var(--s1);font-weight:600;white-space:nowrap;flex:none;transition:background var(--tap) var(--out)}
 .chip b{font-weight:400;color:var(--ink-3)}
 .chip.alert b{color:var(--warn);font-weight:600}
-.chip[aria-pressed=true]{background:var(--ink);color:var(--bg)}
-.chip[aria-pressed=true] b{color:inherit}
+.chip:is([aria-pressed=true],[aria-checked=true]){background:var(--ink);color:var(--bg)}
+.chip:is([aria-pressed=true],[aria-checked=true]) b{color:inherit}
 .chip:active{background:var(--s2)}
 .list-header{display:flex;align-items:center;min-height:44px;margin-top:16px}
 .list-header .h-sec{white-space:nowrap}
@@ -249,7 +251,7 @@ html.nav-go:not(.leaving) #view{opacity:.4}
 /* La vista a copertine è la stessa riga girata in verticale: nessun markup in più */
 .list[data-filterable]{display:flex;flex-direction:column}
 body.cards .list[data-filterable]{display:grid;grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:24px 12px;margin-top:12px}
-body.cards .row{grid-template:"cover" auto "tx" auto "dt" auto/minmax(0,1fr);height:auto;margin:0}
+body.cards .row{grid-template:"cover" auto "tx" auto "dt" auto/minmax(0,1fr);height:auto;margin:0;padding:0}
 body.cards .row>.go{inset:-4px;border-radius:16px}
 body.cards .row>.tx{margin-top:8px;padding-right:40px}
 body.cards .row>[data-menu]{position:absolute;grid-area:auto;right:-4px;bottom:12px}
@@ -322,7 +324,7 @@ body.cards .row[aria-current]::before{display:none}
 .up-destination svg{position:absolute;right:0;top:12px}
 .upgrid:has(.upbar){padding-bottom:64px}
 .has-mini .upbar{bottom:calc(var(--tabs) + var(--sb) + 64px)}
-.v-carica .main{scroll-padding-bottom:88px}
+.main:has(.upbar){scroll-padding-bottom:88px}
 #dest{scroll-margin-top:16px}
 .dropov{position:fixed;inset:12px;z-index:85;display:grid;place-items:center;border-radius:28px;outline:2px solid var(--ink);background:#101012eb;text-align:center;pointer-events:none;animation:appear var(--show) ease}
 .dropov.out{animation:vanish var(--show) ease both}
@@ -334,7 +336,7 @@ body.cards .row[aria-current]::before{display:none}
 .menu,.sheet{position:fixed;z-index:83;background:var(--s1)}
 .menu{min-width:232px;max-width:320px;padding:8px;border-radius:16px;box-shadow:0 16px 40px #0009;transform-origin:var(--to,top left);animation:pop var(--show) var(--out)}
 .menu.out{animation:leave var(--tap) ease both}
-.sheet{left:0;right:0;bottom:0;max-height:86dvh;overflow:auto;padding:12px 8px calc(12px + var(--sb));border-radius:28px 28px 0 0;animation:rise var(--move) var(--sheet)}
+.sheet{left:0;right:0;bottom:0;max-width:560px;margin:0 auto;max-height:86dvh;overflow:auto;padding:12px 8px calc(12px + var(--sb));border-radius:28px 28px 0 0;animation:rise var(--move) var(--sheet)}
 .sheet.out,.low.out{animation:sink var(--show) var(--sheet) both}
 :is(.menu,.sheet) button{display:flex;align-items:center;gap:12px;width:100%;min-height:44px;padding:0 12px;border-radius:8px;transition:background var(--tap) var(--out)}
 .sheet button{min-height:52px;font-size:16px}
@@ -346,7 +348,7 @@ body.cards .row[aria-current]::before{display:none}
 .lbl{padding:8px 12px 4px;font-size:12px;color:var(--ink-3)}
 .head{display:grid;grid-template-columns:56px minmax(0,1fr);gap:12px;align-items:center;padding:4px 12px 12px}
 .scrim{position:fixed;inset:0;z-index:82;background:#0009;animation:appear var(--show) ease}
-.scrim.out{animation:vanish var(--show) ease both}
+.scrim.out{animation:vanish var(--show) ease both;pointer-events:none}
 .modal{position:fixed;z-index:84;left:50%;top:50%;width:min(440px,calc(100% - 32px));max-height:calc(100dvh - 32px);overflow:auto;translate:-50% -50%;padding:24px;border-radius:28px;background:var(--s1);outline:none;animation:pop var(--show) var(--out)}
 .modal.out{animation:leave var(--tap) ease both}
 .modal>h2,.ph h2{font-size:24px;line-height:1.1;font-weight:600;letter-spacing:-.03em;margin-bottom:8px;overflow-wrap:anywhere}
@@ -354,8 +356,6 @@ body.cards .row[aria-current]::before{display:none}
 .modal>p,.facts{color:var(--ink-2)}
 .modal :is(input,select,textarea){background:var(--bg)}
 .modal .ghost{background:var(--s2)}
-.modal .row{margin-right:0;--pad:24px}
-.modal .row>.go{inset:0 -12px}
 .row-b{display:flex;align-items:center;justify-content:flex-end;gap:8px;margin-top:24px}
 .low>.row-b{position:sticky;bottom:calc(-16px - var(--sb));margin:12px -24px 0;padding:8px 24px 0;background:var(--s1)}
 .row-b .sp{flex:1}.row-b .out{color:var(--bad);background:none;padding-left:0}
@@ -436,13 +436,13 @@ html.vp-short{--sb:0px}
 .auth .err{color:var(--bad)}
 .auth .cta{width:100%;margin-top:24px}
 
-/* ---- Solo telefono ---- */
-@media (max-width:860px){
+/* ---- Solo telefono: anche in orizzontale, dove un iPhone è più largo di 860 ma sempre basso ---- */
+@media (max-width:860px),(max-height:500px){
   .search{position:absolute;z-index:2;inset:0 12px 0 0;opacity:0;visibility:hidden;transition:opacity var(--show) ease,visibility 0s var(--show)}
   .search.open{opacity:1;visibility:visible;transition-delay:0s}
   .picker .search{position:relative;inset:auto;opacity:1;visibility:visible}
   .topbar:has(.search.open)>:not(.search){visibility:hidden}
-  .low{left:0;right:0;top:auto;bottom:0;translate:none;width:100%;max-height:88dvh;padding-bottom:calc(16px + var(--sb));border-radius:28px 28px 0 0;animation:rise var(--move) var(--sheet)}
+  .low{left:0;right:0;top:auto;bottom:0;translate:none;width:100%;max-width:560px;margin:0 auto;max-height:88dvh;padding-bottom:calc(16px + var(--sb));border-radius:28px 28px 0 0;animation:rise var(--move) var(--sheet)}
   .picker{padding:0}
   .up-files:has(.file) .drop{grid-auto-flow:column;justify-content:center;align-items:center;gap:8px;padding:12px}
   .up-files:has(.file) .drop :is(small){display:none}
@@ -455,7 +455,7 @@ html.vp-short{--sb:0px}
 @media (max-width:374px){.h-display{letter-spacing:-.055em}.chead .ghost[data-addto] svg{display:none}.row{column-gap:8px}}
 
 /* ---- Computer: la lista al centro, le sezioni a sinistra e la copertina sempre a destra (player.css) ---- */
-@media (min-width:861px){
+@media (min-width:861px) and (min-height:501px){
   :root{--pad:24px}
   .m-only,.tabs{display:none!important}.d-only{display:revert!important}.ghost.d-only{display:inline-flex!important}
   .app{display:grid;grid-template-columns:var(--side) minmax(0,1fr)}
@@ -490,13 +490,13 @@ html.vp-short{--sb:0px}
   .prop.calm{grid-template-columns:minmax(0,1fr)}
   .deck,.has-mini .deck{height:clamp(440px,calc(100dvh - 340px),600px)}
   body.cards .list[data-filterable]{grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:24px 16px}
-  .row>.go{inset:0 -12px;border-radius:16px}
+  .row{margin:0 -16px;padding:0 16px}
+  .row>.go{inset:0 4px;border-radius:16px}
   .row .ib{width:36px;height:36px}
-  .row[aria-current]::before{left:-16px}
   .pin{color:var(--ink-3)}.pin[aria-pressed=true]{color:var(--ink)}.pin.off{visibility:hidden}
   /* In colonna ogni dato ha il suo posto fisso */
   .list{container:list/inline-size}
-  body:not(.cards) #list .row[data-id]{grid-template:"cover tx bpm key dur life av pin more" 100%/48px minmax(0,1fr) 40px 36px 44px 96px 24px 36px 36px;align-content:stretch;height:64px;margin:0}
+  body:not(.cards) #list .row[data-id]{grid-template:"cover tx bpm key dur life av pin more" 100%/48px minmax(0,1fr) 40px 36px 44px 96px 24px 36px 36px;align-content:stretch;height:64px}
   body:not(.cards) #list.sortable .row[data-id]{grid-template:"grip cover tx bpm key dur av more" 100%/28px 48px minmax(0,1fr) 80px 88px 44px 24px 36px}
   body:not(.cards) #list .row[data-id]>.dt{display:contents;color:var(--ink)}
   body:not(.cards) #list .dt>*{position:relative}
@@ -516,7 +516,7 @@ html.vp-short{--sb:0px}
   .strip{margin:0}
   .net{left:var(--side);bottom:0}.has-mini .net{bottom:64px}
 }
-@media (min-width:1280px){
+@media (min-width:1280px) and (min-height:501px){
   .h-display{font-size:76px;line-height:.95}
   .h-sec,.empty :is(h1,h2){font-size:30px}
   .tt{font-size:17px}
@@ -534,12 +534,12 @@ html.vp-short{--sb:0px}
   body:not(.cards) #list.sortable .row[data-id]{grid-template:"grip cover tx bpm key more" 100%/28px 48px minmax(0,1fr) 72px 80px 36px}
   body:not(.cards) #list .row[data-id]>.av,body:not(.cards) #list .dt>.dur{display:none}
 }
-@media (min-width:861px) and (hover:hover){
+@media (min-width:861px) and (min-height:501px) and (hover:hover){
   .row:hover>.go,.pk:hover{background:var(--s1)}
-  .row.lift:hover>.go{background:none}
+  .row.lift:hover>.go{background:var(--s2)}
   .sortable .row[data-id]:hover>.grip{opacity:1}.sortable .row:hover::after{visibility:hidden}
   :is(.nav,.crates) :is(a,button):hover{color:var(--ink)}
-  .ghost:hover,.ib:hover,.chip:not([aria-pressed=true]):hover,.menu button:hover,.drop:hover{background:var(--s2)}
+  .ghost:hover,.ib:hover,.chip:not([aria-pressed=true],[aria-checked=true]):hover,.menu button:hover,.drop:hover{background:var(--s2)}
   .cta:hover,.play:hover{background:#fff}
   .cta.danger:hover{background:#ffa3a3}
   .evening:hover .h-sec{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:4px}

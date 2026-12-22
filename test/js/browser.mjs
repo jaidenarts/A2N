@@ -2,3 +2,4 @@
 globalThis.matchMedia ??= () => ({matches: false, addEventListener() {}})
 globalThis.addEventListener ??= () => {}
 globalThis.document ??= {addEventListener() {}, querySelector: () => null, querySelectorAll: () => [], documentElement: {}, body: {}}
+globalThis.Audio ??= class { addEventListener() {} pause() {} }

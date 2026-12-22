@@ -30,7 +30,7 @@ const SKELETON = `<div class="sheet-bg"></div>
 function visible(el) {
   if (!el?.isConnected) return null
   const r = el.getBoundingClientRect()
-  if (!r.width || !el.checkVisibility?.({visibilityProperty: false})) return r.width ? r : null
+  if (!r.width) return null
   if (el.closest("#mini,#panel")) return r
   const floor = Math.min(innerHeight, ...$$("#mini:not([hidden]),.tabs").map(x => x.getBoundingClientRect()).filter(x => x.height).map(x => x.top))
   return r.top > -r.height * .4 && r.bottom < floor + r.height * .4 ? r : null
@@ -58,7 +58,10 @@ export function enter(from) {
     set.style.visibility = t.scope === "shared" ? "" : "hidden"
     set.classList.toggle("on", !!t.inSet); set.setAttribute("aria-pressed", String(!!t.inSet))
     q("[data-npmenu]").setAttribute("aria-label", `Altre azioni su ${t.title}`)
+    // Chi ha scelto un brano da tastiera in "Si mixa con" non perde il posto: quella riga non c'è più, il play sì
+    const at = document.activeElement, moved = q(".then").contains(at) || q(".more").contains(at)
     then(t); mixes(t); Player.tick()
+    if (moved && !at.isConnected) q("[data-toggle]").focus({preventScroll: true})
     // Per ultima: lo spazio della foto dipende da quanto sono alti i testi
     if (only !== "data") wave()
   }
@@ -89,7 +92,7 @@ export function enter(from) {
       const n = Player.next(), some = list.filter(x => x.id !== n?.id).slice(0, 4)
       q(".more").innerHTML = `<h3>Si mixa con</h3>${some.length ? rows(t, some, true) : `<p class="note">${noMixes(t, list.length)}</p>`}`
     }
-    if (mixesOf(t.id)) show(mixesOf(t.id)); else { q(".more").innerHTML = ""; loadMixes(t).then(show).catch(() => {}) }
+    if (mixesOf(t)) show(mixesOf(t)); else { q(".more").innerHTML = ""; loadMixes(t).then(show).catch(() => {}) }
   }
   function wave() {
     const t = Player.current(), s = Player.shapeOf(t.id), art = q(".art"), cut = q(".cut")
@@ -139,14 +142,15 @@ export function enter(from) {
     page.forEach(p => { p.inert = false })
     el.classList.add("leaving", "fly"); el.id = ""
     const done = () => { layer.tiles?.clear(); el.remove(); dim.remove() }, to = spot()
-    // Il fuoco torna alla riga di chi suona, dove si era
-    $("#list .row[aria-current] .go")?.focus({preventScroll: true, focusVisible: false})
+    // Il fuoco torna alla riga di chi suona; se è di un'altra pagina, al comando che riapre il brano
+    const back = $("#list .row[aria-current] .go") || $("#mini:not([hidden]) .go") || $("#panel .shot .go")
+    back?.focus({preventScroll: true, focusVisible: false})
     if (instant || RM()) return done()
-    const f = photo(), now = f.getBoundingClientRect(), r = visible(to), back = hide(to), start = toward(now)
+    const f = photo(), now = f.getBoundingClientRect(), r = visible(to), show = hide(to), start = toward(now)
     f.getAnimations().forEach(a => a.cancel())
     dim.animate([{opacity: dim.style.opacity}, {opacity: 0}], {duration: 200, fill: "forwards"})
     waves().forEach(e => fade(e, 0, 80)); texts().forEach(e => fade(e, 0, 120)); fade(q(".sheet-bg"), 0, 200, 40)
-    f.animate([{transform: start}, r ? {transform: toward(r)} : {transform: start, opacity: 0}], {duration: 320, easing: SHEET, fill: "forwards"}).finished.then(() => { back(); done() }, () => { back(); done() })
+    f.animate([{transform: start}, r ? {transform: toward(r)} : {transform: start, opacity: 0}], {duration: 320, easing: SHEET, fill: "forwards"}).finished.then(() => { show(); done() }, () => { show(); done() })
   }
 
   // Giù col dito: lo strato segue, e se si va abbastanza giù o abbastanza in fretta si esce. Solo sul telefono

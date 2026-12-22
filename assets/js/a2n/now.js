@@ -7,8 +7,19 @@ import {loadMixes, mixesOf, noMixes, rows} from "./mixes"
 import {deep, tintOf, vivid} from "./tint"
 import {countdown, trackWave} from "./wave"
 
-const wide = matchMedia("(min-width:1280px)")
-export const tap = (track, list, from) => { if (Player.current()?.id === track.id) enter(from); else Player.play(track, list) }
+const wide = matchMedia("(min-width:1280px) and (min-height:501px)")
+// Un brano che non è partito si riprova, non ci si entra
+export const tap = (track, list, from) => { if (Player.current()?.id === track.id && !Player.broken()) enter(from); else Player.play(track, list) }
+
+// Riscrivere un riquadro toglierebbe il fuoco a chi va avanti da tastiera: torna sullo stesso comando
+function redraw(box, html) {
+  const on = box.contains(document.activeElement) && document.activeElement
+  box.innerHTML = html
+  if (!on) return
+  const name = ["data-step", "data-toggle", "data-scrub", "data-enter"].find(n => on.hasAttribute(n))
+  const same = (name && $(`[${name}="${on.getAttribute(name)}"]`, box)) || $("[data-toggle]", box)
+  same?.focus({preventScroll: true})
+}
 
 // ---- Barra in basso ----
 // C'è quando la copertina di chi suona non si vede: appena la fila della serata torna in vista, si toglie.
@@ -16,9 +27,9 @@ let stripSeen = false, mini = null
 function drawMini(t) {
   mini = $("#mini"); if (!mini || !t) return
   mini.style.setProperty("--c", vivid(tintOf(t)))
-  mini.innerHTML = `<div class="line"><i></i></div><button class="go" data-enter aria-label="Apri ${esc(t.title)}"></button>${coverHtml(t)}
+  redraw(mini, `<div class="line"><i></i></div><button class="go" data-enter aria-label="Apri ${esc(t.title)}"></button>${coverHtml(t)}
     <div class="tx"><p class="tt">${titleHtml(t)}</p><p class="ar num" data-count></p></div>
-    <button class="play small" data-toggle aria-label="Pausa">${use("pause")}</button>`
+    <button class="play small" data-toggle aria-label="Pausa">${use("pause")}</button>`)
   bar(mini, t)
 }
 // La barretta sottile che avanza col brano. Un brano senza durata la prende dall'onda, quando arriva
@@ -26,7 +37,9 @@ const bar = (root, t) => { const i = $(".line i", root), length = t.dur || Playe
 function showMini(root) {
   if (!mini) return
   const here = stripSeen && Player.current() && $(".slat.on", root)
+  const was = mini.hidden
   mini.hidden = !Player.current() || !!here
+  if (was !== mini.hidden) Player.align()
   document.body.classList.toggle("has-mini", !mini.hidden)
 }
 
@@ -42,12 +55,12 @@ function drawPanel() {
   const same = p.dataset.id === t.id
   p.dataset.id = t.id
   p.style.setProperty("--c", vivid(tintOf(t))); p.style.setProperty("--deep", deep(tintOf(t)))
-  p.innerHTML = `<div class="shot">${coverHtml(t, "mid")}<button class="go" data-enter aria-label="Entra in ${esc(t.title)}"></button></div>
+  redraw(p, `<div class="shot">${coverHtml(t, "mid")}<button class="go" data-enter aria-label="Entra in ${esc(t.title)}"></button></div>
     <div class="in"><div><h2 class="h-now">${titleHtml(t, true)}</h2><p class="ar">${typeLine(t)}</p></div>
       <div class="ends"><p class="fin num" data-count></p><p class="dt num">${figures(t)}</p></div>
       <div><div class="line" data-scrub role="slider" tabindex="0" aria-label="Posizione nel brano" aria-valuemin="0" aria-valuemax="${Math.round(t.dur || 0)}" aria-valuenow="0"><i></i></div><p class="ends dt num"><span data-now>0:00</span><span data-left></span></p></div>
       <div class="ctl"><button class="ib" data-step="-1" aria-label="Precedente">${use("prev")}</button><button class="play" data-toggle aria-label="Ascolta">${use("play")}</button><button class="ib" data-step="1" aria-label="Successivo">${use("next")}</button></div>
-      <div data-panelmix></div></div>`
+      <div data-panelmix></div></div>`)
   bar(p, t)
   if (!same && !RM()) for (const el of [$(".shot .cover", p), $(".in", p)]) el.animate([{opacity: .4}, {opacity: 1}], {duration: 200, easing: "ease-out"})
   // Fermo prima di cominciare: il conto parte dall'inizio del brano
@@ -57,7 +70,7 @@ function drawPanel() {
     $("[data-count]", p).innerHTML = `${say}<b>${much}</b>`; $("[data-left]", p).textContent = "−" + fmt(s?.dur || t.dur)
   })
   const show = list => { const box = $("[data-panelmix]", p); if (box && p.dataset.id === t.id) box.innerHTML = `<h3>Si mixa con</h3>${list.length ? rows(t, list.slice(0, 3)) : `<p class="note">${noMixes(t)}</p>`}` }
-  if (mixesOf(t.id)) show(mixesOf(t.id)); else loadMixes(t).then(show).catch(() => {})
+  if (mixesOf(t)) show(mixesOf(t)); else loadMixes(t).then(show).catch(() => {})
 }
 
 // ---- Fila della serata ----
@@ -86,7 +99,7 @@ function sharpen(s) {
 }
 const rowTrack = id => { try { return JSON.parse($(`.row[data-id="${id}"]`).dataset.track) } catch (_) { return null } }
 let watched = null
-const seen = new IntersectionObserver(([x]) => { stripSeen = x.isIntersecting; showMini(document) }, {rootMargin: "-64px 0px 0px"})
+const seen = new IntersectionObserver(all => { stripSeen = all.at(-1).isIntersecting; showMini(document) }, {rootMargin: "-64px 0px 0px"})
 function watchStrip(root) {
   const strip = $("#strip", root)
   if (strip === watched) return
@@ -130,7 +143,7 @@ function live(root) {
   el.hidden = i < 0; el.parentElement.classList.toggle("is-live", i >= 0)
   if (i < 0) return
   el.style.setProperty("--c", vivid(tintOf(t)))
-  const html = `<b>${i + 1}. ${titleHtml(t).replace(/<i>.*<\/i>/, "").trim()}</b> · <span data-count></span>`
+  const html = `<b>${i + 1}. ${titleHtml(t).replace(/<i>.*<\/i>/, "").trim()}</b><span data-count></span>`
   if (el._html !== html) { el._html = html; el.innerHTML = html }
 }
 
@@ -144,6 +157,9 @@ function syncDeck(root) {
   for (const [name, value] of Object.entries({role: "slider", tabindex: "0", "aria-label": "Posizione nel brano", "aria-valuemin": "0", "aria-valuenow": "0"})) set(box, name, on ? value : null)
   Player.loadShape(t).then(s => { if (box.isConnected && box.dataset.for === key) trackWave(box, s, vivid(tintOf(t)), on ? Player.ride : null) })
 }
+
+let settle = 0
+addEventListener("resize", () => { clearTimeout(settle); settle = setTimeout(() => { for (const b of $$(".dcard .track")) b.dataset.for = ""; syncDeck(document); Player.align() }, 150) })
 
 // Dopo ogni aggiornamento della pagina
 export function syncPage(root, list) {

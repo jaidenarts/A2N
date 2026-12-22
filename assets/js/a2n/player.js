@@ -1,14 +1,16 @@
 // L'ascolto: audio, coda, indirizzi dei file, schermata di blocco, tastiera e l'orologio di tutto ciò che si muove col
 // brano. Vive fuori dalle pagine (layout principale), quindi la musica continua cambiando sezione.
 // Cosa si vede sta altrove: now.js (barra in basso, pannello del Mac, riga, fila) e inside.js (dentro il brano).
-import {T, fmt, toast} from "./ui"
-import {barAt, countdown, openShape, secondsAt} from "./wave"
+import {T, fmt, toast} from "./ui.js"
+import {barAt, countdown, openShape, secondsAt} from "./wave.js"
 
 const audio = new Audio()
 audio.preload = "none"
 let cur = null          // brano in ascolto (oggetto dal data-track della riga)
 let queue = []          // coda: i brani della lista da cui è partito l'ascolto
 let switching = false   // brano scelto, file non ancora partito: la posizione è `startAt`, non quella del brano prima
+let attempt = 0         // ogni partenza ha il suo numero: se nel frattempo si cambia brano o ci si ferma, quella vecchia non suona
+let loaded = null       // il brano che sta davvero nell'audio: finché non arriva quello nuovo è ancora quello di prima
 let waiting = false     // la rete non tiene il passo
 let startAt = 0
 let guest = null        // la prova del passaggio, mentre l'audio è suo
@@ -21,7 +23,10 @@ export function offer(track, list) { offered = track ? {track, list} : null }
 const stopped = () => audio.paused || !!audio.error
 export const isPlaying = () => !!cur && (switching || !stopped())
 export const isWaiting = () => !!cur && (switching || (waiting && !stopped()))
-export const position = () => switching || audio.readyState < 1 ? startAt : audio.currentTime
+const ready = () => !switching && loaded === cur?.id && audio.readyState >= 1
+export const position = () => ready() ? audio.currentTime : startAt
+// Scelto ma mai partito (rete caduta, fermato prima che arrivasse), o rotto a metà: play lo fa ricominciare da dov'era
+export const broken = () => !!cur && !switching && (loaded !== cur.id || !!audio.error)
 const moving = () => !!cur && !switching && !waiting && !stopped()
 
 // "track" cambia brano, "state" parte o si ferma, "shape" arriva l'onda, "data" cambiano i dati del brano, "tick" il tempo va
@@ -31,13 +36,20 @@ const emit = what => { for (const fn of listeners) fn(what) }
 
 // ---- Il server ----
 // Finché la pagina non è collegata le domande aspettano: un brano toccato nel frattempo si accende subito e parte appena
-// arriva l'indirizzo, invece di dare errore. Una risposta che non arriva (pagina cambiata a metà) scade.
-let connected
-const whenConnected = new Promise(resolve => { connected = resolve })
+// arriva l'indirizzo, invece di dare errore. Se prima della risposta la pagina cambia o la rete cade, si rifanno alla
+// pagina dopo. Quelle senza risposta scadono.
 let send = null
-export function connect(fn) { send = fn; connected() }
+const asked = new Set()
+export function connect(fn) { send = fn; for (const again of asked) again() }
 export const ask = (event, params) => new Promise((resolve, reject) => {
-  whenConnected.then(() => { setTimeout(() => reject(new Error("timeout")), 12000); send(event, params, resolve) })
+  let timer = 0
+  const end = (settle, value) => { clearTimeout(timer); asked.delete(go); settle(value) }
+  const go = () => {
+    if (!send) return
+    clearTimeout(timer); timer = setTimeout(() => end(reject, new Error("timeout")), 12000)
+    send(event, params, reply => end(resolve, reply))
+  }
+  asked.add(go); go()
 })
 
 // Indirizzi firmati già pronti, così al tocco il brano parte senza chiedere niente al server:
@@ -70,8 +82,9 @@ export function warmUrls(ids) {
 
 // ---- Struttura e onda ----
 // Pesano 5 KB a brano: si chiedono per quello in ascolto e per i vicini in coda, e restano in memoria.
-const shapes = new Map()   // id → {p, s}: s è pronta (null se il brano non ha un'onda)
+const shapes = new Map()   // id → {p, s}: s è pronta (null se il brano non ha un'onda), o non c'è finché si aspetta
 export const shapeOf = id => shapes.get(id)?.s
+const awaited = id => shapes.has(id) && shapes.get(id).s === undefined
 export function loadShape(t) {
   let hit = shapes.get(t.id)
   if (!hit) {
@@ -97,6 +110,7 @@ export async function play(track, list, {seconds = 0} = {}) {
   guest?.close("switch")
   if (list) queue = list
   if (cur?.id === track.id && !seconds) { toggle(); return }
+  const mine = ++attempt
   switching = true; waiting = false; startAt = seconds
   audio.pause()
   // Al primo brano l'indirizzo può arrivare dopo il tocco: load() dentro il gesto fa sì che l'iPhone
@@ -107,9 +121,10 @@ export async function play(track, list, {seconds = 0} = {}) {
   loadShape(track)
   try {
     const url = await urlFor(track.id, track)
-    if (cur?.id !== track.id) return
+    if (mine !== attempt) return
     // Partenza da un punto preciso (drop): il frammento #t lo capiscono Safari e Chrome
     audio.src = seconds ? `${url}#t=${seconds}` : url
+    loaded = track.id
     waiting = true
     const started = audio.play()
     switching = false
@@ -118,9 +133,9 @@ export async function play(track, list, {seconds = 0} = {}) {
   } catch (e) {
     // Tocchi veloci su più brani: il play() del brano lasciato viene interrotto dal successivo
     // (AbortError). Non è un errore: l'avviso serve solo se è il brano scelto per ultimo a non partire.
-    if (cur?.id === track.id && e?.name !== "AbortError") toast(navigator.onLine === false ? "Sei offline: il brano non parte" : `Non riesco a far partire “${track.title}”`)
+    if (mine === attempt && e?.name !== "AbortError") toast(navigator.onLine === false ? "Sei offline: il brano non parte" : `Non riesco a far partire “${track.title}”`)
   } finally {
-    if (cur?.id === track.id) { switching = false; sync() }
+    if (mine === attempt) { switching = false; sync() }
   }
   lockScreen(track)
 }
@@ -136,9 +151,17 @@ function prepareAround(id) {
 export function toggle() {
   if (guest) return guest.toggle()
   if (!cur) return offered && play(offered.track, offered.list)
-  // Un brano che non era partito (rete caduta, indirizzo scaduto) riparte da capo, non da un audio vuoto
-  if (audio.error) { const t = cur; urls.delete(t.id); delete t.url; cur = null; return play(t) }
+  if (switching) return hush()
+  if (broken()) return again()
   audio.paused ? audio.play().catch(() => {}) : audio.pause()
+}
+// Fermato prima che il file arrivasse: resta scelto e non parte da solo
+function hush() { attempt++; switching = false; sync() }
+function again() {
+  const t = cur, seconds = startAt
+  // L'indirizzo che ha dato errore può essere scaduto: se ne chiede uno nuovo
+  if (audio.error) { urls.delete(t.id); delete t.url }
+  cur = null; play(t, null, {seconds})
 }
 export function step(d) {
   const t = !guest && around(d)
@@ -146,8 +169,8 @@ export function step(d) {
 }
 export function seek(seconds) {
   if (guest || !cur) return
-  if (audio.readyState < 1) startAt = seconds
-  else audio.currentTime = seconds
+  if (ready()) audio.currentTime = seconds
+  else startAt = seconds
   align(true); tick()
 }
 
@@ -165,26 +188,31 @@ export function playDrop(track, list) {
     guest?.close("switch")
     if (list) queue = list
     seek(seconds)
-    if (audio.paused) audio.play().catch(() => {})
+    if (!isPlaying()) toggle()
   } else play(track, list, {seconds})
   toast(label)
 }
 
 // La prova del passaggio prende l'audio e lo rende. Ritorna se il brano stava suonando.
-export function lend(g) { const was = !audio.paused; guest = g; audio.pause(); return was }
-export function giveBack(resume) { guest = null; if (resume) audio.play().catch(() => toast("Premi play per riprendere il brano")) }
+export function lend(g) { const was = isPlaying(); if (switching) hush(); guest = g; audio.pause(); return was }
+export function giveBack(resume) {
+  guest = null
+  if (resume) broken() ? again() : audio.play().catch(() => toast("Premi play per riprendere il brano"))
+}
 export const lent = () => !!guest
 export const urlsFor = (...tracks) => Promise.all(tracks.map(t => urlFor(t.id, t)))
 
 // Se il brano cambia (tipo, "In set", condivisione) si aggiornano i dati senza interrompere
 export function refresh(track) {
   if (!track) return
-  const queued = inQueue(track.id)
+  const queued = inQueue(track.id), known = cur?.id === track.id ? cur : queued
+  // La struttura è arrivata adesso (analisi finita, o rifatta da un computer): l'onda in memoria è quella vecchia
+  if (known && (known.drop !== track.drop || String(known.tint) !== String(track.tint))) shapes.delete(track.id)
   if (queued) Object.assign(queued, track)
   if (cur?.id !== track.id) return
   const before = JSON.stringify(cur)
   cur = {...cur, ...track}
-  if (JSON.stringify(cur) !== before) emit("data")
+  if (JSON.stringify(cur) !== before) { emit("data"); loadShape(cur) }
 }
 
 // ---- L'orologio ----
@@ -199,11 +227,14 @@ export function ride(el, from, to, seconds) {
 }
 let held = null // mentre si trascina la linea del brano: il punto sotto il dito
 function follow(a, force) {
+  // Una barra nascosta sta ferma: la scheda grafica non la prende, e per farla camminare il browser ricalcolerebbe la pagina
+  // a ogni fotogramma. Si rimette in pari quando ricompare (now.js)
+  if (!a.effect.target.getClientRects().length) { if (a.playState === "running") a.pause(); return }
   const want = (held ?? position()) * 1000
   if (force || Math.abs((a.currentTime || 0) - want) > 45) a.currentTime = want
   if (moving() && held === null) { if (a.playState !== "running") a.play() } else if (a.playState === "running") a.pause()
 }
-function align(force) {
+export function align(force) {
   for (const a of riders) {
     if (a.effect?.target?.isConnected) follow(a, force)
     else { a.cancel(); riders.delete(a) }
@@ -216,9 +247,11 @@ const put = (sel, write) => { for (const el of document.querySelectorAll(sel)) w
 export function tick() {
   clearTimeout(timer)
   if (!cur) return
-  const t = held ?? position(), s = shapeOf(cur.id), length = s?.dur || cur.dur || audio.duration || 0, [say, much] = countdown(s, t, length)
+  const t = held ?? position(), s = shapeOf(cur.id), length = s?.dur || cur.dur || audio.duration || 0
+  // Finché l'onda non arriva non si sa se c'è un drop: meglio niente che una frase che cambia dopo un attimo
+  const [say, much] = awaited(cur.id) ? ["", ""] : countdown(s, t, length)
   const now = fmt(t), left = "−" + fmt(length - t)
-  put("[data-count]", el => { if (el._said !== say + much) { el._said = say + much; el.innerHTML = `${say}<b>${much}</b>` } })
+  put("[data-count]", el => { if (el._said !== say + much) { el._said = say + much; el.innerHTML = say && `${say}<b>${much}</b>` } })
   put("[data-now]", el => { if (el.textContent !== now) el.textContent = now })
   put("[data-left]", el => { if (el.textContent !== left) el.textContent = left })
   put("[data-scrub]", el => { el.setAttribute("aria-valuemax", Math.round(length)); el.setAttribute("aria-valuenow", Math.round(t)); el.setAttribute("aria-valuetext", `${now} di ${fmt(length)}`) })
@@ -236,7 +269,8 @@ audio.addEventListener("playing", () => { waiting = false; sync() })
 audio.addEventListener("play", sync)
 audio.addEventListener("pause", sync)
 audio.addEventListener("seeked", () => { align(true); tick() })
-audio.addEventListener("timeupdate", () => align())
+audio.addEventListener("timeupdate", () => { if (ready()) startAt = audio.currentTime; align() })
+audio.addEventListener("error", sync)
 audio.addEventListener("ended", () => step(1))
 document.addEventListener("visibilitychange", () => { if (!document.hidden) { align(true); tick() } })
 
@@ -259,7 +293,7 @@ function lockScreen(t) {
       })
     } catch (_) {}
   }
-  on("play", () => audio.play()); on("pause", () => audio.pause())
+  on("play", () => { if (!isPlaying()) toggle() }); on("pause", () => { if (isPlaying()) toggle() })
   on("nexttrack", () => step(1)); on("previoustrack", () => { if (audio.currentTime > 4) seek(0); else step(-1) })
   on("seekto", d => { if (d.seekTime != null) seek(d.seekTime) })
   on("seekbackward", d => seek(Math.max(0, audio.currentTime - (d.seekOffset || 10))))
@@ -272,7 +306,7 @@ function setPos() {
 }
 for (const ev of ["loadedmetadata", "play", "pause", "seeked", "ratechange"]) audio.addEventListener(ev, setPos)
 // Chi ha spostato il punto prima che il file arrivasse lo ritrova dove l'ha messo
-audio.addEventListener("loadedmetadata", () => { if (startAt && Math.abs(audio.currentTime - startAt) > .5) audio.currentTime = startAt })
+audio.addEventListener("loadedmetadata", () => { if (loaded === cur?.id && startAt && Math.abs(audio.currentTime - startAt) > .5) audio.currentTime = startAt })
 
 // ---- Comandi, su ogni pagina ----
 document.addEventListener("click", e => {

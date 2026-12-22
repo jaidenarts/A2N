@@ -125,7 +125,7 @@ defmodule A2NWeb.TrackActions do
       msg =
         cond do
           t.in_set ->
-            "In set: non scade finché resta spuntato"
+            "In set: non scade finché ci resta"
 
           t.scope != :shared ->
             "Tolto dal set: non scade"

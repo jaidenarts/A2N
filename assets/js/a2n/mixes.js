@@ -11,14 +11,15 @@ for (const ev of ["pointerover", "focusin"]) {
   document.addEventListener(ev, e => { if (e.target.closest?.("[data-trymix]")) warmRehearsal().catch(() => {}) }, {passive: true})
 }
 
-const cache = new Map()   // id del brano → i suoi mixabili
-export const forgetMixes = id => cache.delete(id)
-export const mixesOf = id => cache.get(id)
+// Dipendono da BPM e tonalità: se si correggono in "Info e modifica" si richiedono
+const cache = new Map(), keyOf = t => [t?.id, t?.bpm, t?.key].join()
+export const mixesOf = t => cache.get(keyOf(t))
 export async function loadMixes(t) {
-  if (!cache.has(t.id)) cache.set(t.id, (await Player.ask("mixable", {id: t.id}))?.tracks || [])
-  return cache.get(t.id)
+  const key = keyOf(t)
+  if (!cache.has(key)) cache.set(key, (await Player.ask("mixable", {id: t.id}))?.tracks || [])
+  return cache.get(key)
 }
-const find = id => (cache.get(Player.current()?.id) || []).find(t => t.id === id) || Player.inQueue(id)
+const find = id => (mixesOf(Player.current()) || []).find(t => t.id === id) || Player.inQueue(id)
 
 // Una riga di "Si mixa con" o della coda: tocchi e parte. `extra`: aggiungi a una serata e prova il passaggio
 const row = (from, t, extra) => `<li class="row" data-id="${t.id}">
@@ -52,7 +53,7 @@ document.addEventListener("click", e => {
   if (b.dataset.trymix) return tryMix(b)
   const t = find(b.dataset.next || b.dataset.addnext); if (!t) return
   if (b.dataset.addnext) return window.A2N_PAGE?.crateSub(b, t)
-  Player.play(t, Player.inQueue(t.id) ? null : cache.get(Player.current()?.id))
+  Player.play(t, Player.inQueue(t.id) ? null : mixesOf(Player.current()))
 })
 
 // Il brano in ascolto resta fermo dov'è per tutta la prova
@@ -72,7 +73,7 @@ async function tryMix(btn) {
   }
   // Nel frattempo è cambiato brano o si è usciti: niente prova
   if (Player.lent() || Player.current()?.id !== a.id || !btn.isConnected) return
-  const {cue, drop, seconds} = Player.entry(b), list = Player.inQueue(b.id) ? null : cache.get(a.id)
+  const {cue, drop, seconds} = Player.entry(b), list = Player.inQueue(b.id) ? null : mixesOf(a)
   let resume = false
   const rehearsal = mod.openRehearsal({
     a, b, source: cue ? {seconds, label: "Cue"} : drop ? {seconds: drop, label: "Drop"} : null,

@@ -240,7 +240,7 @@ defmodule A2NWeb.UploadLive do
         <button
           :for={{id, label, _plural} <- types()}
           type="button"
-          class={["chip ty-#{id}", (@meta["type"] || "original") == Atom.to_string(id) && "on"]}
+          class="chip"
           role="radio"
           aria-checked={to_string((@meta["type"] || "original") == Atom.to_string(id))}
           phx-click="utype"
