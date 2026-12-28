@@ -1,176 +1,163 @@
-/* Prova il passaggio: due brani uno sull'altro (rehearsal.js, mix_editor.js). A in uscita è arancio, B in entrata è azzurro. */
+/* Prova il passaggio (rehearsal.js, mix_editor.js, mix_wave.js): chi esce sopra, chi entra sotto, ognuno con la copertina intera e i suoi
+   colori. Le onde sono una sull'altra nella stessa scena, così il cursore e la fascia dove si sentono insieme le attraversano tutte e due.
 
-/* Da uno schermo all'altro, e quando si apre Regola, cambiano solo queste quattro misure: copertina, altezza delle onde,
-   spazio fra i blocchi e bordo. Stanno tutte qui, il resto le usa. */
-.rehearsal{--pass-a:#ff9b72;--pass-b:#6edfff;--size:clamp(124px,20dvh,176px);--plot:clamp(98px,15dvh,132px);--gap:24px;--edge:40px}
-.rehearsal.editing{--size:clamp(88px,14dvh,126px);--plot:clamp(112px,19dvh,158px);--gap:16px}
-@media (max-height:810px){.rehearsal.editing{--size:88px;--plot:clamp(96px,15dvh,118px);--gap:8px}}
-@media (max-width:740px){
-  .rehearsal{--size:min(41vw,22dvh,184px);--plot:clamp(80px,13dvh,110px);--gap:16px;--edge:24px}
-  .rehearsal.editing{--size:min(26vw,11dvh);--plot:clamp(96px,13dvh,120px);--gap:12px}
-}
-@media (max-width:374px){.rehearsal{--edge:16px}}
-@media (max-height:730px){
-  .rehearsal{--size:min(38vw,16dvh);--plot:clamp(72px,12dvh,90px);--gap:12px}
-  .rehearsal.editing{--size:min(24vw,9dvh);--plot:96px;--gap:8px}
-}
-/* Poca altezza: le copertine lasciano il posto alle onde e ai comandi */
-@media (max-height:615px){.rehearsal.editing{--size:0px;--plot:88px}}
-@media (max-height:500px) and (min-width:600px){.rehearsal{--size:0px;--plot:64px;--gap:8px;--edge:24px}}
-
-.rehearsal{position:fixed;inset:0;margin:auto;padding:0;width:min(820px,calc(100vw - 48px));max-width:none;max-height:calc(100dvh - 16px);overflow:auto;overscroll-behavior:contain;scrollbar-width:none;border:0;border-radius:28px;background:var(--s1);color:var(--ink)}
+   Da uno schermo all'altro cambiano le posizioni, non i pezzi: --q è il lato della copertina, --bar l'altezza dei comandi. */
+.rehearsal{--gone:0;--away:translateY(12px) scale(.99);position:fixed;inset:0;margin:0;padding:0;width:auto;height:auto;max-width:none;max-height:none;overflow:clip;border:0;background:var(--bg);color:var(--ink);user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 .rehearsal::backdrop{background:#0009}
-.pass-body{position:relative;overflow:clip;padding:var(--gap) var(--edge) calc(max(16px,var(--gap)) + var(--sb))}
-.pass-head,.pass-status,.pass-stamps,.pass-tools,.pass-controls{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.rehearsal:focus{outline:0}
+.pass-body{position:absolute;inset:0;isolation:isolate}
+.pass-body>.round{position:absolute;z-index:5;top:16px;right:16px;background:var(--bg)}
+.rehearsal .toasts{z-index:6}
 
-.pass-head h2{margin-right:auto;font-size:24px;line-height:1.1;font-weight:600;letter-spacing:-.03em;white-space:nowrap}
-.pass-head button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-width:44px;height:44px;padding:0 12px;border-radius:99px;font-size:14px;font-weight:600}
-.pass-head button:disabled{opacity:.45}
-.pass-head :is([data-adjust],.ib){background:var(--s2);color:var(--ink)}
-.pass-head [data-adjust][aria-expanded=true]{background:var(--ink);color:var(--bg)}
-.pass-head [aria-expanded=true] svg{display:none}
-.pass-head .ib{padding:0}
-
-.pass-note{display:grid;grid-template-rows:1fr;margin-top:12px;font-size:14px}
-.pass-note[inert]{margin-top:0;grid-template-rows:0fr;visibility:hidden;opacity:0}
-.pass-note>div{min-height:0;overflow:hidden}
-.pass-note textarea{margin-top:8px;background:var(--bg)}
-
-.pass-pair{display:grid;grid-template-columns:minmax(0,1fr) calc(var(--size)*1.94) minmax(0,1fr);align-items:center;gap:var(--gap) 12px;margin:var(--gap) 0}
-.pass-art{position:relative;display:grid;place-items:center;isolation:isolate;height:calc(var(--size)*1.14);pointer-events:none}
-.pass-sleeve{position:absolute;width:var(--size);aspect-ratio:1;border-radius:8px;overflow:hidden;transform:translateX(-37%) rotate(-7deg);will-change:transform,opacity}
-.sleeve-b{transform:translateX(37%) rotate(7deg)}
-.pass-label{font-size:14px;line-height:1.2;font-weight:600;color:var(--pass-a)}
-.deck-B{text-align:right}.deck-B .pass-label{color:var(--pass-b)}
-.pass-deck h3{margin:4px 0;font-size:24px;line-height:1.1;letter-spacing:-.03em;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;max-height:2.2em}
-.pass-deck h3 i{font-size:15px;font-weight:400;letter-spacing:0;color:var(--ink-2)}
-.pass-deck p,.pass-meta{font-size:14px;color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.pass-meta{margin-top:4px;font-weight:600}
-
-.pass-panel{display:grid}.pass-panel>*{grid-area:1/1}
-.pass-scene[inert]{visibility:hidden}
-.pass-wait{display:grid;place-content:center;font-size:16px;color:var(--ink-2)}
-.pass-status{min-height:20px;font-size:16px;line-height:1.2;font-weight:600}
-.pass-tuning,.pass-stamps{font-size:14px;line-height:1.25;font-weight:400;color:var(--ink-2)}
-.pass-stamps{font-variant-numeric:tabular-nums}
-.pass-source{font-size:12px;text-align:center;text-wrap:balance}
+/* ---- I due brani ---- */
+.pass-song{position:absolute;left:0;right:0;overflow:clip}
+.pass-song.a{background:linear-gradient(var(--a-top),var(--a-base))}
+.pass-song.b{background:linear-gradient(var(--b-base),var(--b-top))}
+.pass-song>.cover{position:absolute;width:var(--q);border-radius:0}
+.pass-text{position:absolute}
+.pass-text h3{font-size:16px;line-height:20px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pass-text h3 i{font-size:15px;font-weight:400;letter-spacing:0;color:color-mix(in srgb,var(--ink) 78%,#0000)}
+.pass-text .ar{font-size:16px;line-height:22px;color:color-mix(in srgb,var(--ink) 80%,#0000)}
+.pass-facts{font-size:14px;line-height:24px;white-space:nowrap;color:color-mix(in srgb,var(--ink) 80%,#0000)}
 
 /* ---- Le onde ---- */
-.pass-timeline{position:relative;isolation:isolate;padding-top:24px;margin:8px 0;touch-action:none}
-.pass-timeline input{position:absolute;inset:0;width:100%;height:100%;padding:0;margin:0;cursor:ew-resize;opacity:0;touch-action:none}
-.pass-timeline:has(input:focus-visible){outline:2px solid var(--ink);outline-offset:4px;border-radius:4px}
-.pass-in,.pass-out{--midpoint:calc((var(--enter) + var(--exit))/2);position:absolute;top:4px;font-size:12px;line-height:1;font-weight:600;white-space:nowrap}
-.pass-in{left:clamp(0px,min(var(--enter),var(--midpoint) - 52px),100% - 104px);color:var(--pass-b)}
-.pass-out{right:clamp(0px,min(100% - var(--exit),100% - var(--midpoint) - 52px),100% - 104px);color:var(--pass-a)}
-.pass-plot{position:relative;height:var(--plot);background:linear-gradient(var(--line),var(--line)) 0 50%/100% 1px no-repeat}
-.pass-plot canvas{position:relative;display:block;width:100%;height:100%}
-.pass-plot canvas.pass-trace{position:absolute;inset:0;pointer-events:none}
-.pass-cross{position:absolute;inset:0 calc(100% - var(--exit)) 0 var(--enter);background:#ffffff0d;border-inline:1px dashed #ffffff47}
-.looping .pass-cross{background:#ffffff1f;border-inline:1px solid var(--ink)}
-/* Lo scorrimento del cursore è di rehearsal.js; la linea bianca è la stessa di tutta l'app: sei qui */
-.pass-cursor{position:absolute;inset:-4px 0;pointer-events:none;will-change:transform}
-.pass-cursor::before{content:'';position:absolute;inset:0 auto 0 -1px;width:2px;background:var(--ink)}
+.pass-scene{position:absolute;z-index:1;touch-action:none}
+.pass-lane{position:absolute;left:0;right:0;overflow:hidden;pointer-events:none}
+.pass-lane.a{top:0;bottom:calc(50% + var(--part))}.pass-lane.b{top:calc(50% + var(--part));bottom:0}
+.pass-lane .clip,.pass-lane canvas{position:absolute;inset:0;width:100%;height:100%;will-change:transform}
+/* Finché il passaggio non è pronto resta la linea su cui sta l'onda */
+.rehearsal:not(.ready) .pass-lane::after{content:'';position:absolute;inset:62% 0 auto;height:1px;background:var(--ink-3)}
+.rehearsal:not(.ready) :is(.pass-both,.pass-here,.pass-edge,.clip){visibility:hidden}
+/* Dove si sentono insieme */
+.pass-both{position:absolute;inset:-8px calc(100% - var(--exit,0%)) -8px var(--enter,0%);border-radius:8px;background:color-mix(in srgb,var(--ink) 9%,#0000)}
+.looping .pass-both{background:color-mix(in srgb,var(--ink) 20%,#0000)}
+/* La linea bianca è la stessa di tutta l'app: sei qui */
+.pass-here{position:absolute;inset:-8px 0;pointer-events:none;will-change:transform}
+.pass-here::before{content:'';position:absolute;inset:0 auto 0 -1px;width:2px;background:var(--ink)}
+/* Sopra si va avanti e indietro, sotto si sposta chi entra (un tocco va lì) */
+.pass-scene input{position:absolute;inset:-8px 0 50%;width:100%;height:calc(50% + 8px);margin:0;padding:0;opacity:0;cursor:pointer;touch-action:none}
+.pass-shift{position:absolute;inset:50% 0 -8px;touch-action:none;cursor:grab;outline-offset:-4px}
+.pass-shift.held{cursor:grabbing}
+.pass-scene:has(input:focus-visible){outline:2px solid var(--ink);outline-offset:8px;border-radius:4px}
+/* I bordi della fascia: a sinistra entra il secondo, a destra esce il primo. Il tempo si legge solo mentre si muovono */
+.pass-edge{position:absolute;top:-8px;bottom:-8px;width:44px;translate:-50% 0;touch-action:none;cursor:ew-resize;outline-offset:-2px;will-change:transform}
+.pass-edge.in{left:var(--enter,0%);--tone:var(--b-accent)}.pass-edge.out{left:var(--exit,0%);--tone:var(--a-accent)}
+.pass-edge::before{content:'';position:absolute;inset:0 21px;background:var(--tone)}
+.pass-edge::after{content:'';position:absolute;left:16px;width:12px;height:28px;border-radius:99px;background:var(--tone)}
+.pass-edge.in::after{bottom:12%}.pass-edge.out::after{top:12%}
+.pass-edge b{position:absolute;z-index:1;left:50%;translate:-50% 0;padding:0 8px;border-radius:4px;font-size:12px;line-height:20px;font-weight:600;white-space:nowrap;background:var(--tone);color:var(--bg);opacity:0}
+.pass-edge.in b{bottom:calc(12% + 36px)}.pass-edge.out b{top:calc(12% + 36px)}
+.pass-edge:is(.held,:focus-visible) b{opacity:1}
 
-/* ---- Regola: maniglie sull'onda, spostamento, effetti ---- */
-.pass-handle,[data-edit=shift],.editing :is(.pass-in,.pass-out){visibility:hidden;opacity:0;pointer-events:none}
-.editing [data-edit]{visibility:visible;opacity:1;pointer-events:auto}
-.editing .pass-timeline{padding:44px 0;margin:4px 0}
-.editing .pass-timeline input{top:44px;height:calc(50% - 44px)}
-.editing .pass-cross{border-left:2px solid var(--pass-b);border-right:2px solid var(--pass-a)}
-.rehearsal [data-edit]{position:absolute;display:flex;align-items:center;justify-content:center;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;cursor:grab}
-.editing [data-edit].held{cursor:grabbing}
-.rehearsal [data-edit=shift]{inset:50% 0 0}
-.pass-handle{height:44px;width:124px;left:clamp(0px,calc(var(--point) - 62px),100% - 124px);color:var(--bg)}
-.pass-handle b{display:flex;align-items:center;justify-content:center;gap:4px;width:100%;height:28px;border-radius:8px;background:var(--handle);font-size:12px;line-height:1;font-weight:600}
-.pass-handle svg{width:16px;height:16px}
-.pass-handle.held b{outline:2px solid var(--ink)}
-.pass-handle[data-edit=exit]{top:0;--point:var(--exit);--handle:var(--pass-a)}
-.pass-handle[data-edit=enter]{bottom:0;--point:var(--enter);--handle:var(--pass-b)}
-.editing .pass-cross::before,.editing .pass-cross::after{content:'';position:absolute;height:9px;width:2px}
-.editing .pass-cross::before{background:var(--pass-b);bottom:-9px;left:-2px}
-.editing .pass-cross::after{background:var(--pass-a);top:-9px;right:-2px}
+/* ---- I comandi ---- */
+.pass-seam{position:absolute;z-index:2;display:flex;align-items:center;gap:8px;pointer-events:none;will-change:transform}
+.pass-seam>*{pointer-events:auto}
+.pass-seam .play{width:56px;height:56px}
+.pass-seam .ib{background:var(--s1);color:var(--ink)}
+/* Niente da annullare: non c'è nemmeno il pulsante, ma il suo posto resta */
+.pass-seam .ib:disabled{visibility:hidden}
+.pass-nudge{display:flex;align-items:center;height:44px;border-radius:99px;background:var(--s1);font-size:14px;font-weight:600}
+.pass-nudge span{padding-left:16px;font-weight:400}
+.pass-nudge button{width:36px;height:44px;text-align:center;font-size:22px;font-weight:400}
+.pass-nudge button:disabled{opacity:.35;cursor:default}
+.pass-offset{min-width:56px;text-align:center}
+.pass-cmds{position:absolute;z-index:2;display:flex;align-items:center;gap:8px}
+.pass-cmds .ib{color:var(--ink)}.pass-cmds .ib svg{width:24px;height:24px}
+.pass-cmds .ib[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.pass-pill{display:inline-flex;align-items:center;gap:8px;height:44px;padding:0 16px;border-radius:99px;background:var(--s2);font-size:14px;font-weight:600;white-space:nowrap}
+/* Acceso dice a quanti BPM: il posto c'è già, i tasti accanto non si muovono */
+.pass-pill[data-sync]{min-width:88px;justify-content:center}
+.pass-pill svg{width:18px;height:18px}
+.pass-pill[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.pass-pill[aria-disabled=true]{color:var(--ink-3)}
+.pass-pill:disabled{opacity:.45;cursor:default}
+.pass-note{position:absolute;z-index:4;right:16px;bottom:calc(var(--bar) + 8px);width:min(360px,100% - 32px);padding:16px;border-radius:16px;background:var(--s2);font-size:14px}
+.pass-note textarea{margin-top:8px;background:var(--bg);user-select:text;-webkit-user-select:text}
 
-.pass-adjustments{display:grid;grid-template-rows:0fr;visibility:hidden;opacity:0;transform:translateY(-8px)}
-.pass-adjustments>div{min-height:0;overflow:hidden}
-.editing .pass-adjustments{grid-template-rows:1fr;visibility:visible;opacity:1;transform:none}
-.pass-tools{display:grid;grid-template-columns:1fr auto 1fr;margin-top:8px;font-size:14px;line-height:1.1;font-weight:600}
-.pass-tools button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-width:44px;height:44px;border-radius:99px}
-.pass-tools button:disabled{opacity:.42;cursor:default}
-.pass-hint{color:var(--pass-b)}.pass-hint span{color:var(--ink-2)}
-.pass-nudge{display:inline-flex;align-items:center;border-radius:99px;background:var(--s2)}
-.pass-nudge button{font-size:22px;font-weight:400;color:var(--pass-b)}
-.pass-offset{width:64px;text-align:center}
-.pass-tools [data-reset]{justify-self:end}
-/* Effetti: nome e interruttore sulla stessa riga, sotto cosa fa */
-.pass-effects{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:8px}
-.pass-effects button{--on:var(--pass-b);display:grid;grid-template-columns:minmax(0,1fr) auto;align-content:center;align-items:center;column-gap:8px;min-height:56px;padding:8px 12px;border-radius:16px;background:var(--s2);font-size:14px;line-height:1.2;font-weight:600}
-.pass-effects [data-filter]{--on:var(--pass-a)}
-.pass-effects button[aria-pressed=true]{color:var(--on)}
-.pass-effects button:disabled{opacity:.62;cursor:default}
-.pass-effects span{display:contents}
-.pass-effects small{grid-area:2/1/3/-1;font-size:12px;font-weight:400;color:var(--ink-2)}
-.pass-effects i{grid-area:1/2;width:36px;padding:4px;border-radius:99px;background:#ffffff29}
-.pass-effects i::before{content:'';display:block;width:12px;height:12px;border-radius:99px;background:var(--ink)}
-.pass-effects [aria-pressed=true] i{background:var(--on)}
-.pass-effects [aria-pressed=true] i::before{transform:translateX(16px);background:var(--bg)}
-.pass-effects [aria-busy=true] i::before{transform:translateX(8px);background:var(--on)}
-.pass-effects button:focus-visible,.pass-tools button:focus-visible{outline-offset:-2px}
+/* ================= Telefono in piedi (e iPad in piedi): un foglio, come la card del brano ================= */
+@media (max-width:599px),(max-width:860px) and (min-height:501px){
+  .rehearsal{--gone:1;--away:translateY(100%);--q:128px;--part:32px;--bar:calc(72px + max(var(--sb),12px));--half:calc((100% - var(--bar))/2);top:max(12px,var(--st));border-radius:28px 28px 0 0}
+  .pass-body>.round{top:8px;right:8px}
+  .pass-song.a{top:0;height:var(--half)}
+  .pass-song.b{top:calc(var(--half) + 2px);bottom:var(--bar)}
+  .pass-song>.cover{left:16px;border-radius:8px}
+  .pass-text{left:calc(var(--q) + 32px);right:16px;height:var(--q);display:flex;flex-direction:column}
+  .a>:is(.cover,.pass-text){top:16px}.b>:is(.cover,.pass-text){bottom:16px}
+  .a>.pass-text{justify-content:flex-end}
+  .pass-text h3{flex:none;margin-bottom:2px;white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3}
+  /* Con tre righe arriverebbe sotto la croce */
+  .a>.pass-text h3{-webkit-line-clamp:2}
+  .pass-scene{left:0;right:0;top:calc(var(--q) + 40px);bottom:calc(var(--bar) + var(--q) + 40px)}
+  .pass-seam{display:grid;grid-template-columns:1fr auto 1fr;left:16px;right:16px;top:var(--half);translate:0 -50%}
+  .pass-nudge{justify-self:end;background:var(--bg)}.pass-nudge span{display:none}
+  .pass-seam .ib{background:var(--bg)}
+  .pass-cmds{left:0;right:0;bottom:calc(var(--bar) - 72px);height:72px;padding:0 12px;justify-content:space-between;gap:4px}
+}
+/* Schermo basso: cedono le copertine, mai le onde. Il nome di chi esce sale di fianco alla croce e le lascia il posto */
+@media (max-width:599px) and (max-height:700px){.rehearsal{--q:96px}.pass-song .pass-text h3{-webkit-line-clamp:2}.a>.pass-text{right:68px}}
+@media (max-width:374px){.pass-seam{right:8px}.pass-nudge button{width:28px}.pass-cmds .pass-pill{padding:0 12px}}
+@media (min-width:600px) and (max-width:860px) and (min-height:501px){.rehearsal{--q:200px}.pass-text h3{font-size:22px;line-height:1.25}}
 
-.pass-controls{justify-content:center;gap:40px;margin-top:var(--gap)}
-.pass-controls [aria-pressed=true]{color:var(--pass-b)}
+/* ================= Dove c'è più larghezza che altezza ================= */
+@media (min-width:861px),(min-width:600px) and (max-height:500px){
+  .rehearsal{--part:16px;--l:env(safe-area-inset-left,0px)}
+  .pass-song{height:var(--q)}
+  .pass-song.a{top:0}.pass-song.b{top:calc(var(--q) + 4px)}
+  .pass-song>.cover{top:0;left:var(--l)}
+  .pass-text{left:calc(var(--l) + var(--q) + 24px);right:80px}
+  .pass-scene{left:calc(var(--l) + var(--q) + 24px);right:24px}
+  .pass-seam{left:calc(var(--l) + 24px);bottom:calc(var(--bar)/2 - 28px)}
+  .pass-seam .play{margin-right:8px}
+  .pass-seam [data-reset]{order:3}
+  .pass-cmds{right:24px;bottom:calc(var(--bar)/2 - 22px)}
+}
+/* iPad: tutto lo schermo, come il brano da cui si arriva */
+@media (min-width:861px) and (min-height:501px){
+  .rehearsal{--bar:84px;--q:min(44vw,(100dvh - var(--bar) - 4px)/2)}
+  .pass-text h3{font-size:22px;line-height:28px;letter-spacing:-.02em}
+  .a>.pass-text{top:16px}.b>.pass-text{bottom:16px}
+  .pass-scene{top:112px;height:calc(var(--q)*2 + 4px - 224px)}
+}
+/* Mac: cresce dalla testata, e il menu a sinistra resta al suo posto */
+@media (min-width:1280px) and (min-height:501px){
+  .rehearsal{--bar:80px;--q:min(232px,(100dvh - 24px - var(--bar) - 4px)/2);inset:12px 12px auto var(--side);height:calc(var(--q)*2 + 4px + var(--bar));border-radius:28px}
+  .rehearsal.wide{left:12px}
+  .pass-text{display:flex;align-items:baseline;gap:16px}
+  .a>.pass-text{top:14px}.b>.pass-text{bottom:14px}
+  .pass-text .ar{order:1}
+  .pass-text h3,.pass-facts{flex:none;max-width:70%}
+  .pass-facts{font-weight:600}
+  .pass-scene{top:58px;height:calc(var(--q)*2 + 4px - 116px)}
+}
+/* Telefono di lato: nome e dati su una riga, il resto alle onde */
+@media (min-width:600px) and (max-height:500px){
+  .rehearsal{--bar:calc(60px + var(--sb));--q:calc((100dvh - var(--bar) - 4px)/2)}
+  .pass-body>.round{top:12px;right:var(--pad)}
+  .pass-text{display:flex;align-items:baseline;gap:12px;right:calc(var(--pad) + 60px)}
+  .a>.pass-text{top:8px}.b>.pass-text{bottom:8px}
+  .pass-text .ar{display:none}.pass-facts{flex:none}
+  .pass-scene{top:48px;right:var(--pad);height:calc(var(--q)*2 + 4px - 96px)}
+  .pass-seam{bottom:calc(var(--sb) + 6px)}.pass-seam .play{width:48px;height:48px}
+  .pass-cmds{right:var(--pad);bottom:calc(var(--sb) + 8px)}
+}
 
-@media (max-width:740px){
-  .rehearsal{width:100%;margin:auto 0 0;max-height:calc(100dvh - var(--st) - 8px);border-radius:28px 28px 0 0}
-  .pass-head h2{font-size:16px;letter-spacing:0}
-  .pass-head :is([data-adjust] svg,[data-points] span){display:none}
-  .pass-pair{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
-  .pass-art{grid-area:1/1/2/-1}
-  .pass-deck h3{font-size:16px;line-height:1.25;letter-spacing:0;max-height:2.5em}
-  .pass-hint span,.pass-tools [data-reset] svg{display:none}
-}
-@media (max-width:374px){
-  .pass-head{gap:4px}.pass-head [data-adjust]{padding:0 4px}
-  .pass-tools [data-reset] span{display:none}.pass-tools [data-reset] svg{display:block}
-  .pass-hint{white-space:nowrap}
-  .pass-effects button{padding:8px;font-size:12px}
-}
-@media (max-height:730px){
-  .pass-tuning{font-size:12px}
-  .pass-controls .play{width:56px;height:56px}
-  .pass-effects button{min-height:44px}
-  .pass-effects button:not(:disabled) small{display:none}
-  .editing .pass-deck h3{max-height:1.25em}
-}
-@media (max-height:500px) and (min-width:600px){
-  .rehearsal{width:calc(100vw - 2*var(--pad))}
-  /* Il ruolo e i dati di un brano sulla stessa riga */
-  .pass-deck{display:grid;grid-template-columns:auto 1fr;column-gap:12px}.deck-B{grid-template-columns:1fr auto}
-  .pass-deck :is(h3,p){grid-column:1/-1}.pass-meta{grid-area:1/2;margin:0;line-height:1.2}.deck-B .pass-meta{grid-column:1}.deck-B .pass-label{grid-area:1/2}
-  .pass-deck h3{font-size:16px;line-height:1.25;letter-spacing:0;max-height:1.25em}
-}
+@media (max-width:740px) and (max-height:500px){.pass-nudge span{display:none}}
+
 @media (hover:hover){
-  .pass-head [data-adjust][aria-expanded=false]:not(:disabled):hover,.pass-head .ib:hover,.pass-effects button:not(:disabled):hover{background:color-mix(in srgb,var(--ink) 8%,var(--s2))}
-  .pass-tools button:not(:disabled):hover,.editing [data-edit=shift]:is(:hover,.held){background:#ffffff0d}
+  .pass-cmds .ib:not(:disabled,[aria-pressed=true]):hover,.pass-pill:not(:disabled,[aria-pressed=true]):hover{background:color-mix(in srgb,var(--ink) 12%,var(--s2))}
+  .pass-seam .ib:hover{background:var(--s2)}
 }
 @media (prefers-reduced-motion:no-preference){
-  .rehearsal{--resize:var(--move) var(--out);--quick:var(--show) var(--out)}
   .rehearsal[open]{animation:pass-open var(--show) var(--out)}
-  .rehearsal[open]::backdrop,.pass-scene:not([inert]){animation:appear var(--show) ease}
+  .rehearsal[open]::backdrop{animation:appear var(--show) ease}
   .rehearsal.closing::backdrop{animation:appear var(--show) ease reverse}
-  .pass-body{transition:padding var(--resize)}
-  .pass-pair{transition:margin var(--resize),gap var(--resize),grid-template-columns var(--resize)}
-  .pass-art,.pass-plot{transition:height var(--resize)}
-  .pass-sleeve{transition:width var(--resize)}
-  .pass-deck h3{transition:max-height var(--resize)}
-  .pass-timeline,.pass-controls{transition:padding var(--resize),margin var(--resize)}
-  .pass-adjustments{transition:grid-template-rows var(--resize),opacity var(--quick),transform var(--resize),visibility 0s var(--show)}
-  .editing .pass-adjustments{transition-delay:0s,var(--tap),0s,0s}
-  .pass-note{transition:grid-template-rows var(--resize),margin var(--resize),visibility var(--quick),opacity var(--quick)}
-  .pass-in,.pass-out,.pass-handle{transition:opacity var(--tap) ease,visibility var(--tap)}
-  .pass-head button,.pass-tools button,.pass-effects button,.pass-effects i,.pass-effects i::before{transition:color var(--quick),background-color var(--quick),opacity var(--quick),transform var(--quick)}
-  .pass-controls [data-repeat] svg{transition:transform var(--resize)}
-  .pass-controls [data-repeat][aria-pressed=true] svg{transform:rotate(180deg)}
-  .pass-effects [aria-busy=true] i::before{animation:pulse-sync .7s ease-in-out infinite alternate}
+  .pass-both{transition:background var(--show) var(--out)}
+  .pass-edge b{transition:opacity var(--tap) var(--out)}
+  .pass-pill,.pass-cmds .ib{transition:background var(--tap) var(--out),color var(--tap) var(--out)}
+  .pass-pill[aria-busy=true]{animation:pass-busy .7s ease-in-out infinite alternate}
 }
-@keyframes pass-open{from{opacity:0;transform:translateY(16px) scale(.98)}}
-@keyframes pulse-sync{to{opacity:.35}}
+@media (max-width:860px) and (min-height:501px) and (prefers-reduced-motion:no-preference){
+  .rehearsal[open]{animation-duration:var(--move);animation-timing-function:var(--sheet)}
+}
+@keyframes pass-open{from{opacity:var(--gone);transform:var(--away)}}
+@keyframes pass-busy{to{opacity:.4}}

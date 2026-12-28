@@ -16,7 +16,8 @@ This is a web application written using the Phoenix web framework.
   to the one track on stage: the card you enter, the bar, the Mac panel, the proposal to decide. On the phone the track is a
   card that follows the finger (`card.js`): one screen, nothing to scroll, the wave slides under a still cursor. Where there is
   more width than height it opens in two columns (`inside.js`). An evening opens on its covers, large, to swipe: the one you stop on plays
-  (`assets/js/a2n/covers.js`), and the bar with the controls is always at the bottom. The white vertical line always means
+  (`assets/js/a2n/covers.js`), and the bar with the controls is always at the bottom. Trying a transition (`rehearsal.js`) puts who leaves above and who enters below, each with
+  its whole cover and its own colors, two waves crossed by one band: you adjust by dragging what you see, no separate mode. The white vertical line always means
   "you are here", yellow and red only mark the figure that causes a problem.
 - **Rules written twice** (server and browser: title and version, passages, near keys, expiry) share their cases in
   `test/support/same_rules.json`: change both sides and that file together. JS tests: `node --test test/js/*_test.mjs`.

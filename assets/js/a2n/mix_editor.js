@@ -2,26 +2,27 @@ import {$, $$} from "./ui"
 
 const round = seconds => Math.round(seconds * 100) / 100
 const decimal = seconds => seconds.toFixed(2).replace(".", ",")
-const delta = n => (n > 0 ? "+" : "") + decimal(n) + " s"
+const delta = n => (n > 0 ? "+" : n < 0 ? "−" : "") + decimal(Math.abs(n)) + " s"
+// 118 o 118,4
+export const bpmText = n => `${+n.toFixed(1)} BPM`.replace(".", ",")
 export function cueTime(time) {
   const ticks = Math.round(time * 100)
   return Math.floor(ticks / 6000) + ":" + decimal((ticks % 6000) / 100).padStart(5, "0")
 }
 
-export function mixEditor(el, initial, {pause, apply, signal}) {
+// Si regola toccando ciò che si vede, senza un modo a parte: i due bordi, l'onda di chi entra, il passo da 10 ms.
+// `tap`: un tocco sull'onda di sotto senza trascinare va in quel punto. `say`: perché il Sync non si può usare
+export function mixEditor(el, initial, {pause, apply, tap, say, names, signal}) {
   const get = selector => $(selector, el)
-  const plot = get(".pass-plot")
-  const toggle = get("[data-adjust]"), reset = get("[data-reset]")
+  const scene = get(".pass-scene"), reset = get("[data-reset]")
   const handles = $$("[data-edit]", el)
   const nudges = $$("[data-nudge]", el)
   const sync = get("[data-sync]"), filter = get("[data-filter]")
-  const syncLabel = $("small", sync)
-  const target = initial.beats && initial.syncRate ? +(60 * initial.syncRate / initial.beats[1].period).toFixed(1) : null
-  const hint = !initial.beats ? "Mancano i BPM" : !target ? "Tempi incompatibili" :
-    initial.syncRate === 1 ? "Già a tempo" : `B a ${target} BPM · tonalità fissa`
-  sync.disabled = !target || initial.syncRate === 1
-  syncLabel.textContent = hint
-  let current = initial, editing = false, drag = null
+  const target = initial.beats && initial.syncRate ? 60 * initial.syncRate / initial.beats[1].period : null
+  const why = !initial.beats ? `Per il Sync mancano i BPM di ${names}` : !target ? "Per il Sync i due tempi sono troppo lontani" :
+    initial.syncRate === 1 ? "I due brani sono già allo stesso tempo" : ""
+  sync.setAttribute("aria-disabled", String(!!why))
+  let current = initial, drag = null
   let filters = false, pending = null, deferred = null
 
   function refresh() {
@@ -30,6 +31,7 @@ export function mixEditor(el, initial, {pause, apply, signal}) {
     reset.disabled = !modified && !filters && !pending
     sync.setAttribute("aria-pressed", String(current.rate !== 1))
     sync.setAttribute("aria-busy", String(!!pending))
+    sync.textContent = current.rate !== 1 ? bpmText(target) : "Sync"
     filter.setAttribute("aria-pressed", String(filters))
     get(".pass-offset").textContent = delta(round(shift))
     for (const handle of handles) {
@@ -40,7 +42,7 @@ export function mixEditor(el, initial, {pause, apply, signal}) {
       handle.setAttribute("aria-valuemax", round(max))
       handle.setAttribute("aria-valuenow", round(current[field]))
       handle.setAttribute("aria-valuetext", text)
-      if (field !== "shift") $("span", handle).textContent = text
+      if (field !== "shift") $("b", handle).textContent = text
     }
     nudges[0].disabled = shift <= limits.shift[0] + .00001
     nudges[1].disabled = shift >= limits.shift[1] - .00001
@@ -50,23 +52,22 @@ export function mixEditor(el, initial, {pause, apply, signal}) {
   function update(plan, resume) {
     current = plan
     const modified = refresh()
-    apply(plan, {editing, modified, resume, filters})
+    apply(plan, {modified, resume, filters})
   }
 
   function changeTempo(base) {
     // A worker can finish while the pointer is down. Keep the gesture's original scale.
     if (drag) { deferred = base; return }
     pending = deferred = null
-    syncLabel.textContent = hint
     const {enter, exit, shift} = current
     update(base.adjust({enter, exit, shift}), false)
   }
 
   sync.onclick = async () => {
     if (drag) return
+    if (why) return say(why)
     if (pending || current.rate !== 1) return changeTempo(initial)
     const request = pending = initial.synchronize()
-    syncLabel.textContent = hint
     refresh()
     try {
       const base = await request
@@ -74,7 +75,7 @@ export function mixEditor(el, initial, {pause, apply, signal}) {
     } catch (_) {
       if (pending !== request || signal.aborted) return
       pending = null
-      syncLabel.textContent = "Riprova Sync"
+      say("Il Sync non è riuscito: riprova")
       refresh()
     }
   }
@@ -83,22 +84,10 @@ export function mixEditor(el, initial, {pause, apply, signal}) {
     filters = !filters
     update(current, false)
   }
-  toggle.disabled = false
-  toggle.onclick = () => {
-    if (drag) return
-    editing = !editing
-    el.classList.toggle("editing", editing)
-    get(".pass-adjustments").toggleAttribute("inert", !editing)
-    for (const handle of handles) handle.toggleAttribute("inert", !editing)
-    toggle.setAttribute("aria-expanded", String(editing))
-    $("span", toggle).textContent = editing ? "Fine" : "Regola"
-    update(current, false)
-  }
   reset.onclick = () => {
     if (drag) return
     pending = deferred = null
     filters = false
-    syncLabel.textContent = hint
     update(initial, pause())
   }
   for (const button of nudges) {
@@ -125,12 +114,17 @@ export function mixEditor(el, initial, {pause, apply, signal}) {
       e.preventDefault()
       if (e.pointerType === "mouse") handle.focus({preventScroll: true})
       handle.setPointerCapture(e.pointerId)
-      drag = {id: e.pointerId, plan: current, x: e.clientX, width: plot.clientWidth, resume: pause()}
-      handle.classList.add("held")
+      drag = {id: e.pointerId, plan: current, x: e.clientX, width: scene.clientWidth, moved: false}
     }
-    // Always use the original pointer and timeline. A label can stop moving at the edge.
+    // Always use the original pointer and timeline. Below 4 points it is still a tap, and the music goes on.
     handle.onpointermove = e => {
       if (drag?.id !== e.pointerId) return
+      if (!drag.moved) {
+        if (Math.abs(e.clientX - drag.x) < 4) return
+        drag.moved = true
+        drag.resume = pause()
+        handle.classList.add("held")
+      }
       const seconds = (e.clientX - drag.x) * drag.plan.total / drag.width
       const value = round(drag.plan[field] + seconds)
       if (value !== round(current[field])) update(drag.plan.adjust({[field]: value}), false)
@@ -140,7 +134,8 @@ export function mixEditor(el, initial, {pause, apply, signal}) {
       const prior = drag
       drag = null
       handle.classList.remove("held")
-      update(e.type === "pointercancel" ? prior.plan : current, prior.resume && !document.hidden)
+      if (prior.moved) update(e.type === "pointercancel" ? prior.plan : current, prior.resume && !document.hidden)
+      else if (field === "shift" && e.type === "pointerup") tap(e.clientX)
       if (deferred) changeTempo(deferred)
     }
   }

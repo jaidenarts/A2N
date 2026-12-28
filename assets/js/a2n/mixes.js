@@ -99,13 +99,13 @@ async function tryMix(btn) {
   let resume = false
   const rehearsal = mod.openRehearsal({
     a, b, source: cue ? {seconds, label: "Cue"} : drop ? {seconds: drop, label: "Drop"} : null,
-    urls: () => Player.urlsFor(a, b),
+    opener: btn,
+    urls: () => Player.urlsFor(a, b), shapes: () => Promise.all([a, b].map(t => Player.loadShape(t))),
     finish(mode, at) {
       Player.giveBack(resume && mode !== "switch" && mode !== "continue")
       if (mode === "switch") return
       if (mode === "continue") return Player.play(b, list, {seconds: at})
       if (mode === "error") toast("Non riesco a preparare questo passaggio")
-      if (btn.isConnected) btn.focus({preventScroll: true})
     }
   })
   resume = Player.lend(rehearsal)

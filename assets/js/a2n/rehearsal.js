@@ -1,292 +1,205 @@
-import {$, esc, use, fmt, coverHtml, titleHtml, RM} from "./ui"
+// Prova il passaggio: come il brano in ascolto sfuma in quello che viene dopo.
+//
+// Due piste, una sopra e una sotto: chi esce e chi entra, ognuno con la sua copertina intera e i suoi colori. Si sentono insieme dove le
+// attraversa la fascia chiara. Si regola lì, senza un modo a parte (mix_editor.js): i due bordi della fascia e l'onda di sotto.
+import {$, $$, coverUrl, esc, use, fmt, passage, still, titleHtml, RM} from "./ui"
 import {prepareTransition, stopPreview, filterPreview} from "./transition"
 import {audioContext} from "./audio_context"
-import {cueTime, mixEditor} from "./mix_editor"
+import {bpmText, cueTime, mixEditor} from "./mix_editor"
+import {mixLane} from "./mix_wave"
+import {findTint, stage, tintOf} from "./tint"
 
 const percent = n => (n * 100).toFixed(3) + "%"
 const write = (node, text) => { if (node.textContent !== text) node.textContent = text }
+// Il nome senza la versione, per le etichette e gli avvisi
+const short = t => t.title.split(/\s+(?=\(|\[|- )/)[0]
 
-function deck(track, letter) {
-  const meta = [track.bpm && `${track.bpm} BPM`, track.key].filter(Boolean).join(" · ")
-  return `<div class="pass-deck deck-${letter}">
-    <span class="pass-label">${letter} <span>·</span> ${letter === "A" ? "In uscita" : "In entrata"}</span>
-    <h3 title="${esc(track.title)}">${titleHtml(track)}</h3>
-    <p>${esc(track.artist || "Artista sconosciuto")}</p>
-    <div class="pass-meta num">${esc(meta)}</div>
-  </div>`
+// BPM e tonalità. Di chi entra si accende solo la figura che crea il problema, come nelle serate
+function facts(t, from) {
+  const {level, key, bpm} = from ? passage(from, t) : {}
+  return [t.bpm && [`${t.bpm} BPM${bpm ? bpm.replace("BPM", "") : ""}`, bpm], t.key && [key || t.key, key]].filter(Boolean)
+    .map(([text, problem]) => `<span${problem ? ` class="${level}"` : ""}>${esc(text)}</span>`).join(" · ")
 }
+const song = (t, side, from) => `<section class="pass-song ${side}">
+    <div class="pass-text"><h3 title="${esc(t.title)}">${titleHtml(t)}</h3><p class="ar">${esc(t.artist || "Artista non scritto")}</p><p class="pass-facts num">${facts(t, from)}</p></div>
+  </section>`
 
-const repeatIcon = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11V9a4 4 0 0 1 4-4h13m-3-3 3 3-3 3M21 13v2a4 4 0 0 1-4 4H4m3 3-3-3 3-3"/></svg>`
+const repeatIcon = `<svg viewBox="0 0 256 256" fill="none" stroke="currentColor" stroke-width="18" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M32 120v-8a48 48 0 0 1 48-48h140m-28-28 28 28-28 28M224 136v8a48 48 0 0 1-48 48H36m28 28-28-28 28-28"/></svg>`
 
 function markup(a, b) {
+  const A = esc(short(a)), B = esc(short(b))
   return `<div class="pass-body">
-    <div class="pass-head"><h2 id="pass-title">Prova il passaggio</h2>
-      <button data-adjust aria-expanded="false" disabled>${use("edit")}<span>Regola</span></button>
-      <button data-points title="Copia punti del mix" aria-label="Copia punti del mix" disabled>${use("copy")}<span>Copia punti</span></button>
-      <button class="ib" data-dismiss aria-label="Chiudi la prova">${use("x")}</button>
+    <h2 class="sr" id="pass-title">Prova il passaggio</h2>
+    ${song(a, "a")}${song(b, "b", a)}
+    <div class="pass-scene" inert>
+      <i class="pass-both"></i>
+      <div class="pass-lane a"></div><div class="pass-lane b"></div>
+      <i class="pass-here"></i>
+      <input type="range" min="0" step="0.01" value="0" aria-label="Posizione nella prova" />
+      <div class="pass-shift" data-edit="shift" role="slider" aria-label="Sposta ${B} rispetto a ${A}" tabindex="0"></div>
+      <div class="pass-edge in" data-edit="enter" role="slider" aria-label="Dove entra ${B}" tabindex="0"><b class="num"></b></div>
+      <div class="pass-edge out" data-edit="exit" role="slider" aria-label="Dove esce ${A}" tabindex="0"><b class="num"></b></div>
     </div>
-    <div class="pass-note" inert>
-      <div>
-        <label for="mix-note">Seleziona e copia i punti del mix</label>
-        <textarea id="mix-note" rows="4" readonly></textarea>
+    <div class="pass-seam">
+      <button class="ib" data-reset disabled title="Torna ai punti automatici" aria-label="Torna ai punti automatici">${use("undo")}</button>
+      <button class="play wait" data-listen aria-label="Preparo il passaggio">${use("play")}</button>
+      <div class="pass-nudge" role="group" aria-label="Sposta ${B}">
+        <span>Sposta</span>
+        <button data-nudge="-1" disabled aria-label="Anticipa di 10 millisecondi">−</button>
+        <output class="pass-offset num">0,00 s</output>
+        <button data-nudge="1" disabled aria-label="Ritarda di 10 millisecondi">+</button>
       </div>
     </div>
-    <div class="pass-pair">
-      ${deck(a, "A")}
-      <div class="pass-art" aria-hidden="true">
-        <div class="pass-sleeve sleeve-a">${coverHtml(a, "mid")}</div>
-        <div class="pass-sleeve sleeve-b">${coverHtml(b, "mid")}</div>
-      </div>
-      ${deck(b, "B")}
+    <div class="pass-cmds">
+      <button class="ib" data-repeat disabled aria-pressed="false" title="Ripeti il passaggio" aria-label="Ripeti il passaggio">${repeatIcon}</button>
+      <button class="pass-pill" data-sync disabled aria-pressed="false" title="Porta ${B} al tempo di ${A}, stessa tonalità">Sync</button>
+      <button class="pass-pill" data-filter disabled aria-pressed="false" title="Toglie i bassi a chi esce e apre il suono di chi entra">Filtri</button>
+      <button class="ib" data-points disabled title="Copia i punti del passaggio" aria-label="Copia i punti del passaggio">${use("copy")}</button>
+      <button class="pass-pill go-on" data-continue disabled title="Continua nel lettore con ${B}" aria-label="Passa a ${B}">Passa${use("next")}</button>
     </div>
-    <div class="pass-panel">
-      <div class="pass-wait" role="status"><span>Preparo il passaggio…</span></div>
-      <div class="pass-scene" inert>
-        <div class="pass-status"><span class="pass-stage"></span><span class="pass-tuning num" role="status"></span></div>
-        <div class="pass-timeline">
-          <span class="pass-in">Entra B</span><span class="pass-out">Esce A</span>
-          <div class="pass-handle num" data-edit="exit" role="slider" aria-label="Uscita di A" tabindex="0">
-            <b>${use("grip")}OUT A <span></span></b>
-          </div>
-          <div class="pass-plot">
-            <div class="pass-cross"></div>
-            <canvas aria-hidden="true"></canvas>
-            <div data-edit="shift" role="slider" aria-label="Sposta B rispetto ad A" tabindex="0"></div>
-            <span class="pass-cursor"></span>
-          </div>
-          <div class="pass-handle num" data-edit="enter" role="slider" aria-label="Ingresso di B" tabindex="0">
-            <b>${use("grip")}IN B <span></span></b>
-          </div>
-          <input type="range" min="0" step="0.01" value="0" aria-label="Posizione nella prova" />
-        </div>
-        <div class="pass-stamps num"><span data-time>0:00</span><span class="pass-source"></span><span data-length></span></div>
-        <div class="pass-adjustments" inert>
-          <div>
-            <div class="pass-tools">
-              <span class="pass-hint">Trascina B<span> per allinearla ad A</span></span>
-              <div class="pass-nudge">
-                <button data-nudge="-1" aria-label="Anticipa B di 10 millisecondi" title="Anticipa B di 10 ms">−</button>
-                <span class="pass-offset num" aria-live="polite"></span>
-                <button data-nudge="1" aria-label="Ritarda B di 10 millisecondi" title="Ritarda B di 10 ms">+</button>
-              </div>
-              <button data-reset title="Ripristina i punti automatici" aria-label="Ripristina il passaggio automatico">${use("undo")}<span>Ripristina</span></button>
-            </div>
-            <div class="pass-effects">
-              <button data-sync aria-pressed="false" aria-busy="false" title="Adatta il tempo di B ad A mantenendo la tonalità">
-                <span>Sync BPM<small></small></span><i aria-hidden="true"></i>
-              </button>
-              <button data-filter aria-pressed="false" title="Toglie i bassi ad A e apre il suono di B">
-                <span>Filtri IN/OUT<small>A perde i bassi, B si apre</small></span><i aria-hidden="true"></i>
-              </button>
-            </div>
-          </div>
-        </div>
-        <div class="pass-controls">
-          <button class="act" data-repeat aria-pressed="false" title="Ripeti la parte in cui i brani si sovrappongono">${repeatIcon}<span>Loop mix</span></button>
-          <button class="play" data-listen aria-label="Pausa" autofocus>${use("pause")}</button>
-          <button class="act" data-continue title="Continua nel player con il secondo brano">${use("next")}<span>Passa a B</span></button>
-        </div>
-      </div>
-    </div>
+    <div class="pass-note" hidden><label for="mix-note">Seleziona e copia i punti</label><textarea id="mix-note" rows="6" readonly></textarea></div>
+    <button class="round" data-dismiss aria-label="Chiudi la prova">${use("x")}</button>
+    <div class="toasts" role="status"></div>
   </div>`
 }
 
-// Dissolve the old peaks without interpolating time or delaying any drag gestures.
-function fadeLanes(canvas) {
-  if (RM() || !canvas.width || !canvas.height) return
-  const plot = canvas.parentElement
-  $(".pass-trace", plot)?.remove()
-  const previous = canvas.cloneNode(false)
-  previous.className = "pass-trace"
-  previous.getContext("2d").drawImage(canvas, 0, 0)
-  canvas.after(previous)
-  const fade = previous.animate([{opacity: 1}, {opacity: 0}], {duration: 200, easing: "ease-out"})
-  fade.onfinish = fade.oncancel = () => previous.remove()
-}
-
-// Paint the audio once per size. Only the playhead and the two sleeves follow the audio clock.
-function paintLanes(canvas, plan, editing) {
-  const scale = Math.min(devicePixelRatio || 1, 2)
-  const w = canvas.clientWidth, h = canvas.clientHeight
-  if (!w || !h) return
-  const width = Math.round(w * scale), height = Math.round(h * scale)
-  if (canvas.width !== width) canvas.width = width
-  if (canvas.height !== height) canvas.height = height
-  const c = canvas.getContext("2d")
-  c.setTransform(scale, 0, 0, scale, 0, 0)
-  c.clearRect(0, 0, w, h)
-  const colors = getComputedStyle(canvas)
-  const n = Math.min(plan.peaksA.length, Math.round(w / (w < 430 ? 2.45 : 3.2)))
-  const dx = w / n
-  const lanes = editing ? [plan.guideA, plan.guideB] : [plan.peaksA, plan.peaksB]
-  const max = Math.max(.25, ...lanes[0], ...lanes[1])
-  for (const [lane, peaks] of lanes.entries()) {
-    const mid = h * (lane ? .75 : .25)
-    c.fillStyle = colors.getPropertyValue(lane ? "--pass-b" : "--pass-a").trim()
-    c.globalAlpha = .24
-    c.fillRect(0, mid, w, 1)
-    if (editing && plan.beats) {
-      const {period, origin} = plan.beats[lane]
-      const first = origin - Math.floor(origin / period) * period
-      c.globalAlpha = .85
-      // The short ticks meet at the seam when the estimated beats line up.
-      if (period * w / plan.total > 2) {
-        for (let t = first; t < plan.total; t += period) {
-          c.fillRect(Math.round(t * w / plan.total), h / 2 + (lane ? 1 : -8), 1.5, 7)
-        }
-      }
-    }
-    for (let i = 0; i < n; i++) {
-      const t = (i + .5) / n * plan.total
-      let level = 0
-      for (let j = Math.floor(i * peaks.length / n); j < Math.floor((i + 1) * peaks.length / n); j++) level = Math.max(level, peaks[j])
-      if (level <= 0) continue
-      const gain = Math.min(1, plan.gains(t)[lane])
-      const bar = Math.max(2, (level / max) * (editing ? h * .5 - 20 : h * .44) * (editing ? 1 : .24 + .76 * gain))
-      const outside = lane ? t < plan.enter : t >= plan.exit
-      c.globalAlpha = editing && outside ? .2 : .38 + .62 * gain
-      c.fillRect(i * dx, mid - bar / 2, dx * .68, bar)
-    }
+// Gli avvisi della pagina restano sotto una finestra aperta: questi stanno dentro
+function speaker(el) {
+  const box = $(".toasts", el)
+  let timer
+  return text => {
+    clearTimeout(timer)
+    box.innerHTML = `<div class="toast">${esc(text)}</div>`
+    timer = setTimeout(() => {
+      const toast = box.firstChild
+      toast.classList.add("out")
+      timer = setTimeout(() => toast.remove(), 220)
+    }, 2600)
   }
 }
 
-function mixNotes(a, b, plan, source, speed, modified) {
+// La copertina: prima la miniatura, già scaricata dalle liste, poi quella nitida
+function sleeves(el, songs) {
+  songs.forEach(async (t, i) => {
+    const box = $$(".pass-song", el)[i], cover = still(t), src = t.art || coverUrl(t)
+    box.prepend(cover)
+    if (!src || $("img", cover)?.getAttribute("src") === src) return
+    const img = new Image()
+    img.src = src
+    img.alt = ""
+    try { await img.decode(); cover.append(img) } catch (_) {}
+  })
+}
+
+function mixNotes(a, b, plan, source, filtered) {
   const song = t => [t.artist, t.title].filter(Boolean).join(" – ")
-  const stamp = modified ? cueTime : t => fmt(Math.round(t))
-  const entry = `A ${stamp(plan.fromA + plan.enter)} → B ${stamp(plan.fromB)}`
-  const cue = plan.dropAt != null && source ? `${source.label} ${stamp(source.seconds)}` : ""
-  const text = [
-    `A · ${song(a)}`, `B · ${song(b)}`,
-    `${modified ? "IN B" : "Ingresso indicativo"}: ${entry}`,
-    `Uscita A: ${stamp(plan.fromA + plan.exit)}`, speed, cue
-  ].filter(Boolean).join("\n")
-  return {entry, cue, text}
+  return [
+    song(a), `esce a ${cueTime(plan.fromA + plan.exit)}`, "",
+    song(b), `entra a ${cueTime(plan.fromB)}, quando il primo è a ${cueTime(plan.fromA + plan.enter)}`,
+    plan.dropAt != null && source && `${source.label} a ${fmt(source.seconds)}`,
+    plan.rate !== 1 && `Sync a ${bpmText(b.bpm * plan.rate)}, tonalità originale`,
+    filtered && "Filtri: via i bassi a chi esce, chi entra si apre"
+  ].filter(line => typeof line === "string").join("\n")
 }
 
 function bindCopy(el) {
-  const button = $("[data-points]", el)
-  const note = $(".pass-note", el)
-  const area = $("textarea", note)
-  button.disabled = false
+  const button = $("[data-points]", el), note = $(".pass-note", el), area = $("textarea", note)
   let timer
   function restore() {
     clearTimeout(timer)
-    button.innerHTML = use("copy") + "<span>Copia punti</span>"
-    button.setAttribute("aria-label", "Copia punti del mix")
+    timer = null
+    button.innerHTML = use("copy")
+    button.setAttribute("aria-label", "Copia i punti del passaggio")
   }
   button.onclick = async () => {
-    if (!note.inert) { note.inert = true; return }
+    if (!note.hidden) { note.hidden = true; return }
     const text = area.value
     try {
       await navigator.clipboard.writeText(text)
       if (!el.open || area.value !== text) return
-      button.innerHTML = use("check") + "<span>Copiati</span>"
+      button.innerHTML = use("check")
       button.setAttribute("aria-label", "Punti copiati")
       clearTimeout(timer)
       timer = setTimeout(restore, 1800)
     } catch (_) {
       if (!el.open || area.value !== text) return
-      note.inert = false
+      note.hidden = false
       area.focus()
       area.select()
     }
   }
   return text => {
     if (area.value === text) return
-    if (timer) { restore(); timer = null }
-    note.inert = true
+    if (timer) restore()
+    note.hidden = true
     area.value = text
   }
 }
 
-function artwork(el) {
-  const at = sel => $(sel, el)
-  const a = at(".sleeve-a"), b = at(".sleeve-b")
-  return mix => {
-    const turn = Math.sin(mix * Math.PI)
-    a.style.transform = `translateX(${-35 - turn * 13}%) rotate(${-4 - mix * 9}deg) scale(${1 - mix * .19})`
-    b.style.transform = `translateX(${35 + turn * 13}%) rotate(${13 - mix * 9}deg) scale(${.81 + mix * .19})`
-    a.style.zIndex = mix >= .5 ? "0" : "1"
-    a.style.opacity = 1 - mix * .34
-    b.style.opacity = .66 + mix * .34
-  }
-}
-
-function timeline(el, plan, source, first, second, renderArt) {
-  const at = sel => $(sel, el)
-  const slider = at("input"), canvas = at("canvas")
-  const cursor = at(".pass-cursor"), stamp = at("[data-time]"), stage = at(".pass-stage")
-  const different = first.bpm && second.bpm && first.bpm !== second.bpm
-  const tuning = at(".pass-tuning")
+function timeline(el, plan, source, first, second, lanes) {
+  const scene = $(".pass-scene", el), slider = $("input", scene), here = $(".pass-here", scene)
   const setCopy = bindCopy(el)
-  let editing = false
-  const paint = () => paintLanes(canvas, plan, editing)
+  let frame = 0
+  // Trascinando arrivano più eventi che fotogrammi: si ridisegna una volta sola
+  const paint = () => { frame ||= requestAnimationFrame(() => { frame = 0; lanes.forEach(lane => lane.paint(plan)) }) }
   const observer = new ResizeObserver(paint)
-  observer.observe(canvas)
-  function update(next, edit, modified, filtered = false) {
-    const changed = editing !== edit || next.rate !== plan.rate
-    if (changed) fadeLanes(canvas)
+  observer.observe(scene)
+  function update(next, filtered = false) {
     plan = next
-    editing = edit
-    const {enter, exit, total, rate} = plan
+    const {enter, exit, total} = plan
     slider.max = total
-    write(at("[data-length]"), fmt(Math.ceil(total)))
-    const speed = rate !== 1 ? `Sync ${+(second.bpm * rate).toFixed(1)} BPM` : different ? "BPM diversi" : "Velocità originale"
-    const summary = [speed, filtered && "Filtri"].filter(Boolean).join(" · ")
-    if (tuning.textContent !== summary) {
-      write(tuning, summary)
-      if (!RM()) tuning.animate([{opacity: .3, transform: "translateY(3px)"}, {opacity: 1, transform: "none"}], {duration: 200})
-    }
-    const settings = [
-      rate !== 1 ? `${speed}, tonalità originale di B` : "Velocità originale",
-      filtered && "Filtri IN/OUT · passa-alto su A e passa-basso su B"
-    ].filter(Boolean).join("\n")
-    el.style.setProperty("--enter", percent(enter / total))
-    el.style.setProperty("--exit", percent(exit / total))
-    const notes = mixNotes(first, second, plan, source, settings, modified)
-    setCopy(notes.text)
-    at(".pass-source").textContent = editing ? `Mix di ${(exit - enter).toFixed(2).replace(".", ",")} s`
-      : [notes.entry, modified ? null : notes.cue].filter(Boolean).join("  ·  ")
+    scene.style.setProperty("--enter", percent(enter / total))
+    scene.style.setProperty("--exit", percent(exit / total))
+    setCopy(mixNotes(first, second, plan, source, filtered))
     paint()
   }
-  update(plan, false, false)
+  update(plan)
   let lastSecond = -1
   const render = (time, force = false) => {
-    const {enter, exit, total} = plan
-    const second = Math.floor(time)
-    const reduce = RM()
-    if (!force && reduce && lastSecond === second) return
+    const {total} = plan, second = Math.floor(time)
+    if (!force && RM() && lastSecond === second) return
     const ratio = time / total
-    cursor.style.transform = `translateX(${percent(ratio)})`
+    here.style.transform = `translateX(${percent(ratio)})`
+    lanes.forEach(lane => lane.move(ratio))
     if (force || second !== lastSecond) {
       slider.value = time
       slider.setAttribute("aria-valuetext", `${fmt(time)} su ${fmt(Math.ceil(total))}`)
-      write(stamp, fmt(time))
       lastSecond = second
     }
-    write(stage, time >= total ? "Prova finita" : time >= exit ? "Solo B" :
-      time >= enter ? `A esce tra ${Math.ceil(exit - time)} s` : `B entra tra ${Math.ceil(enter - time)} s`)
-    if (reduce) return
-    const [outgoing, incoming] = plan.gains(Math.min(time, total - .1))
-    const mix = time >= exit ? 1 : incoming / Math.max(.001, outgoing + incoming)
-    // Short loops would otherwise flash between both covers at every wrap.
-    renderArt(el.classList.contains("looping") && exit - enter < 2 ? .5 : mix)
   }
-  return {render, update, destroy: () => observer.disconnect()}
+  return {render, update, paint, destroy: () => { observer.disconnect(); cancelAnimationFrame(frame) }}
 }
 
-export function openRehearsal({a, b, source, urls, finish}) {
+export function openRehearsal({a, b, source, opener, urls, shapes, finish}) {
   const el = document.createElement("dialog")
-  el.className = "rehearsal"
+  // Aperta da dentro il brano, che copre tutta la pagina, prende tutta la larghezza; dalle liste lascia vedere il menu
+  el.className = $(".np") ? "rehearsal wide" : "rehearsal"
   el.setAttribute("aria-labelledby", "pass-title")
+  // Il fuoco va sulla finestra e poi sul play. L'anello che lo mostra serve a chi usa la tastiera: col dito o col mouse no
+  el.tabIndex = -1
+  el.autofocus = true
+  const keys = opener.matches(":focus-visible")
   el.innerHTML = markup(a, b)
   document.body.append(el)
   const at = sel => $(sel, el)
   const play = at("[data-listen]"), repeat = at("[data-repeat]"), slider = at("input")
-  const renderArt = artwork(el)
+  const say = speaker(el), palette = t => stage(tintOf(t), t.who)
+  const lanes = [a, b].map((t, i) => mixLane($$(".pass-lane", el)[i], i, palette(t)))
+  function dress() {
+    [a, b].forEach((t, i) => {
+      const colors = palette(t), side = "ab"[i]
+      lanes[i].colors(colors)
+      for (const name of ["top", "base", "accent"]) el.style.setProperty(`--${side}-${name}`, colors[name])
+    })
+    view?.paint()
+  }
   const controller = new AbortController()
   let ctx, plan, view, time = 0, playing = false, loop = false, drag = null
   let loopStart, loopEnd, filtered = false
+  sleeves(el, [a, b])
+  dress()
+  // Un brano vecchio non ha la tinta salvata: la si misura adesso
+  Promise.all([a, b].map(findTint)).then(found => { if (found.some(Boolean)) dress() }).catch(() => {})
   function loopBounds(exact) {
     const pad = exact ? 0 : 1.5
     loopStart = Math.max(0, plan.enter - pad)
@@ -297,13 +210,18 @@ export function openRehearsal({a, b, source, urls, finish}) {
     controller.abort()
     stopPreview()
     view?.destroy()
-    const remove = () => { el.close(); el.remove() }
+    // Il fuoco torna a chi l'ha aperta solo adesso: finché la finestra è aperta il resto della pagina non lo prende
+    const remove = () => {
+      el.close()
+      el.remove()
+      if ((mode === "return" || mode === "error") && opener.isConnected) opener.focus({preventScroll: true, focusVisible: keys})
+    }
     if (RM() || mode === "switch" || !el.open) remove()
     else {
       el.inert = true
-      const {opacity, transform} = getComputedStyle(el)
+      const now = getComputedStyle(el), {opacity, transform} = now
       el.classList.add("closing")
-      const exit = el.animate([{opacity, transform}, {opacity: 0, transform: "translateY(12px) scale(.99)"}],
+      const exit = el.animate([{opacity, transform}, {opacity: now.getPropertyValue("--gone"), transform: now.getPropertyValue("--away")}],
         {duration: 200, easing: "ease-in", fill: "forwards"})
       exit.onfinish = exit.oncancel = remove
     }
@@ -378,11 +296,14 @@ export function openRehearsal({a, b, source, urls, finish}) {
       seek(e.key === "Home" ? 0 : e.key === "End" ? plan.total : time + (e.key === "ArrowRight" ? 1 : -1), playing)
     }
   })
+  const secondsAt = x => {
+    const rect = slider.getBoundingClientRect()
+    return (x - rect.left) / rect.width * plan.total
+  }
   // Scrubbing is silent. Schedule the two sources only when the pointer is released.
   const scrub = e => {
     if (drag?.id !== e.pointerId) return
-    const rect = slider.getBoundingClientRect()
-    seek(((e.clientX - rect.left) / rect.width) * plan.total, false)
+    seek(secondsAt(e.clientX), false)
   }
   slider.onpointerdown = e => {
     if (e.button || !e.isPrimary || drag) return
@@ -404,42 +325,48 @@ export function openRehearsal({a, b, source, urls, finish}) {
   document.addEventListener("visibilitychange", () => { if (document.hidden) pause() }, {signal: controller.signal})
   async function prepare() {
     try {
-      if (!RM()) renderArt(0)
       el.showModal()
       ctx = audioContext()
+      // Le onde pesano 5 KB e arrivano prima dell'audio. Se tardano si parte lo stesso, e si ridisegna quando ci sono
+      const drawn = shapes().then(found => { found.forEach((s, i) => lanes[i].shape(s)); view?.paint() }).catch(() => {})
       const [urlA, urlB] = await urls()
       const signal = controller.signal
       if (signal.aborted) return
       const ready = await prepareTransition({ctx, a, b, urlA, urlB, dropB: source?.seconds ?? null, signal})
+      await Promise.race([drawn, new Promise(r => setTimeout(r, 400))])
       if (signal.aborted) return
       plan = ready
       loopBounds(false)
-      at(".pass-wait").hidden = true
+      el.classList.add("ready")
+      play.classList.remove("wait")
       at(".pass-scene").removeAttribute("inert")
-      view = timeline(el, plan, source, a, b, renderArt)
+      for (const button of $$(".pass-cmds button", el)) button.disabled = false
+      view = timeline(el, plan, source, a, b, lanes)
       mixEditor(el, plan, {
+        say, names: [a, b].filter(t => !t.bpm).map(short).join(" e "),
+        tap: x => seek(secondsAt(x), playing),
         pause() {
           const resume = playing
           pause()
           return resume
         },
         signal,
-        apply(next, {editing, modified, resume, filters}) {
+        apply(next, {modified, resume, filters}) {
           const retimed = plan.rate !== next.rate
           if (filtered !== filters) filterPreview(filters)
           filtered = filters
           plan = next
           time = Math.min(time, plan.total)
           const previousStart = loopStart, previousEnd = loopEnd
-          loopBounds(editing || modified)
+          loopBounds(modified)
           if (loop && (time < loopStart || time >= loopEnd)) time = loopStart
-          view.update(plan, editing, modified, filtered)
+          view.update(plan, filtered)
           const reschedule = retimed || (loop && (loopStart !== previousStart || loopEnd !== previousEnd))
           if (resume || (playing && reschedule)) start(time, retimed && playing)
           else view.render(time, true)
         }
       })
-      play.focus({preventScroll: true})
+      play.focus({preventScroll: true, focusVisible: keys})
       // Audio ancora fermo (su iPhone, se Safari non l'ha sbloccato al tocco): niente finta riproduzione
       // col cursore immobile, il pulsante dice "Riproduci" e il prossimo tocco lo avvia.
       if (!document.hidden && ctx.state !== "running") {
