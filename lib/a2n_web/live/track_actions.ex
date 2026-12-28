@@ -78,18 +78,22 @@ defmodule A2NWeb.TrackActions do
     u = A2N.Usage.summary()
     ctx = socket.assigns.ctx
 
+    used = Map.new(u.people, &{&1.owner_id, &1})
+
+    # Una riga per ognuno, anche a zero: la finestra ha già il posto per i loro numeri e non cambia altezza
     people =
-      u.people
-      |> Enum.sort_by(& &1.bytes, :desc)
-      |> Enum.map(fn p ->
-        who = A2NWeb.Present.owner(%{owner_id: p.owner_id}, ctx)
+      ctx.users
+      |> Map.values()
+      |> Enum.sort_by(&(&1.id != me(socket).id))
+      |> Enum.map(fn user ->
+        own = Map.get(used, user.id, %{bytes: 0, count: 0})
 
         %{
-          name: A2NWeb.Present.user_name(who),
-          color: A2NWeb.Present.user_color(who),
-          bytes: p.bytes,
-          count: p.count,
-          me: p.owner_id == me(socket).id
+          name: A2NWeb.Present.user_name(user),
+          color: A2NWeb.Present.user_color(user),
+          bytes: own.bytes,
+          count: own.count,
+          me: user.id == me(socket).id
         }
       end)
 
@@ -460,44 +464,65 @@ defmodule A2NWeb.TrackActions do
     end
   end
 
-  # Profilo: nome (lo vede anche l'altro DJ) e cambio password con quella attuale
-  def handle("save_profile", params, socket) do
-    user = me(socket)
-    name = params |> Map.get("name", "") |> to_string() |> String.trim()
-    new_pw = to_string(params["new"] || "")
+  # Profilo. La risposta torna alla finestra, che resta aperta: gli errori vanno sotto il loro campo
+  def handle("save_name", params, socket) do
+    name = params["name"] |> to_string() |> String.trim()
 
     cond do
-      name == "" ->
-        {:noreply, toast(socket, "Scrivi un nome")}
-
-      String.length(name) > 30 ->
-        {:noreply, toast(socket, "Il nome può avere al massimo 30 caratteri")}
-
-      new_pw != "" and String.length(new_pw) < 10 ->
-        {:noreply, toast(socket, "La nuova password deve avere almeno 10 caratteri")}
-
-      new_pw != "" and not password_ok?(user, params["current"]) ->
-        {:noreply, toast(socket, "La password attuale non è giusta")}
-
-      true ->
-        with {:ok, user} <- rename(user, name),
-             {:ok, user} <- change_password(user, new_pw) do
-          # Anche l'altro DJ vede subito il nome nuovo
-          A2NWeb.Endpoint.broadcast("library:changed", "profile", %{})
-          msg = if new_pw == "", do: "Profilo salvato", else: "Profilo e password salvati"
-
-          {:noreply,
-           socket
-           |> Phoenix.Component.assign(:current_user, user)
-           |> A2NWeb.Nav.load()
-           |> toast(msg)}
-        else
-          _ -> {:noreply, toast(socket, "Non riesco a salvare il profilo")}
-        end
+      name == "" -> refuse(socket, %{name: "Scrivi un nome."})
+      String.length(name) > 30 -> refuse(socket, %{name: "Al massimo 30 caratteri."})
+      true -> save_user(socket, :name, &rename(&1, name), "Nome salvato")
     end
   end
 
+  def handle("save_password", params, socket) do
+    current = to_string(params["current"])
+    new = to_string(params["new"])
+
+    errors =
+      %{current: current_error(me(socket), current), new: new_error(new)}
+      |> Map.reject(fn {_field, error} -> is_nil(error) end)
+
+    if errors == %{},
+      do: save_user(socket, :new, &change_password(&1, new), "Password cambiata"),
+      else: refuse(socket, errors)
+  end
+
   def handle(_event, _params, socket), do: {:noreply, socket}
+
+  defp refuse(socket, errors), do: {:reply, %{ok: false, errors: errors}, socket}
+
+  defp save_user(socket, field, save, message) do
+    case save.(me(socket)) do
+      {:ok, user} ->
+        # Anche l'altro DJ vede subito il nome nuovo
+        A2NWeb.Endpoint.broadcast("library:changed", "profile", %{})
+
+        {:reply, %{ok: true, name: A2NWeb.Present.user_name(user)},
+         socket
+         |> Phoenix.Component.assign(:current_user, user)
+         |> A2NWeb.Nav.load()
+         |> toast(message)}
+
+      _ ->
+        refuse(socket, %{field => "Non riesco a salvare. Riprova."})
+    end
+  end
+
+  defp current_error(_user, ""), do: "Scrivi la password che usi adesso."
+
+  defp current_error(user, password),
+    do: if(!password_ok?(user, password), do: "Non è la password giusta. Riprova.")
+
+  defp new_error(""), do: "Scrivi la nuova password, almeno 10 caratteri."
+
+  defp new_error(password) do
+    case 10 - String.length(password) do
+      1 -> "Troppo corta: manca 1 carattere."
+      missing when missing > 1 -> "Troppo corta: mancano #{missing} caratteri."
+      _ -> nil
+    end
+  end
 
   # Solo il proprio utente: le regole di Ash vietano le modifiche agli utenti, qui l'attore è sé stesso
   defp rename(%{name: name} = user, name), do: {:ok, user}
@@ -505,10 +530,8 @@ defmodule A2NWeb.TrackActions do
   defp rename(user, name),
     do: Ash.update(user, %{name: name}, action: :set_name, authorize?: false)
 
-  defp change_password(user, ""), do: {:ok, user}
-
-  defp change_password(user, pw),
-    do: Ash.update(user, %{password: pw}, action: :set_password, authorize?: false)
+  defp change_password(user, password),
+    do: Ash.update(user, %{password: password}, action: :set_password, authorize?: false)
 
   defp password_ok?(%{hashed_password: hash}, pw) when is_binary(hash) and is_binary(pw),
     do: Bcrypt.verify_pass(pw, hash)
