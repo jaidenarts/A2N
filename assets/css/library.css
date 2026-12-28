@@ -1,0 +1,72 @@
+/* La Libreria sul telefono (.shared): i brani partono subito. Sopra ce ne sono due righe: titolo, ricerca e vista, che resta ferma; ordine
+   e filtri, che scorre via. In alto la pagina prende il colore di chi suona. La mia lista e le altre pagine non c'entrano. */
+@property --playing{syntax:"<color>";inherits:true;initial-value:#101012}
+
+/* Un pulsante solo per la vista: quello dove si va */
+.flip [data-viewmode=list],body.cards .flip [data-viewmode=cards]{display:none}
+body.cards .flip [data-viewmode=list]{display:grid}
+
+@media (max-width:860px),(max-height:500px){
+  /* ---- Il colore di chi suona ----
+     Pieno fin sotto la prima riga, che ha lo stesso fondo: i brani le passano sotto senza che si veda dove comincia */
+  .shared::before{content:'';position:fixed;inset:0 0 auto;height:420px;background:linear-gradient(var(--playing) calc(var(--st) + 52px),var(--bg));opacity:0;pointer-events:none;transition:opacity var(--move) ease,--playing var(--move) ease}
+  .has-mini .shared::before{opacity:1}
+  .shared>*{position:relative}
+  /* Sul colore il grigio più scuro non si legge: sale di un gradino */
+  .has-mini .shared>:is(.topbar,.filters){--ink-3:var(--ink-2);--s1:#ffffff1a;--s2:#ffffff2e}
+  .has-mini .shared .life:not(.hot){color:color-mix(in srgb,var(--ink-2) 55%,var(--ink-3))}
+
+  /* ---- Prima riga ---- */
+  .shared>.topbar{position:sticky;z-index:6;top:calc(4px + var(--st));height:48px;margin:0 calc(var(--pad)*-1);padding:0 calc(var(--pad) - 12px) 4px var(--pad);background:var(--bg);transition:background var(--move) ease,--playing var(--move) ease}
+  .has-mini .shared>.topbar{background:var(--playing)}
+  /* Copre anche la fascia dell'ora */
+  .shared>.topbar::before{content:'';position:absolute;inset:calc(-4px - var(--st)) 0 100%;background:inherit}
+  .topbar h1{margin-right:auto;font-size:30px;line-height:1.05;font-weight:600;letter-spacing:-.03em}
+  .topbar h1~.ib,.flip .ib{color:var(--ink)}
+  .shared .search{inset:0 var(--pad) 4px}
+
+  /* Quanti brani sono lo dicono i filtri: qui resta per chi ascolta la pagina */
+  .shared>.list-header{position:absolute;width:1px;height:1px;min-height:0;margin:0;overflow:hidden;clip-path:inset(50%)}
+  .shared>.list-header>:not(h2){display:none}
+
+  /* ---- Ordine e filtri ---- */
+  .shared>.filters{align-items:center;height:48px;margin-top:0;padding-bottom:4px}
+  .shared .sortbtn{flex:none;padding:0 4px 0 0}
+  .shared .chip{position:relative;min-height:36px;padding:0 12px}
+  /* Il dito prende comunque 44 punti */
+  .shared .chip::after{content:'';position:absolute;inset:-4px}
+  .shared>.filters+.list{margin-top:0}
+
+  /* ---- Righe: copertina più grande, BPM e tonalità in colonna a destra ----
+     La scadenza sta sotto l'artista solo se c'è; senza, i due testi si centrano */
+  body:not(.cards) .shared .row[data-id]{grid-template:"cover tx bpm more" 1fr "cover tx key more" 1fr/64px minmax(0,1fr) 36px 40px;align-content:stretch;gap:4px 8px;height:80px;padding-block:8px}
+  body:not(.cards) .shared .row>.tx{padding-left:4px}
+  body:not(.cards) .shared .row>.dt{display:contents}
+  body:not(.cards) .shared .dt>*{position:relative}
+  body:not(.cards) .shared .dt>*::before{display:none}
+  body:not(.cards) .shared .bpm{align-self:end;justify-self:end;font-size:15px;color:var(--ink)}
+  body:not(.cards) .shared .bpm i{display:none}
+  body:not(.cards) .shared .key{align-self:start;justify-self:end;padding:0 4px;border-radius:4px;font-size:12px;line-height:18px;color:var(--ink-3);background:var(--s2)}
+  /* Uno solo dei due: sta a metà */
+  body:not(.cards) .shared :is(.bpm:not(:has(+.key)),.key:first-child){grid-row:1/-1;align-self:center}
+  body:not(.cards) .shared .life{grid-area:tx;align-self:end;margin-bottom:2px;padding-left:4px;line-height:18px}
+  body:not(.cards) .shared .row:has(.life:not(.safe))>.tx{align-self:start;margin-top:2px}
+  body:not(.cards) .shared .row>[data-menu]{width:40px}
+  /* Mentre ascolti, le tonalità che ci stanno (now.js) diventano chiare */
+  body:not(.cards) .shared{--lit:var(--ink);--lit-ink:var(--bg)}
+
+  /* ---- Copertine: grandi, intere, con sopra niente. Sotto il titolo e i numeri ---- */
+  /* Due colonne anche su uno schermo da 320 */
+  body.cards .shared>.list{grid-template-columns:repeat(auto-fill,minmax(min(148px,50% - 6px),1fr));margin-top:12px}
+  body.cards .shared .row{grid-template:"cover cover" auto "tx tx" auto "dt more" auto/minmax(0,1fr) 32px;align-content:start;align-items:start}
+  body.cards .shared .row>.tx{padding-right:0}
+  body.cards .shared .ar{display:none}
+  /* Largo quanto la copertina: il ⋯ sta sopra la fine della prima riga, che è sempre libera */
+  body.cards .shared .row>.dt{grid-column:1/-1;font-weight:400}
+  body.cards .shared .row>.dt:has(.hot){flex-wrap:wrap}
+  /* Chi scade entro 24 ore ha una riga sua: accanto ai BPM si taglierebbe */
+  body.cards .shared .life.hot{flex:1 0 100%}
+  body.cards .shared .row>.dt>.life::before{display:none}
+  body.cards .shared .row>[data-menu]{position:relative;grid-area:more;right:auto;bottom:auto;margin:-12px -12px -12px auto}
+  body.cards .shared .row[aria-current]>.cover{outline:2px solid var(--ink);outline-offset:2px}
+}

@@ -153,10 +153,17 @@ defmodule A2NWeb.A2NComponents do
   attr :user, :map, required: true
   attr :search, :boolean, default: false
 
+  attr :title, :string,
+    default: nil,
+    doc: "sul telefono sta al posto del marchio: titolo e comandi in una riga sola"
+
+  slot :inner_block, doc: "altri comandi, prima del profilo"
+
   def top_bar(assigns) do
     ~H"""
     <div class={["topbar", !@search && "m-only"]} id="topbar" phx-hook="Search">
-      <.link class="brand m-only" navigate={~p"/"} aria-label="A2N, vai alla libreria"><.mark /></.link>
+      <h1 :if={@title} class="m-only">{@title}</h1>
+      <.link :if={!@title} class="brand m-only" navigate={~p"/"} aria-label="A2N, vai alla libreria"><.mark /></.link>
       <form :if={@search} class="search" id="searchBox" role="search" phx-update="ignore">
         <label class="sr" for="q">Cerca</label><.ic name="search" />
         <input
@@ -173,6 +180,7 @@ defmodule A2NWeb.A2NComponents do
         <button type="button" class="ib" data-clearq aria-label="Chiudi ricerca"><.ic name="x" /></button>
       </form>
       <button :if={@search} type="button" class="ib m-only" data-opensearch aria-label="Cerca"><.ic name="search" /></button>
+      {render_slot(@inner_block)}
       <button
         type="button"
         class="ib m-only"
@@ -220,12 +228,35 @@ defmodule A2NWeb.A2NComponents do
         hidden
       ><.ic name="x" /></button>
       <div class="ltools">
-        <button type="button" class="sortbtn" data-sortmenu aria-haspopup="menu" aria-expanded="false"><span class="sr">Ordina per </span><span data-sortlabel>Recenti</span><.ic name="down" /></button>
-        <div class="vw" role="group" aria-label="Vista">
-          <button type="button" class="ib" data-viewmode="list" aria-label="Lista"><.ic name="rows" /></button>
-          <button type="button" class="ib" data-viewmode="cards" aria-label="Copertine"><.ic name="grid" /></button>
-        </div>
+        <.sort_button />
+        <.view_switch class="vw" />
       </div>
+    </div>
+    """
+  end
+
+  attr :class, :string, default: nil
+
+  def sort_button(assigns) do
+    ~H"""
+    <button
+      type="button"
+      class={["sortbtn", @class]}
+      data-sortmenu
+      aria-haspopup="menu"
+      aria-expanded="false"
+    ><span class="sr">Ordina per </span><span data-sortlabel>Recenti</span><.ic name="down" /></button>
+    """
+  end
+
+  @doc "Righe o copertine. Con `flip` si vede solo il pulsante della vista in cui si va (library.css)."
+  attr :class, :string, required: true
+
+  def view_switch(assigns) do
+    ~H"""
+    <div class={@class} role="group" aria-label="Vista">
+      <button type="button" class="ib" data-viewmode="list" aria-label="Lista"><.ic name="rows" /></button>
+      <button type="button" class="ib" data-viewmode="cards" aria-label="Copertine"><.ic name="grid" /></button>
     </div>
     """
   end
@@ -235,10 +266,12 @@ defmodule A2NWeb.A2NComponents do
   """
   attr :tracks, :list, required: true
   attr :glance, :list, default: [], doc: "{chiave, quanti, etichetta, spiegazione}"
+  slot :inner_block, doc: "cosa sta davanti ai filtri"
 
   def filters(assigns) do
     ~H"""
     <div class="filters" role="group" aria-label="Filtra i brani">
+      {render_slot(@inner_block)}
       <button type="button" class="chip" data-ftype="" aria-pressed="true" aria-controls="list">
         Tutti<b class="num">{length(@tracks)}</b>
       </button>

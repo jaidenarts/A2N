@@ -6,7 +6,7 @@ This is a web application written using the Phoenix web framework.
   Ignore every guideline below about Tailwind classes, `<.input>`, `<.icon>`, `<.button>`, `<.flash_group>`,
   daisyUI and `gettext`.
 - **Styling**: plain CSS on top of `assets/css/reset.css` (Tailwind's preflight, copied verbatim): `a2n.css` (tokens and
-  pages), `player.css`, `rehearsal.css`, bundled by esbuild from `app.css`. One scale, no exceptions: text 12 14 15 16 22
+  pages), `player.css`, `library.css` (phone library), `rehearsal.css`, bundled by esbuild from `app.css`. One scale, no exceptions: text 12 14 15 16 22
   24 30 46 (17 48 76 on wide screens), weights 400 and 600, spaces 2 4 8 12 16 24 40 64, radii 4 8 16 28 and round,
   120/200/320 ms. Flat colors: no blur, glow, grain or decorative gradients, nothing lifts on hover. The only gradient is
   the one that melts a full-width cover into its own color (`--melt`): a cover never ends with a cut. The phone card is the one

@@ -84,5 +84,5 @@ Apri il sito in Safari → Condividi → "Aggiungi alla schermata Home". Le noti
 | `lib/a2n/workers/` | Lavori di Oban: avvisi, cestino, notifiche push |
 | `lib/a2n_web/live/` | Le pagine (LiveView) |
 | `assets/js/a2n/` | `player.js` (motore), `now.js` (chi suona, nella pagina), `stage.js` (le liste sul Mac), `card.js` (dentro il brano, sul telefono), `inside.js` (dentro il brano, su Mac, iPad e in orizzontale), `wave.js` (l'onda), `profile.js` (il profilo), `touch.js` (i gesti col dito), `analysis.js` (la struttura), `rehearsal.js` (prova del passaggio), `hooks.js` (menu, finestre, liste) |
-| `assets/css/` | `a2n.css` (la scala, in cima, e le pagine), `player.css`, `stage.css` (le liste sul Mac), `rehearsal.css`, `profile.css` (il profilo) |
+| `assets/css/` | `a2n.css` (la scala, in cima, e le pagine), `player.css`, `stage.css` (le liste sul Mac), `library.css` (la Libreria sul telefono), `rehearsal.css`, `profile.css` (il profilo) |
 | `design/` | Prototipo e file del marchio |

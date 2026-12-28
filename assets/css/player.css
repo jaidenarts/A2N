@@ -13,6 +13,18 @@
 .mini .cover{width:48px}
 .mini .ar{min-height:20px}
 .mini .tt{color:var(--c)}
+/* Sul telefono, al posto della linea, l'onda intera del brano: quello passato è nel suo colore */
+.band{display:none}
+@media (max-width:860px) and (min-height:501px){
+  :root{--bar:100px}
+  .mini{grid-template:60px 20px/44px minmax(0,1fr) 44px;align-content:start;row-gap:0;height:84px;background:color-mix(in srgb,var(--accent,var(--s2)) 22%,#1b1b1e);transition:background var(--move) ease}
+  .mini .cover{width:44px}
+  .band{position:relative;display:block;grid-area:2/1/3/4;height:20px;margin-right:-4px;overflow:hidden}
+  .band .clip>.tape{position:absolute;inset:0 auto 0 0}
+  .band .tape{display:flex;height:100%}
+  .band .tape>canvas{display:block;flex:none}
+  .mini:has(.band>*)>.line{display:none}
+}
 @keyframes drop-up{from{opacity:0;transform:translateY(12px)}}
 .panel{display:none}
 
