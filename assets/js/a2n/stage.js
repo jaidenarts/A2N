@@ -1,8 +1,8 @@
-// La serata sul Mac: chi suona sta in testa alla pagina, largo, con la copertina intera che prosegue sfocata accanto all'onda. Sotto c'è
-// la scaletta, e ogni riga ha la sua onda in piccolo. Quando scorrendo la testata esce, una barra in basso ne tiene comandi e onda.
+// Libreria e serate sul Mac: chi suona sta in testa alla pagina, largo, con la copertina intera che prosegue sfocata accanto all'onda.
+// Sotto c'è la lista, e ogni riga ha la sua onda in piccolo. Quando scorrendo la testata esce, una barra in basso ne tiene comandi e onda.
 //
 // È la card del telefono (card.js) girata in orizzontale: stessi colori, stesso disegno dell'onda. Qui però sta tutta nello schermo e si
-// muove il cursore. I riquadri li mette il server nella pagina della serata (crate_live.ex); nelle altre pagine c'è il pannello (now.js).
+// muove il cursore. I riquadri li mette il server (stage e dock in a2n_components.ex); nelle altre pagine c'è il pannello (now.js).
 import {$, $$, coverHtml, closeMenu, esc, fmt, openPop, RM, still, titleHtml, trackOf, typeLine, use} from "./ui"
 import * as Player from "./player"
 import {rowShape, secondsAt, wideWave} from "./wave"

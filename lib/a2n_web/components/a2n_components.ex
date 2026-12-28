@@ -184,6 +184,23 @@ defmodule A2NWeb.A2NComponents do
     """
   end
 
+  @doc "Sul Mac chi suona sta in testa alla pagina, in libreria e nelle serate: lo riempie stage.js. Altrove non si vede."
+  attr :any, :boolean, required: true, doc: "la pagina ha brani: il posto si tiene da subito"
+
+  def stage(assigns) do
+    ~H"""
+    <section class="stage" id="stage" phx-update="ignore" data-any={@any} aria-label="In ascolto">
+    </section>
+    """
+  end
+
+  @doc "La barra in basso che ne tiene comandi e onda quando la testata esce scorrendo."
+  def dock(assigns) do
+    ~H"""
+    <div class="dock" id="dock" phx-update="ignore" role="region" aria-label="Lettore" hidden></div>
+    """
+  end
+
   @doc "Quanti brani stai guardando, l'ordine e la vista. Con un filtro o una ricerca la stessa riga dice quanti ne restano."
   attr :title, :string, required: true
 
@@ -273,6 +290,7 @@ defmodule A2NWeb.A2NComponents do
     doc: "{bpm, tonalità, titolo}: posizioni per ordinare nel browser"
 
   attr :eager, :boolean, default: false, doc: "copertina chiesta subito (prime righe visibili)"
+  attr :wave, :boolean, default: false, doc: "sul Mac la riga ha la sua onda"
   attr :prev, :any, default: nil, doc: "nella scaletta di una serata, il brano prima"
   attr :added_by, :any, default: nil, doc: "nella serata, l'id di chi ha messo il brano"
 
@@ -313,13 +331,13 @@ defmodule A2NWeb.A2NComponents do
     >
       <button class="go" data-play={@track.id} aria-label={"Ascolta #{@track.title}"}></button>
       <.cover track={@track} eager={@eager} />
-      <.ic :if={@crate} name="play" class="hint" />
+      <.ic :if={@wave} name="play" class="hint" />
       <div class="tx">
         <p class="tt" title={@track.title}><.track_title track={@track} /></p>
         <p class="ar"><.type_line track={@track} /></p>
       </div>
       <%!-- La sua onda in piccolo, solo sul Mac: la disegna il browser (stage.js) --%>
-      <div :if={@crate} class="rwave" id={"w-#{@track.id}"} phx-update="ignore" aria-hidden="true">
+      <div :if={@wave} class="rwave" id={"w-#{@track.id}"} phx-update="ignore" aria-hidden="true">
       </div>
       <p class="dt num">
         <span :if={@track.bpm} class={["bpm", @shift && @level]}>{@track.bpm}<i> BPM</i>{@shift}</span>

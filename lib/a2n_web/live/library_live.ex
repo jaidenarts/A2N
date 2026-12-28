@@ -41,7 +41,8 @@ defmodule A2NWeb.LibraryLive do
 
     ~H"""
     <Layouts.app flash={@flash} current_user={@current_user} nav={@nav} ctx={@ctx} active="libreria">
-      <div class="page">
+      <div class="page staged lib">
+        <.stage any={@tracks != []} />
         <.top_bar user={@me} search />
         <h1 class="h-display">Libreria</h1>
         <.list_header
@@ -57,6 +58,7 @@ defmodule A2NWeb.LibraryLive do
             ctx={@ctx}
             rank={@ranks[t.id]}
             eager={i < 8}
+            wave
           />
         </div>
         <.empty :if={@shown == []} title="Libreria vuota">
@@ -66,6 +68,7 @@ defmodule A2NWeb.LibraryLive do
           </:action>
         </.empty>
         <.empty_filtered />
+        <.dock />
       </div>
     </Layouts.app>
     """

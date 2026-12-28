@@ -90,7 +90,7 @@ defmodule A2NWeb.CrateLive do
       active={"crate-#{@crate.id}"}
     >
       <div
-        class="page crate"
+        class="page staged crate"
         data-dropzone="page"
         data-droptitle={"Rilascia per aggiungere a “#{@crate.name}”"}
         data-dropnote={
@@ -99,15 +99,7 @@ defmodule A2NWeb.CrateLive do
             else: "Vanno anche in libreria, condivisi con #{@other}"
         }
       >
-        <%!-- Sul Mac chi suona sta qui in testa, e nella barra in basso quando questa esce: li riempie stage.js --%>
-        <section
-          class="stage"
-          id="stage"
-          phx-update="ignore"
-          data-any={@tracks != []}
-          aria-label="In ascolto"
-        >
-        </section>
+        <.stage any={@tracks != []} />
         <.strip crate={@crate} tracks={@tracks} id="strip" eager>
           <.link class="round back" navigate={~p"/crate"} aria-label="Torna alle serate"><.ic name="down" /></.link>
         </.strip>
@@ -189,6 +181,7 @@ defmodule A2NWeb.CrateLive do
               track={t}
               ctx={@ctx}
               crate={@crate}
+              wave
               prev={prev}
               added_by={@added_by[t.id]}
               eager={i < 8}
@@ -223,8 +216,7 @@ defmodule A2NWeb.CrateLive do
           Trascina la maniglia di un brano per cambiare l’ordine. Con la tastiera: frecce su e giù sulla maniglia.
         </p>
         <span class="sr" aria-live="polite" id="sortlive"></span>
-        <div class="dock" id="dock" phx-update="ignore" role="region" aria-label="Lettore" hidden>
-        </div>
+        <.dock />
       </div>
     </Layouts.app>
     """
