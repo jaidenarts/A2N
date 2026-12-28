@@ -36,11 +36,11 @@ function visible(el) {
   if (!el?.isConnected) return null
   const r = el.getBoundingClientRect()
   if (!r.width) return null
-  if (el.closest("#mini,#panel")) return r
+  if (el.closest("#mini,#panel,#dock")) return r
   const floor = Math.min(innerHeight, ...$$("#mini:not([hidden]),.tabs").map(x => x.getBoundingClientRect()).filter(x => x.height).map(x => x.top))
   return r.top > -r.height * .4 && r.bottom < floor + r.height * .4 ? r : null
 }
-const spot = () => ["#panel .shot .cover", "#strip .slat.on .cover", "#list .row[aria-current] > .cover", "#mini:not([hidden]) .cover"].map(s => $(s)).find(visible)
+const spot = () => ["#panel .shot .cover", "#stage .shot .cover", "#strip .slat.on .cover", "#list .row[aria-current] > .cover", "#mini:not([hidden]) .cover"].map(s => $(s)).find(visible)
 
 // `pulled`: la card la sta tirando su un dito dalla barra in basso. `calm`: senza movimento, perché il telefono è stato girato
 export function enter(from, {pulled, calm} = {}) {

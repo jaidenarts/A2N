@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import {test} from "node:test"
 import "./browser.mjs"
-const {barAt, countdown, levels, longWidth, openShape, secondsAt} = await import("../../assets/js/a2n/wave.js")
+const {barAt, countdown, levels, longWidth, openShape, rowShape, secondsAt} = await import("../../assets/js/a2n/wave.js")
 
 // Un brano a 120 BPM (una battuta = 2 s) che comincia dopo mezza battuta: l'uno cade a 1,5 s
 const pack = (...bands) => Buffer.from(bands.flatMap(b => Array.from({length: Math.ceil(b.length / 2)}, (_, i) => b[i * 2] | (b[i * 2 + 1] || 0) << 4))).toString("base64")
@@ -74,4 +74,15 @@ test("l'onda della card: sopra le voci, sotto i bassi; senza i sedicesimi non si
   assert.equal(levels(vecchio, 200).length, 1, "un brano vecchio ha solo l'ampiezza"); assert.ok([...levels(vecchio, 200)[0]].every(x => x > 0 && x <= 1))
   // Più barre che sedicesimi, o un brano che comincia dopo mezzo secondo: nessun buco e niente che non sia un numero
   assert.ok(levels(openShape({grid: {...grid, first: .5, dur: 16, n, drops: []}, wave: pack(...[0, 1, 2].map(() => Array(n).fill(9)))}, 16), 500).every(v => v.every(Number.isFinite)))
+})
+
+test("la riga di una serata usa l'onda di una colonna per battuta, allineata al brano", () => {
+  // Attacco di due battiti: la prima colonna è quella d'anticipo, e la seconda comincia sull'uno, a 1,5 s
+  const s = rowShape({grid}, 121.5)
+  assert.equal(s.first + s.step, 1.5); assert.equal(s.step, 2); assert.equal(s.dur, 121.5)
+  assert.deepEqual([...s.near.low], low); assert.deepEqual(s.drops, [])
+  assert.equal(rowShape({grid: {...grid, beat1: 0}}, 121.5).first, .5, "senza anticipo si comincia dall'uno")
+  const [up, bass] = levels(s, 60); assert.equal(up.length, 60); assert.equal(bass.length, 60); assert.ok(Math.max(...bass) === 1)
+  // Mai analizzato: resta l'ampiezza, o niente
+  assert.equal(rowShape({grid: null, peaks: Array(160).fill(9)}, 200).near, null); assert.equal(rowShape({grid: null, peaks: []}, 200), null)
 })

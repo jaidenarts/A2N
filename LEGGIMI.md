@@ -8,9 +8,9 @@ La libreria musicale condivisa di Nicolò e Andrea. Elixir, Phoenix LiveView, As
 - **Regole di spazio**: un brano condiviso ha 72 ore per essere scaricato o messo "In set"; dopo il primo download scade dopo 21 giorni senza uso. "In set" e la presenza in una serata lo proteggono. Avviso push 24 ore prima, poi 7 giorni nel cestino, poi il file viene cancellato dal bucket. I brani personali non scadono.
 - **Proposte**: carichi con "Proponi", all'altro arriva una notifica; lui ascolta e sceglie Accetta (entra in libreria nella sezione scelta) o Passa (resta nella tua lista). "Annulla" per pochi minuti.
 - **La mia lista**: solo tua, non scade.
-- **Serate** (nel codice: crate): in alto le copertine grandi, da scorrere: dove ti fermi parte la canzone. Condivise o solo tue; si riempiono dalla libreria, dalla tua lista o caricando i file dentro; scaletta riordinabile; "Scarica tutta", ZIP, playlist M3U per rekordbox o Serato e "Copia tracklist".
+- **Serate** (nel codice: crate): in alto le copertine grandi, da scorrere: dove ti fermi parte la canzone. Sul Mac, al loro posto, chi suona sta in testa con la sua onda larga, e ogni riga della scaletta ha la sua in piccolo. Condivise o solo tue; si riempiono dalla libreria, dalla tua lista o caricando i file dentro; scaletta riordinabile; "Scarica tutta", ZIP, playlist M3U per rekordbox o Serato e "Copia tracklist".
 - **Carica**: trascini i file sul computer o li scegli dal telefono; titolo, artista, BPM, tonalità (in Camelot) e copertina si leggono dai tag MP3.
-- **Lettore**: il primo tocco fa partire un brano, il secondo ci entra. Sul telefono è una card: si tira su dalla barra in basso, si trascina giù per chiuderla, di lato si cambia brano, toccando la copertina si ferma e riparte. L'onda scorre sotto un cursore fermo: col dito si viaggia nel brano, e vicino a un drop si parte una battuta prima. Sotto c'è cosa viene dopo, con la prova del passaggio; toccando BPM e tonalità si apre cosa ci si mixa. Continua cambiando pagina; sul Mac chi suona resta a fianco della lista.
+- **Lettore**: il primo tocco fa partire un brano, il secondo ci entra. Sul telefono è una card: si tira su dalla barra in basso, si trascina giù per chiuderla, di lato si cambia brano, toccando la copertina si ferma e riparte. L'onda scorre sotto un cursore fermo: col dito si viaggia nel brano, e vicino a un drop si parte una battuta prima. Sotto c'è cosa viene dopo, con la prova del passaggio; toccando BPM e tonalità si apre cosa ci si mixa. Continua cambiando pagina; sul Mac chi suona resta a fianco della lista, e nelle serate in testa alla pagina, con una barra in basso quando si scorre.
 - **Struttura del brano** (battute, drop, onda): la calcola il browser quando carichi un file. I brani caricati prima si completano da soli, alla prima visita da un computer.
 
 ## Primo avvio sul Mac
@@ -83,6 +83,6 @@ Apri il sito in Safari → Condividi → "Aggiungi alla schermata Home". Le noti
 | `lib/a2n/library/` | Brani, crate, regole di scadenza, notifiche |
 | `lib/a2n/workers/` | Lavori di Oban: avvisi, cestino, notifiche push |
 | `lib/a2n_web/live/` | Le pagine (LiveView) |
-| `assets/js/a2n/` | `player.js` (motore), `now.js` (chi suona, nella pagina), `card.js` (dentro il brano, sul telefono), `inside.js` (dentro il brano, su Mac, iPad e in orizzontale), `wave.js` (l'onda), `touch.js` (i gesti col dito), `analysis.js` (la struttura), `rehearsal.js` (prova del passaggio), `hooks.js` (menu, finestre, liste) |
-| `assets/css/` | `a2n.css` (la scala, in cima, e le pagine), `player.css`, `rehearsal.css` |
+| `assets/js/a2n/` | `player.js` (motore), `now.js` (chi suona, nella pagina), `stage.js` (la serata sul Mac), `card.js` (dentro il brano, sul telefono), `inside.js` (dentro il brano, su Mac, iPad e in orizzontale), `wave.js` (l'onda), `touch.js` (i gesti col dito), `analysis.js` (la struttura), `rehearsal.js` (prova del passaggio), `hooks.js` (menu, finestre, liste) |
+| `assets/css/` | `a2n.css` (la scala, in cima, e le pagine), `player.css`, `stage.css` (la serata sul Mac), `rehearsal.css` |
 | `design/` | Prototipo e file del marchio |

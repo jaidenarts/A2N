@@ -313,9 +313,13 @@ defmodule A2NWeb.A2NComponents do
     >
       <button class="go" data-play={@track.id} aria-label={"Ascolta #{@track.title}"}></button>
       <.cover track={@track} eager={@eager} />
+      <.ic :if={@crate} name="play" class="hint" />
       <div class="tx">
         <p class="tt" title={@track.title}><.track_title track={@track} /></p>
         <p class="ar"><.type_line track={@track} /></p>
+      </div>
+      <%!-- La sua onda in piccolo, solo sul Mac: la disegna il browser (stage.js) --%>
+      <div :if={@crate} class="rwave" id={"w-#{@track.id}"} phx-update="ignore" aria-hidden="true">
       </div>
       <p class="dt num">
         <span :if={@track.bpm} class={["bpm", @shift && @level]}>{@track.bpm}<i> BPM</i>{@shift}</span>

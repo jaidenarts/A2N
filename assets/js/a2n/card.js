@@ -12,6 +12,7 @@ import {longWave, longWidth, secondsAt} from "./wave"
 import {findTint, stage, tintOf} from "./tint"
 import {mixSheet, thenHtml} from "./mixes"
 import {drag, trail} from "./touch"
+import {echo} from "./echo"
 
 const SHEET = "cubic-bezier(.32,.72,0,1)", DIM = .5, GAP = 8
 const SHELL = `<div class="reel"></div>
@@ -35,26 +36,6 @@ function spring(el, from, speed, write, k, c) {
   }
   frames.push({transform: write(0)}); el.style.transform = write(0)
   return el.animate(frames, {duration: (frames.length - 1) * 1000 / 60})
-}
-// La foto che prosegue sotto la copertina: la sua parte bassa, specchiata e molto sfocata. Si disegna una volta, piccola, rimpicciolendo e
-// ingrandendo a metà e a doppio. Così a ogni fotogramma non c'è niente da sfocare.
-const echoes = new Map()
-async function echo(t) {
-  const src = t.thumb || t.cover || "/images/duo.jpg"
-  if (!echoes.has(src)) {
-    const img = new Image(); img.src = src; await img.decode()
-    // Un punto della tela vale circa 8 dello schermo. In alto resta un bordo vuoto: lì la luce nasce, sotto la copertina
-    const W = 80, H = 60, top = 10, side = Math.min(img.naturalWidth, img.naturalHeight), draw = (w, h, from, x = 0, y = 0, dw = w, dh = h) => {
-      const c = document.createElement("canvas"), g = c.getContext("2d"); c.width = w; c.height = h; g.imageSmoothingQuality = "high"
-      if (from === img) { g.translate(0, y + dh); g.scale(1, -1); g.drawImage(img, (img.naturalWidth - side) / 2, img.naturalHeight - side * .625, side, side * .625, x, 0, dw, dh) } else g.drawImage(from, 0, 0, w, h)
-      return c
-    }
-    let c = draw(W, H, img, 0, top, W, H - top)
-    for (const k of [2, 4, 8, 4, 2, 1]) c = draw(W / k, Math.round(H / k), c)
-    echoes.set(src, `url(${c.toDataURL()})`)
-    if (echoes.size > 60) echoes.delete(echoes.keys().next().value)
-  }
-  return echoes.get(src)
 }
 const shift = (el, axis) => new DOMMatrix(getComputedStyle(el).transform)[axis]
 

@@ -26,3 +26,18 @@ test("si comincia dal punto scritto nella nota, sennò una battuta prima del dro
   assert.deepEqual(entry({drop: 1, bpm: 120}), {seconds: 0, label: "Dal drop · 0:01", drop: 1})
   assert.deepEqual(entry({}), {seconds: 0, label: "Ascolta dall’inizio"})
 })
+
+test("prima di suonare si vede già chi viene dopo; riordinando la serata cambia, da un'altra lista no", () => {
+  const list = (view, ...ids) => Object.assign(ids.map(id => ({id})), {view}), said = []
+  Player.listen(what => said.push(what))
+  Player.offer({id: 1}, list("crate-a", 1, 2, 3))
+  assert.equal(Player.current(), null); assert.equal(Player.following().id, 2)
+  Player.offer({id: 1}, list("crate-a", 1)); assert.equal(Player.following(), null, "un brano solo non ha un dopo")
+  Player.offer({id: 1}, list("crate-a", 1, 2, 3))
+  // Scelto senza farlo partire: la coda è già la serata
+  Player.choose()
+  assert.equal(Player.current().id, 1); assert.equal(Player.isPlaying(), false); assert.equal(Player.following().id, 2)
+  Player.requeue(list("crate-a", 1, 3, 2)); assert.equal(Player.following().id, 3); assert.ok(said.includes("queue"))
+  Player.requeue(list("crate-b", 1, 2, 3)); assert.equal(Player.following().id, 3, "un'altra serata non tocca la coda")
+  Player.requeue(list("crate-a", 2, 3)); assert.equal(Player.following().id, 3, "tolto il brano che suona, la coda resta")
+})

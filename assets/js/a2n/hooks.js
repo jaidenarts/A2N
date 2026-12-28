@@ -14,7 +14,8 @@ function queueOf(root) {
   const rows = $$("#list [data-track]", root).filter(r => rowVisible(r))
   const ord = {bpm: "--ob", key: "--ok", title: "--ot"}[listState.sort]
   if (ord && $("#list[data-filterable]", root)) rows.sort((a, b) => (+a.style.getPropertyValue(ord) || 0) - (+b.style.getPropertyValue(ord) || 0))
-  return rows.map(r => { try { return JSON.parse(r.dataset.track) } catch (_) { return null } }).filter(Boolean)
+  // `view`: da quale pagina viene la coda, per riconoscerla se poi la scaletta cambia ordine
+  return Object.assign(rows.map(r => { try { return JSON.parse(r.dataset.track) } catch (_) { return null } }).filter(Boolean), {view: $("#app")?.dataset.view})
 }
 
 // Fra quando la pagina si vede e quando si collega passa fino a un secondo (4G, app chiusa da giorni): i

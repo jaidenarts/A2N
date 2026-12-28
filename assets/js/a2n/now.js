@@ -4,10 +4,11 @@ import {$, $$, coverHtml, esc, figures, fmt, nearKeys, RM, titleHtml, typeLine, 
 import * as Player from "./player"
 import {enter, pull} from "./inside"
 import {loadMixes, mixesOf, noMixes, rows} from "./mixes"
-import {deep, tintOf, vivid} from "./tint"
+import {deep, stage, tintOf, vivid} from "./tint"
 import {countdown, trackWave} from "./wave"
 import {drag} from "./touch"
 import {follow, syncCovers} from "./covers"
+import {syncStage} from "./stage"
 
 const wide = matchMedia("(min-width:1280px) and (min-height:501px)")
 // Un brano che non è partito si riprova, non ci si entra
@@ -79,6 +80,7 @@ function showMini(root) {
 }
 
 // ---- Pannello del Mac ----
+// In ogni pagina tranne la serata, dove chi suona sta in testa (stage.js)
 function drawPanel() {
   const p = $("#panel"), t = Player.shown()
   if (!p || !wide.matches) return
@@ -119,9 +121,9 @@ function panelWave() {
 const set = (el, name, value) => { if (el.getAttribute(name) !== value) value === null ? el.removeAttribute(name) : el.setAttribute(name, value) }
 function syncRows(root) {
   const t = Player.current()
-  for (const r of $$("[aria-current].row", root)) if (r.dataset.id !== t?.id) { r.removeAttribute("aria-current"); r.style.removeProperty("--c"); set($(".go", r), "aria-label", "Ascolta " + ($(".tt", r)?.title || "")) }
+  for (const r of $$("[aria-current].row", root)) if (r.dataset.id !== t?.id) { r.removeAttribute("aria-current"); r.style.removeProperty("--c"); r.style.removeProperty("--tone"); set($(".go", r), "aria-label", "Ascolta " + ($(".tt", r)?.title || "")) }
   const r = t && $(`#list .row[data-id="${t.id}"]`, root); if (!r || r.hasAttribute("aria-current")) return
-  r.setAttribute("aria-current", "true"); r.style.setProperty("--c", vivid(tintOf(t))); set($(".go", r), "aria-label", "Apri " + t.title)
+  r.setAttribute("aria-current", "true"); r.style.setProperty("--c", vivid(tintOf(t))); r.style.setProperty("--tone", stage(tintOf(t), t.who).top); set($(".go", r), "aria-label", "Apri " + t.title)
 }
 // Mentre ascolti, le tonalità che reggono il passaggio restano accese: una regola sola nel foglio di stile, nessuna riga toccata
 function lightKeys(t) {
@@ -166,7 +168,10 @@ export function syncPage(root, list) {
   // Condivisione, set e dati possono cambiare mentre il lettore passa da una pagina all'altra
   const cur = Player.current(), row = cur && $(`[data-id="${cur.id}"][data-track],[data-card="${cur.id}"][data-track]`, root)
   if (row) Player.refresh(JSON.parse(row.dataset.track))
-  syncCovers(root); syncRows(root); syncDeck(root); syncIcons(); showMini(root)
+  if ($("#stage", root) && wide.matches) Player.requeue(list)
+  // Tornando da una serata il pannello ricompare: mentre era nascosto la sua onda non si poteva disegnare
+  else if (wide.matches && !$("#panel .track")?.firstChild) panelWave()
+  syncCovers(root); syncRows(root); syncDeck(root); syncStage(root); syncIcons(); showMini(root)
   Player.tick()
 }
 

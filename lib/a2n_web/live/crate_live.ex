@@ -1,7 +1,7 @@
 defmodule A2NWeb.CrateLive do
   @moduledoc """
-  Una serata: la fila delle sue copertine, "Scarica" in primo piano, i brani in ordine. Si accende solo il
-  dato che crea il problema col brano prima. File caricati direttamente dentro, scaletta riordinabile.
+  Una serata: la fila delle sue copertine (sul Mac chi suona, in testa e largo), "Scarica" in primo piano, i
+  brani in ordine. Si accende solo il dato che crea il problema col brano prima. File caricati direttamente dentro, scaletta riordinabile.
   """
   use A2NWeb, :live_view
   import A2NWeb.A2NComponents
@@ -76,6 +76,7 @@ defmodule A2NWeb.CrateLive do
     assigns =
       assigns
       |> assign(:me, Present.owner(%{owner_id: assigns.current_user.id}, assigns.ctx))
+      |> assign(:photo, Present.crate_cover_url(assigns.crate))
       |> assign(:crate_when, Present.crate_when(assigns.crate.date))
       |> assign(:other, A2NWeb.LibraryLive.other_name(assigns.ctx, assigns.current_user))
       |> assign(:uploading, Enum.reject(assigns.uploads.audio.entries, & &1.done?))
@@ -98,10 +99,20 @@ defmodule A2NWeb.CrateLive do
             else: "Vanno anche in libreria, condivisi con #{@other}"
         }
       >
+        <%!-- Sul Mac chi suona sta qui in testa, e nella barra in basso quando questa esce: li riempie stage.js --%>
+        <section
+          class="stage"
+          id="stage"
+          phx-update="ignore"
+          data-any={@tracks != []}
+          aria-label="In ascolto"
+        >
+        </section>
         <.strip crate={@crate} tracks={@tracks} id="strip" eager>
           <.link class="round back" navigate={~p"/crate"} aria-label="Torna alle serate"><.ic name="down" /></.link>
         </.strip>
         <header class="chead">
+          <img :if={@photo} class="cphoto" src={@photo} alt="" decoding="async" />
           <h1 class="h-display">{@crate.name}</h1>
           <div class="when lede num">
             <form id="crate-date" phx-change="crate_date">
@@ -212,6 +223,8 @@ defmodule A2NWeb.CrateLive do
           Trascina la maniglia di un brano per cambiare l’ordine. Con la tastiera: frecce su e giù sulla maniglia.
         </p>
         <span class="sr" aria-live="polite" id="sortlive"></span>
+        <div class="dock" id="dock" phx-update="ignore" role="region" aria-label="Lettore" hidden>
+        </div>
       </div>
     </Layouts.app>
     """

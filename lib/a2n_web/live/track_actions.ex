@@ -31,6 +31,28 @@ defmodule A2NWeb.TrackActions do
     end
   end
 
+  # Le onde in piccolo delle righe di una serata, tutte insieme: una colonna per battuta, circa mezzo KB a brano.
+  # Chi non è mai stato analizzato ha solo l'ampiezza.
+  def handle("waves", %{"ids" => ids}, socket) when is_list(ids) do
+    ids = for id <- Enum.take(ids, 500), {:ok, uuid} <- [Ecto.UUID.cast(id)], do: uuid
+
+    waves =
+      if ids == [] do
+        []
+      else
+        Track
+        |> Ash.Query.filter(id in ^ids)
+        |> Ash.Query.select([:id, :grid, :peaks])
+        |> Ash.read!(actor: me(socket))
+        |> Enum.map(fn t ->
+          grid = t.grid && Map.take(t.grid, ~w(bpm first beat1 dur bars m))
+          %{id: t.id, grid: grid, peaks: if(grid, do: [], else: t.peaks || [])}
+        end)
+      end
+
+    {:reply, %{waves: waves}, socket}
+  end
+
   # Il file caricato, con tag e copertina, per rifare i dati di un brano di prima: non conta come download
   def handle("source_url", %{"id" => id}, socket) do
     case get_track(id, socket) do

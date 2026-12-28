@@ -30,7 +30,8 @@ export const position = () => ready() ? audio.currentTime : startAt
 export const broken = () => !!cur && !switching && (loaded !== cur.id || !!audio.error)
 const moving = () => !!cur && !switching && !waiting && !stopped()
 
-// "track" cambia brano, "state" parte o si ferma, "shape" arriva l'onda, "data" cambiano i dati del brano, "tick" il tempo va
+// "track" cambia brano, "state" parte o si ferma, "shape" arriva l'onda, "data" cambiano i dati del brano, "queue" l'ordine di chi
+// viene dopo, "tick" il tempo va
 const listeners = new Set()
 export const listen = fn => listeners.add(fn)
 const emit = what => { for (const fn of listeners) fn(what) }
@@ -105,6 +106,23 @@ export const beside = (id, d) => { const i = queue.findIndex(t => t.id === id); 
 const around = d => beside(cur?.id, d)
 export const next = () => around(1)
 export const previous = () => around(-1)
+// Chi viene dopo il brano mostrato: prima di suonare, quello dopo nella lista da cui partirebbe
+export const following = () => {
+  if (cur) return next()
+  const {track, list} = offered || {}, i = list?.findIndex(t => t.id === track.id) ?? -1
+  return i < 0 || list.length < 2 ? null : list[(i + 1) % list.length]
+}
+// Il brano mostrato diventa quello scelto, ma non parte: ci si può spostare dentro, o provarne il passaggio
+export function choose() {
+  if (cur || !offered) return
+  queue = offered.list; cur = offered.track; startAt = 0
+  emit("track"); align(); tick(); loadShape(cur)
+}
+// La scaletta da cui si sta ascoltando ha cambiato ordine: dopo viene chi si vede dopo
+export function requeue(list) {
+  if (!cur || !list.view || queue.view !== list.view || !list.some(t => t.id === cur.id) || list.map(t => t.id).join() === queue.map(t => t.id).join()) return
+  queue = list; emit("queue")
+}
 export const upcoming = n => { const i = queue.findIndex(t => t.id === cur?.id); return i < 0 ? [] : Array.from({length: Math.min(n, queue.length - 1)}, (_, k) => queue[(i + k + 1) % queue.length]) }
 export const inQueue = id => queue.find(t => t.id === id)
 
@@ -231,8 +249,9 @@ export function refresh(track) {
 // Qui si rimettono d'accordo con l'audio: a ogni partenza, pausa o salto, e quando si staccano di più di 45 ms.
 // Ritorna come staccarsi: chi esce di scena si ferma dov'è, non salta all'inizio del brano nuovo.
 const riders = new Set()
-export function ride(el, from, to, seconds) {
-  const a = el.animate([{transform: from}, {transform: to}], {duration: Math.max(1, seconds * 1000), fill: "both"})
+// `stops`: le tappe in mezzo, [a che punto del brano, dove]
+export function ride(el, from, to, seconds, stops = []) {
+  const a = el.animate([{transform: from}, ...stops.map(([offset, transform]) => ({offset, transform})), {transform: to}], {duration: Math.max(1, seconds * 1000), fill: "both"})
   a.pause()
   riders.add(a)
   follow(a, true)

@@ -1,5 +1,5 @@
 // Cosa mettere dopo: i brani che si mixano con quello in ascolto, la coda, e la prova del passaggio.
-import {$, bpmDelta, coverHtml, esc, nearKeys, passage, sheet, titleHtml, toast, use} from "./ui"
+import {$, bpmDelta, closeMenu, coverHtml, esc, nearKeys, passage, sheet, titleHtml, toast, use} from "./ui"
 import {audioContext} from "./audio_context"
 import * as Player from "./player"
 
@@ -46,12 +46,17 @@ export function noMixes(t, but) {
 
 // Nella card del telefono non c'è posto per l'elenco: è un foglio, coi numeri entro cui il passaggio regge
 let shut = null
-export function mixSheet(t) {
+// Lo stesso elenco sul Mac sta in un riquadro accanto ai BPM (stage.js)
+export function mixList(m, t) {
   const near = nearKeys(t.key), range = [t.bpm && `Da ${Math.ceil(t.bpm * .94)} a ${Math.floor(t.bpm * 1.06)} BPM`, near.length && [near[0], near[1], t.key].join(", ") + ` o ${near[2]}`].filter(Boolean).join(" · ")
-  sheet(`<h2>Si mixa con</h2>${range ? `<p class="num">${esc(range)}</p>` : ""}<div data-mixed><p class="note">Cerco in libreria…</p></div>`, (m, close) => {
-    const box = $("[data-mixed]", m), show = list => { box.innerHTML = list.length ? rows(t, list, true) : `<p class="note">${noMixes(t)}</p>` }
+  $("h2", m).insertAdjacentHTML("afterend", `${range ? `<p class="num">${esc(range)}</p>` : ""}<div data-mixed><p class="note">Cerco in libreria…</p></div>`)
+  const box = $("[data-mixed]", m), show = list => { box.innerHTML = list.length ? rows(t, list, true) : `<p class="note">${noMixes(t)}</p>` }
+  if (mixesOf(t)) show(mixesOf(t)); else loadMixes(t).then(show).catch(() => { $(".note", box).textContent = "Non riesco a cercarli: riprova quando torni in linea." })
+}
+export function mixSheet(t) {
+  sheet("<h2>Si mixa con</h2>", (m, close) => {
+    mixList(m, t)
     shut = close
-    if (mixesOf(t)) show(mixesOf(t)); else loadMixes(t).then(show).catch(() => { $(".note", box).textContent = "Non riesco a cercarli: riprova quando torni in linea." })
     // Il menu delle serate esce dal basso anche lui: uno alla volta
     m.addEventListener("click", e => { if (e.target.closest("[data-addnext]")) close() })
   })
@@ -60,9 +65,16 @@ Player.listen(what => { if (what === "track") { shut?.(); shut = null } })
 
 document.addEventListener("click", e => {
   const b = e.target.closest?.("[data-next],[data-trymix],[data-addnext]"); if (!b) return
+  // Prima di suonare la serata mostra già cosa viene dopo: il brano mostrato diventa quello da cui si passa
+  if ($("#stage")) Player.choose()
   if (b.dataset.trymix) return tryMix(b)
   const t = find(b.dataset.next || b.dataset.addnext); if (!t) return
-  if (b.dataset.addnext) return window.A2N_PAGE?.crateSub(b, t)
+  // Il menu delle serate prende il posto del riquadro da cui si sceglie: si apre dallo stesso pulsante
+  if (b.dataset.addnext) {
+    const from = b.closest(".pop") && $("[data-mixpop]")
+    if (from) closeMenu(true)
+    return window.A2N_PAGE?.crateSub(from || b, t)
+  }
   Player.play(t, Player.inQueue(t.id) ? null : mixesOf(Player.current()))
 })
 

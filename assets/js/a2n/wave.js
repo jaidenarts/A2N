@@ -128,10 +128,14 @@ export function levels(s, n) {
   return [bars(k => Math.min(15, mid[k] * .72 + high[k] * .42)), bars(k => low[k])]
 }
 // Due strisce uguali, il passato nel colore della copertina e il futuro bianco: chi le mostra le taglia al cursore. Sono fatte di
-// tele affiancate, perché una sola sarebbe più larga di quanto un telefono accetti. I drop sono segnati sull'asse
-export function longWave(s, dur, h, {accent, low, pale}) {
-  if (!s?.amp) return null
-  const dpr = ratio(), wide = Math.round(2 * dpr), pitch = wide + Math.max(1, Math.round(dpr)), n = Math.max(1, Math.floor(longWidth(dur) * dpr / pitch))
+// tele affiancate, perché una sola sarebbe più larga di quanto un telefono accetti. I drop sono segnati sull'asse.
+// `soft`: nelle righe di una serata, dove il futuro non deve gridare
+const pace = dpr => Math.round(2 * dpr) + Math.max(1, Math.round(dpr))
+export function longWave(s, dur, h, colors) {
+  return s?.amp ? strips(s, Math.max(1, Math.floor(longWidth(dur) * ratio() / pace(ratio()))), h, colors) : null
+}
+function strips(s, n, h, {accent, low, pale}, soft) {
+  const dpr = ratio(), wide = Math.round(2 * dpr), pitch = pace(dpr)
   const [up, bass] = levels(s, n), H = Math.round(h * dpr), axis = Math.round(H * .62), deep = H - axis - Math.round(dpr), TILE = 170
   const strip = (above, below) => {
     const box = document.createElement("div"); box.className = "tape"
@@ -145,13 +149,33 @@ export function longWave(s, dur, h, {accent, low, pale}) {
       // Il riflesso è più spento dei bassi veri: non deve sembrare un dato
       x.fillStyle = below; x.globalAlpha = bass ? 1 : .4; x.fill(under); x.globalAlpha = 1
       x.fillStyle = WHITE
-      for (const d of s.drops) x.fillRect(Math.round(d.at / s.dur * n * pitch - 1.5 * dpr) - from * pitch, axis - Math.round(4 * dpr), Math.round(3 * dpr), Math.round(9 * dpr))
+      if (!soft) for (const d of s.drops) x.fillRect(Math.round(d.at / s.dur * n * pitch - 1.5 * dpr) - from * pitch, axis - Math.round(4 * dpr), Math.round(3 * dpr), Math.round(9 * dpr))
       box.append(c)
     }
     return box
   }
   const past = (x, axis) => { const g = x.createLinearGradient(0, 0, 0, axis); g.addColorStop(0, accent); g.addColorStop(1, low); return g }
-  return {w: n * pitch / dpr, played: strip(past, pale), coming: strip(() => WHITE, `rgba(${INK},.58)`)}
+  return {w: n * pitch / dpr, played: strip(past, pale), coming: strip(() => soft ? `rgba(${INK},.44)` : WHITE, `rgba(${INK},${soft ? .22 : .58})`)}
+}
+// Sul Mac, nella serata: il brano sta tutto nel riquadro e si muove il cursore. `ride` lo fa andare col brano; senza, l'onda è tutta da
+// ascoltare
+export function wideWave(box, s, colors, {ride, soft} = {}) {
+  box.replaceChildren()
+  const w = box.clientWidth, h = box.clientHeight, dpr = ratio(), pitch = pace(dpr), n = Math.floor((w * dpr + pitch - Math.round(2 * dpr)) / pitch)
+  if (!h || n < 1 || !s?.amp) return
+  const {played, coming} = strips(s, n, h, colors, soft)
+  if (!ride) return box.append(coming)
+  for (const [strip, from, to] of [[coming, 0, w], [played, -w, 0]]) {
+    const cut = document.createElement("div"); cut.className = "clip"; cut.append(strip); box.append(cut)
+    ride(cut, `translateX(${from}px)`, `translateX(${to}px)`, s.dur); ride(strip, `translateX(${-from}px)`, `translateX(${-to}px)`, s.dur)
+  }
+}
+// L'onda di una riga: quella salvata con una colonna per battuta (analysis.js), che pesa un decimo dell'altra. Prima dell'uno ce n'è una
+// in più se il brano comincia con almeno due battiti d'anticipo
+export function rowShape({grid: g, peaks}, dur) {
+  if (!g?.bars) return openShape({peaks}, dur)
+  const bar = 240 / g.bpm, lead = g.beat1 >= 2 ? 1 : 0
+  return {amp: true, near: unpack(g.bars, g.m), n: g.m, step: bar, first: g.first + g.beat1 * bar / 4 - lead * bar, dur: g.dur, drops: []}
 }
 
 // ---- Da vicino ----

@@ -86,6 +86,29 @@ export function closeMenu(instant) {
 }
 function outside(e) { if (openMenuEl && !openMenuEl.contains(e.target) && !(menuAnchor && menuAnchor.contains(e.target))) closeMenu() }
 
+// Sul computer si apre accanto al pulsante, dalla parte dove c'è posto
+function beside(m, anchor, end) {
+  const r = anchor.getBoundingClientRect(), mw = m.offsetWidth, mh = m.offsetHeight
+  const right = end || r.left + mw > innerWidth - 10, above = r.bottom + mh + 8 > innerHeight - 10
+  m.style.left = (right ? Math.max(10, r.right - mw) : r.left) + "px"
+  m.style.top = (above ? Math.max(10, r.top - mh - 6) : r.bottom + 6) + "px"
+  m.style.setProperty("--to", `${above ? "bottom" : "top"} ${right ? "right" : "left"}`)
+}
+function opened(m, anchor) {
+  openMenuEl = m; menuAnchor = anchor; anchor.setAttribute("aria-expanded", "true")
+  document.addEventListener("pointerdown", outside, true)
+}
+// Un riquadro con dentro altro che un menu, sul computer: si apre e si chiude come un menu
+export function openPop(anchor, title, fill) {
+  if (menuAnchor === anchor && openMenuEl) return closeMenu()
+  closeMenu(true)
+  const m = document.createElement("div"); m.className = "pop"; m.tabIndex = -1; m.innerHTML = `<h2>${esc(title)}</h2>`
+  m.setAttribute("role", "dialog"); m.setAttribute("aria-label", title)
+  fill(m); document.body.append(m); beside(m, anchor, true)
+  m.addEventListener("keydown", e => { if (e.key === "Escape") { e.stopPropagation(); closeMenu(); anchor.focus({preventScroll: true}) } })
+  opened(m, anchor); m.focus({preventScroll: true, focusVisible: false})
+}
+
 // items: [{label, icon?, on?, danger?, run?}] | "-" ; un item senza run è un'etichetta
 export function openMenu(anchor, items, head = "") {
   if (menuAnchor === anchor && openMenuEl) return closeMenu()
@@ -99,12 +122,7 @@ export function openMenu(anchor, items, head = "") {
     m.className = "sheet"; m.innerHTML = head + html
     document.body.append(m)
   } else {
-    m.className = "menu"; m.innerHTML = html; document.body.append(m)
-    const r = anchor.getBoundingClientRect(), mw = m.offsetWidth, mh = m.offsetHeight
-    const right = r.left + mw > innerWidth - 10, above = r.bottom + mh + 8 > innerHeight - 10
-    m.style.left = (right ? Math.max(10, r.right - mw) : r.left) + "px"
-    m.style.top = (above ? Math.max(10, r.top - mh - 6) : r.bottom + 6) + "px"
-    m.style.setProperty("--to", `${above ? "bottom" : "top"} ${right ? "right" : "left"}`)
+    m.className = "menu"; m.innerHTML = html; document.body.append(m); beside(m, anchor)
   }
   const btns = $$("button", m)
   btns.forEach((b, i) => { b.onclick = e => { closeMenu(); acts[i].run(e) } })
@@ -115,8 +133,7 @@ export function openMenu(anchor, items, head = "") {
     if (e.key === "Escape") { e.stopPropagation(); closeMenu(); anchor.focus({preventScroll: true}) }
     if (e.key === "Tab") closeMenu()
   })
-  openMenuEl = m; menuAnchor = anchor; anchor.setAttribute("aria-expanded", "true")
-  document.addEventListener("pointerdown", outside, true)
+  opened(m, anchor)
   btns[0]?.focus({preventScroll: true, focusVisible: false})
 }
 

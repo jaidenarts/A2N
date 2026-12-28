@@ -4,6 +4,7 @@
 @import "./reset.css";
 @import "./a2n.css";
 @import "./player.css";
+@import "./stage.css";
 @import "./rehearsal.css";
 
 [data-phx-session], [data-phx-teleported-src] { display: contents }
