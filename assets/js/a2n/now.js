@@ -35,10 +35,7 @@ function drawMini(t) {
   if (mini.key === key) return
   mini.key = key
   handle(mini)
-  const tone = stage(tintOf(t), t.who)
-  mini.style.setProperty("--c", vivid(tintOf(t))); mini.style.setProperty("--deep", deep(tintOf(t))); mini.style.setProperty("--accent", tone.accent)
-  // In cima alla Libreria la pagina prende il colore di chi suona (library.css)
-  document.body.style.setProperty("--playing", tone.top)
+  mini.style.setProperty("--c", vivid(tintOf(t))); mini.style.setProperty("--deep", deep(tintOf(t))); mini.style.setProperty("--accent", stage(tintOf(t), t.who).accent)
   redraw(mini, `<div class="line"><i></i></div><button class="go" data-enter aria-label="Apri ${esc(t.title)}"></button>${coverHtml(t)}
     <div class="tx"><p class="tt">${titleHtml(t)}</p><p class="ar">${typeLine(t)}</p></div>
     <button class="play small" data-toggle aria-label="${on ? "Pausa" : "Ascolta"}">${use(on ? "pause" : "play")}</button><div class="band" aria-hidden="true"></div>`)

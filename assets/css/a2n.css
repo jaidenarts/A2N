@@ -1,7 +1,7 @@
 /*
   A2N. Una regola sola: fuori le copertine, dentro l'onda. Elenchi su fondo neutro, foto senza niente scritto sopra, nomi
   e dati. Il colore vuol dire "sta suonando": barra, pannello e card del brano prendono quello della copertina, che si
-  scioglie nel fondo; lì, e solo lì, si vede l'onda (player.css). Sul telefono lo prende anche la cima della Libreria (library.css).
+  scioglie nel fondo; lì, e solo lì, si vede l'onda (player.css).
 
   La scala, senza eccezioni:
     testi    12 14 15 16 22 24 30 46 (sul computer 17 48 76)      pesi 400 e 600
@@ -35,7 +35,7 @@
   --c:var(--ink);--duo:url("/images/duo.jpg");
   --font:'Instrument Sans',ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif;
   --tap:120ms;--show:200ms;--move:320ms;--out:cubic-bezier(.23,1,.32,1);--sheet:cubic-bezier(.32,.72,0,1);
-  --sb:env(safe-area-inset-bottom,0px);--st:env(safe-area-inset-top,0px);--side:232px;--panel:420px;--pad:max(16px,env(safe-area-inset-left,0px),env(safe-area-inset-right,0px));--tabs:56px;
+  --sb:env(safe-area-inset-bottom,0px);--st:env(safe-area-inset-top,0px);--side:232px;--panel:420px;--pad:max(16px,env(safe-area-inset-left,0px),env(safe-area-inset-right,0px));--tabs:calc(50px + max(0px,6px - var(--sb)));
   /* Il posto che prende la barra di chi suona, coi suoi margini */
   --bar:80px;
 }
@@ -132,8 +132,9 @@ select{-webkit-appearance:none;appearance:none}
 .search input::placeholder,.modal ::placeholder,.file ::placeholder,.auth ::placeholder,.pnote ::placeholder{color:var(--ink-3);opacity:1}
 .search input::-webkit-search-cancel-button{display:none}
 .search .ib{position:absolute;right:0;top:0}
-.tabs{position:fixed;z-index:20;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(5,1fr);height:calc(var(--tabs) + var(--sb));padding:0 8px var(--sb);background:var(--bg)}
-.tabs a{position:relative;display:grid;grid-template-rows:24px auto;place-content:center;justify-items:center;font-size:12px;line-height:1.2;color:var(--ink-3)}
+.tabs{position:fixed;z-index:20;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(5,1fr);height:calc(var(--tabs) + var(--sb));padding:0 8px max(var(--sb),6px);background:var(--bg)}
+/* Le scritte stanno subito sopra la fascia dell'indicatore Home, come in Spotify; dove quella fascia non c'è restano 6 punti */
+.tabs a{position:relative;display:grid;grid-template-rows:24px auto;place-content:end center;justify-items:center;font-size:12px;line-height:1.2;color:var(--ink-3)}
 .tabs a>*{pointer-events:none}
 .lb{margin-top:4px}
 .tabs svg{width:24px;height:24px}
