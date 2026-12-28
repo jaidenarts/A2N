@@ -8,7 +8,7 @@
 // Si muove solo con transform e opacity, e parte sempre da ciò che si vede in quel momento: si può cambiare idea a metà.
 import {$, $$, coverUrl, esc, fmt, RM, still, titleHtml, typeLine, use} from "./ui"
 import * as Player from "./player"
-import {longWave, longWidth, secondsAt} from "./wave"
+import {longWave, longWidth} from "./wave"
 import {findTint, stage, tintOf} from "./tint"
 import {mixSheet, thenHtml} from "./mixes"
 import {drag, trail} from "./touch"
@@ -94,9 +94,9 @@ export function card({el, dim, pulled, calm, shut, leave}) {
   const middle = () => { const dpr = devicePixelRatio || 1; return Math.floor(L / 2 * dpr) / dpr }
   function tape(me) {
     if (!me.box.isConnected || !L) return
-    const line = $(".long", me.box), s = Player.shapeOf(me.t.id), dur = s?.dur || me.t.dur || 0, key = [!!s, dur, L, line.clientHeight, me.colors.accent, s?.drops.length].join()
+    const line = $(".long", me.box), s = Player.shapeOf(me.t.id), dur = s?.dur || me.t.dur || 0, key = [!!s, dur, L, line.clientHeight, me.colors.accent].join()
     if (me.drawn === key) return
-    me.drawn = key; me.dur = dur; me.shape = s; loose(me)
+    me.drawn = key; me.dur = dur; loose(me)
     const wave = longWave(s, dur, line.clientHeight, me.colors), mid = middle(); me.w = wave?.w || longWidth(dur)
     line.style.setProperty("--mid", `${mid}px`)
     // Finché l'onda non arriva, o se il brano non ce l'ha, resta la sua linea: lunga quanto il brano, quindi dice lo stesso dove sei
@@ -233,12 +233,7 @@ export function card({el, dim, pulled, calm, shut, leave}) {
       const line = $(".long", now.box); rise(Math.min(245, line.offsetTop + line.clientHeight * .62 - 90)); line.focus({preventScroll: true, focusVisible: false})
     },
     move(at) { if (!on) return; this.trail.add(at); this.to(this.at - (at - this.from) * now.dur / now.w) },
-    // Un drop col dito non si prende giusto: vicino ci si aggancia, una battuta prima
-    to(seconds) {
-      this.t = Math.max(0, Math.min(now.dur - .5, seconds))
-      const s = now.shape || {drops: [], dur: now.dur}, hit = secondsAt(s, this.t / s.dur, now.w)
-      el.classList.toggle("caught", Math.abs(hit - this.t) > .001 && this.t < s.dur - .5); this.hit = hit; Player.hold(hit)
-    },
+    to(seconds) { this.moved = true; this.t = Math.max(0, Math.min(now.dur - .5, seconds)); Player.hold(this.t) },
     end(cut) {
       if (!on) return
       let v = -this.trail.speed() * 1000 * now.dur / now.w, last = performance.now()
@@ -251,9 +246,9 @@ export function card({el, dim, pulled, calm, shut, leave}) {
       coast = requestAnimationFrame(step)
     },
     // Si ferma qui: il brano salta al punto sotto il cursore
-    stop() { if (on) { const to = this.hit; this.off(); Player.release(to ?? null) } },
+    stop() { if (on) { const to = this.moved ? this.t : null; this.off(); Player.release(to) } },
     drop() { if (on) { this.off(); Player.release(null) } },
-    off() { on = false; this.hit = undefined; cancelAnimationFrame(coast); el.classList.remove("travel", "caught"); rise(0) }
+    off() { on = this.moved = false; cancelAnimationFrame(coast); el.classList.remove("travel"); rise(0) }
   }
 
   // Il dito che si appoggia ferma l'onda lanciata, ovunque cada: riparte da lì

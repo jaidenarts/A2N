@@ -25,11 +25,8 @@ export function openShape({grid: g, wave, peaks}, dur) {
   return amp && dur > 0 ? {bar: dur / 110, dur, drops: [], near: null, amp, bass: null} : null
 }
 
-// Dal punto toccato al secondo. Con `width`, sulla card del telefono, a meno di 10 punti da un drop ci si aggancia, una battuta prima
-export function secondsAt(s, fraction, width) {
-  const drop = width && s.drops.find(d => Math.abs(d.at / s.dur - fraction) * width < 10)
-  return Math.max(0, drop ? drop.at - s.bar : Math.min(s.dur - .5, fraction * s.dur))
-}
+// Dal punto toccato al secondo
+export const secondsAt = (s, fraction) => Math.max(0, Math.min(s.dur - .5, fraction * s.dur))
 
 const canvas = (w, h, dpr) => {
   const c = document.createElement("canvas")
@@ -110,12 +107,12 @@ export function levels(s, n) {
 }
 // Due strisce uguali, il passato nel colore della copertina e il futuro bianco: chi le mostra le taglia al cursore. Sono fatte di
 // tele affiancate, perché una sola sarebbe più larga di quanto un telefono accetti.
-// `marks`: i drop segnati sull'asse, solo sulla card del telefono. `soft`: nelle righe di una serata, dove il futuro non deve gridare
+// `soft`: nelle righe di una serata, dove il futuro non deve gridare
 const pace = dpr => Math.round(2 * dpr) + Math.max(1, Math.round(dpr))
 export function longWave(s, dur, h, colors) {
-  return s?.amp ? strips(s, Math.max(1, Math.floor(longWidth(dur) * ratio() / pace(ratio()))), h, colors, {marks: true}) : null
+  return s?.amp ? strips(s, Math.max(1, Math.floor(longWidth(dur) * ratio() / pace(ratio()))), h, colors) : null
 }
-function strips(s, n, h, {accent, low, pale}, {soft, marks} = {}) {
+function strips(s, n, h, {accent, low, pale}, soft) {
   const dpr = ratio(), wide = Math.round(2 * dpr), pitch = pace(dpr)
   const [up, bass] = levels(s, n), H = Math.round(h * dpr), axis = Math.round(H * .62), deep = H - axis - Math.round(dpr), TILE = 170
   const strip = (above, below) => {
@@ -129,8 +126,6 @@ function strips(s, n, h, {accent, low, pale}, {soft, marks} = {}) {
       x.fillStyle = above(x, axis); x.fill(over)
       // Il riflesso è più spento dei bassi veri: non deve sembrare un dato
       x.fillStyle = below; x.globalAlpha = bass ? 1 : .4; x.fill(under); x.globalAlpha = 1
-      x.fillStyle = WHITE
-      if (marks) for (const d of s.drops) x.fillRect(Math.round(d.at / s.dur * n * pitch - 1.5 * dpr) - from * pitch, axis - Math.round(4 * dpr), Math.round(3 * dpr), Math.round(9 * dpr))
       box.append(c)
     }
     return box
@@ -144,7 +139,7 @@ export function wideWave(box, s, colors, {ride, soft} = {}) {
   box.replaceChildren()
   const w = box.clientWidth, h = box.clientHeight, dpr = ratio(), pitch = pace(dpr), n = Math.floor((w * dpr + pitch - Math.round(2 * dpr)) / pitch)
   if (!h || n < 1 || !s?.amp) return
-  const {played, coming} = strips(s, n, h, colors, {soft})
+  const {played, coming} = strips(s, n, h, colors, soft)
   if (!ride) return box.append(coming)
   for (const [strip, from, to] of [[coming, 0, w], [played, -w, 0]]) {
     const cut = document.createElement("div"); cut.className = "clip"; cut.append(strip); box.append(cut)
