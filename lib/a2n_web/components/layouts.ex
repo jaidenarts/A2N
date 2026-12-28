@@ -113,6 +113,7 @@ defmodule A2NWeb.Layouts do
       <main class="main" id="main">
         <div id="view">{render_slot(@inner_block)}</div>
       </main>
+      <div class="edge m-only" aria-hidden="true"></div>
     </div>
     <nav class="tabs" id="tabs" aria-label="Sezioni">
       <.tab to={~p"/"} id="libreria" active={@active} icon="lib" label="Libreria" />

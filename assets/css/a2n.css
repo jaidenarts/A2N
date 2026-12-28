@@ -440,6 +440,10 @@ html.vp-short{--sb:0px}
 
 /* ---- Solo telefono: anche in orizzontale, dove un iPhone è più largo di 860 ma sempre basso ---- */
 @media (max-width:860px),(max-height:500px){
+  /* Nell'app installata iOS sfoca quello che sta sotto l'ora, se in cima non trova un elemento fermo e opaco. Dev'essere un elemento
+     vero, non uno pseudo-elemento, e se ne devono vedere almeno 6 punti: 4 non bastano (iOS 27) */
+  .edge{position:fixed;z-index:1;inset:0 0 auto;height:calc(8px + var(--st));background:var(--bg);pointer-events:none}
+  .crate .strip{margin-top:4px}
   .search{position:absolute;z-index:2;inset:0 12px 0 0;opacity:0;visibility:hidden;transition:opacity var(--show) ease,visibility 0s var(--show)}
   .search.open{opacity:1;visibility:visible;transition-delay:0s}
   .picker .search{position:relative;inset:auto;opacity:1;visibility:visible}
