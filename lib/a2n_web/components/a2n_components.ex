@@ -184,7 +184,7 @@ defmodule A2NWeb.A2NComponents do
     """
   end
 
-  @doc "Sul Mac chi suona sta in testa alla pagina, in libreria e nelle serate: lo riempie stage.js. Altrove non si vede."
+  @doc "Sul Mac chi suona sta in testa alle liste (Libreria, La mia lista, serate): lo riempie stage.js. Altrove non si vede."
   attr :any, :boolean, required: true, doc: "la pagina ha brani: il posto si tiene da subito"
 
   def stage(assigns) do

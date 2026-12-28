@@ -80,7 +80,7 @@ function showMini(root) {
 }
 
 // ---- Pannello del Mac ----
-// In ogni pagina tranne libreria e serate, dove chi suona sta in testa (stage.js)
+// Nelle pagine senza una lista da ascoltare: dove c'è, chi suona sta in testa (stage.js)
 function drawPanel() {
   const p = $("#panel"), t = Player.shown()
   if (!p || !wide.matches) return
@@ -168,9 +168,9 @@ export function syncPage(root, list) {
   // Condivisione, set e dati possono cambiare mentre il lettore passa da una pagina all'altra
   const cur = Player.current(), row = cur && $(`[data-id="${cur.id}"][data-track],[data-card="${cur.id}"][data-track]`, root)
   if (row) Player.refresh(JSON.parse(row.dataset.track))
-  // Solo la scaletta: in libreria una ricerca o un filtro non cambiano chi viene dopo
+  // Solo la scaletta: nelle altre liste una ricerca o un filtro non cambiano chi viene dopo
   if (wide.matches && $("#stage + .strip", root)) Player.requeue(list)
-  // Uscendo da libreria e serate il pannello ricompare: mentre era nascosto la sua onda non si poteva disegnare
+  // Uscendo dalle liste il pannello ricompare: mentre era nascosto la sua onda non si poteva disegnare
   if (wide.matches && !$("#stage", root) && !$("#panel .track")?.firstChild) panelWave()
   syncCovers(root); syncRows(root); syncDeck(root); syncStage(root); syncIcons(); showMini(root)
   Player.tick()

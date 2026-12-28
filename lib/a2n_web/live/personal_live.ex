@@ -28,7 +28,8 @@ defmodule A2NWeb.PersonalLive do
 
     ~H"""
     <Layouts.app flash={@flash} current_user={@current_user} nav={@nav} ctx={@ctx} active="personale">
-      <div class="page">
+      <div class="page staged lib">
+        <.stage any={@tracks != []} />
         <.top_bar user={@me} search />
         <h1 class="h-display">La mia lista</h1>
         <p class="lede">Solo tua. Qui i brani non scadono.</p>
@@ -48,6 +49,7 @@ defmodule A2NWeb.PersonalLive do
             ctx={@ctx}
             rank={@ranks[t.id]}
             eager={i < 8}
+            wave
           />
         </div>
         <.empty :if={@shown == []} title="Ancora niente">
@@ -57,6 +59,7 @@ defmodule A2NWeb.PersonalLive do
           </:action>
         </.empty>
         <.empty_filtered />
+        <.dock />
       </div>
     </Layouts.app>
     """

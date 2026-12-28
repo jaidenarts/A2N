@@ -1,5 +1,5 @@
 defmodule A2NWeb.CrateStageTest do
-  @moduledoc "Libreria e serate sul Mac: il server mette i riquadri di chi suona e dà le onde in piccolo delle righe."
+  @moduledoc "Le liste sul Mac (Libreria, La mia lista, serate): il server mette i riquadri di chi suona e dà le onde in piccolo delle righe."
   use A2NWeb.ConnCase, async: false
   import A2N.Fixtures
   import Phoenix.LiveViewTest
@@ -34,16 +34,23 @@ defmodule A2NWeb.CrateStageTest do
     assert has_element?(view, "#dock[hidden][phx-update=ignore]")
     assert has_element?(view, "#t-#{t.id} > #w-#{t.id}.rwave[phx-update=ignore]")
 
-    # La libreria è fatta allo stesso modo
+    # Libreria e La mia lista sono fatte allo stesso modo
     {:ok, view, _} = live(conn, "/")
     assert has_element?(view, ".lib > #stage[data-any][phx-update=ignore]")
     assert has_element?(view, "#dock[hidden][phx-update=ignore]")
     assert has_element?(view, "#t-#{t.id} > #w-#{t.id}.rwave[phx-update=ignore]")
 
-    # Le altre pagine no: lì chi suona sta nel pannello
+    {:ok, view, _} = live(conn, "/personale")
+    # Vuota: il posto della testata non si tiene
+    refute has_element?(view, "#stage[data-any]")
     mine = track(nico, :personal, %{title: "Mio"})
     {:ok, view, _} = live(conn, "/personale")
-    assert has_element?(view, "#t-#{mine.id}")
+    assert has_element?(view, ".lib > #stage[data-any][phx-update=ignore]")
+    assert has_element?(view, "#dock[hidden][phx-update=ignore]")
+    assert has_element?(view, "#t-#{mine.id} > #w-#{mine.id}.rwave[phx-update=ignore]")
+
+    # Le altre pagine no: lì chi suona sta nel pannello
+    {:ok, view, _} = live(conn, "/cestino")
     refute has_element?(view, "#stage, #dock, .rwave")
   end
 

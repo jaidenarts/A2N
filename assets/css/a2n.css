@@ -529,6 +529,8 @@ html.vp-short{--sb:0px}
   /* La maniglia sta sotto il numero, che è lo stesso dei file nello ZIP: compare passando sulla riga, o con la tastiera */
   .sortable{counter-reset:n}
   .sortable .row[data-id]{counter-increment:n}
+  /* Con content-visibility Safari conta le righe una per una e le numera tutte 0 */
+  body:not(.cards) #list.sortable .row[data-id]{content-visibility:visible}
   .sortable .row[data-id]>.grip{display:grid;grid-area:grip;justify-self:start;width:28px;opacity:0}
   .sortable .row[data-id]::after{content:counter(n);grid-area:grip;font-size:14px;font-weight:600;font-variant-numeric:tabular-nums;color:var(--ink-3);pointer-events:none}
   .sortable .row[data-id]>.grip:focus-visible,.sortable .row.lift>.grip{opacity:1}

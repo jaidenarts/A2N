@@ -1,4 +1,4 @@
-/* Libreria e serate sul Mac (stage.js): in testa chi suona, largo; sotto la lista, con l'onda di ogni brano; una barra in basso quando la testata
+/* Le liste sul Mac: Libreria, La mia lista e serate (stage.js): in testa chi suona, largo; sotto la lista, con l'onda di ogni brano; una barra in basso quando la testata
    esce. Fuori da qui (telefono, iPad, finestre strette) questi riquadri non esistono. */
 .stage,.dock,.rwave,.hint,.cphoto{display:none}
 
@@ -74,11 +74,12 @@
 
   .staged>.empty{padding-left:var(--in)}
 
-  /* ---- La libreria: nome e ricerca, poi quanti e in che ordine, poi i filtri ---- */
+  /* ---- Libreria e La mia lista: nome e ricerca, poi quanti e in che ordine, poi i filtri ---- */
   .lib.page{display:grid;grid-template-columns:minmax(0,1fr) auto;align-content:start}
   .lib>*{grid-column:1/-1}
   .lib>.h-display{grid-area:2/1;padding:24px 0 0 var(--in);font-size:46px;line-height:1}
   .lib>.topbar{grid-area:2/2;align-self:end;width:360px;margin:0 12px 0 0}
+  .lib>.lede{padding-left:var(--in)}
   .lib>.list-header{margin:0;padding:0 24px 0 var(--in)}
   .lib>.filters{margin:0;padding:0 12px 0 var(--in)}
   .lib>.list{margin-top:16px}
@@ -90,8 +91,6 @@
   .staged .row{margin:0;padding:0 12px 0 var(--in)}
   body:not(.cards) .lib #list .row[data-id]{grid-template:"cover tx wave bpm key dur life av pin more" 100%/56px minmax(0,1.2fr) minmax(0,1fr) 40px 36px 44px 96px 24px 36px 36px;column-gap:16px;height:72px}
   body:not(.cards) .crate #list.sortable .row[data-id]{grid-template:"grip cover tx wave bpm key dur av more" 100%/28px 56px minmax(0,1.2fr) minmax(0,1fr) 76px 92px 44px 24px 36px;column-gap:16px;height:72px}
-  /* Con content-visibility Safari conta le righe una per una e le numera tutte 0 */
-  body:not(.cards) .crate #list .row[data-id]{content-visibility:visible}
   .crate .row.pending{grid-template:"grip cover tx" 100%/28px 56px minmax(0,1fr);column-gap:16px}
   .staged .row>.go{inset:0}
   .staged .tt{font-size:16px}

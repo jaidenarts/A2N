@@ -1,4 +1,4 @@
-// Libreria e serate sul Mac: chi suona sta in testa alla pagina, largo, con la copertina intera che prosegue sfocata accanto all'onda.
+// Le liste sul Mac (Libreria, La mia lista, serate): chi suona sta in testa alla pagina, largo, con la copertina intera che prosegue sfocata accanto all'onda.
 // Sotto c'è la lista, e ogni riga ha la sua onda in piccolo. Quando scorrendo la testata esce, una barra in basso ne tiene comandi e onda.
 //
 // È la card del telefono (card.js) girata in orizzontale: stessi colori, stesso disegno dell'onda. Qui però sta tutta nello schermo e si
