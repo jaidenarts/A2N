@@ -1,6 +1,7 @@
 defmodule A2NWeb.LibraryLive do
   @moduledoc """
   Libreria condivisa: tutti i brani, con filtri, ordinamento e vista a righe o a copertine fatti nel browser.
+  Sul telefono ha una testata sua, più corta (`shared`, library.css).
   """
   use A2NWeb, :live_view
   import A2NWeb.A2NComponents
@@ -41,15 +42,19 @@ defmodule A2NWeb.LibraryLive do
 
     ~H"""
     <Layouts.app flash={@flash} current_user={@current_user} nav={@nav} ctx={@ctx} active="libreria">
-      <div class="page staged lib">
+      <div class="page staged lib shared">
         <.stage any={@tracks != []} />
-        <.top_bar user={@me} search />
-        <h1 class="h-display">Libreria</h1>
+        <.top_bar user={@me} search title="Libreria">
+          <.view_switch :if={@tracks != []} class="flip m-only" />
+        </.top_bar>
+        <h1 class="h-display d-only">Libreria</h1>
         <.list_header
           :if={@tracks != []}
           title={"#{if length(@tracks) == 1, do: "1 brano", else: "#{length(@tracks)} brani"} con #{@other}"}
         />
-        <.filters :if={@tracks != []} tracks={@tracks} glance={@glance} />
+        <.filters :if={@tracks != []} tracks={@tracks} glance={@glance}>
+          <.sort_button class="m-only" />
+        </.filters>
         <div class="list" id="list" data-filterable>
           <.track_row
             :for={{t, i} <- Enum.with_index(@shown)}

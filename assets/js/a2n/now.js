@@ -5,7 +5,7 @@ import * as Player from "./player"
 import {enter, pull} from "./inside"
 import {loadMixes, mixesOf, noMixes, rows} from "./mixes"
 import {deep, stage, tintOf, vivid} from "./tint"
-import {trackWave} from "./wave"
+import {trackWave, wideWave} from "./wave"
 import {drag} from "./touch"
 import {follow, syncCovers} from "./covers"
 import {syncStage} from "./stage"
@@ -35,11 +35,23 @@ function drawMini(t) {
   if (mini.key === key) return
   mini.key = key
   handle(mini)
-  mini.style.setProperty("--c", vivid(tintOf(t))); mini.style.setProperty("--deep", deep(tintOf(t)))
+  const tone = stage(tintOf(t), t.who)
+  mini.style.setProperty("--c", vivid(tintOf(t))); mini.style.setProperty("--deep", deep(tintOf(t))); mini.style.setProperty("--accent", tone.accent)
+  // In cima alla Libreria la pagina prende il colore di chi suona (library.css)
+  document.body.style.setProperty("--playing", tone.top)
   redraw(mini, `<div class="line"><i></i></div><button class="go" data-enter aria-label="Apri ${esc(t.title)}"></button>${coverHtml(t)}
     <div class="tx"><p class="tt">${titleHtml(t)}</p><p class="ar">${typeLine(t)}</p></div>
-    <button class="play small" data-toggle aria-label="${on ? "Pausa" : "Ascolta"}">${use(on ? "pause" : "play")}</button>`)
+    <button class="play small" data-toggle aria-label="${on ? "Pausa" : "Ascolta"}">${use(on ? "pause" : "play")}</button><div class="band" aria-hidden="true"></div>`)
   bar(mini, t)
+}
+// L'onda in piccolo, solo sul telefono: dove non c'è posto il riquadro non si vede, è largo zero e resta la linea
+function miniWave() {
+  const t = Player.shown(), box = mini && t && $(".band", mini); if (!box?.clientWidth) return
+  const s = Player.shapeOf(t.id), on = Player.current()?.id === t.id, colors = stage(tintOf(t), t.who), key = [t.id, on, !!s, box.clientWidth, colors.accent].join()
+  if (box.key === key) return
+  box.key = key
+  if (s) wideWave(box, s, colors, {soft: true, ride: on && Player.ride})
+  else { box.replaceChildren(); if (s === undefined) Player.loadShape(t).then(miniWave) }
 }
 // Col dito: in su tira la card del brano (inside.js), di lato passa a quello prima o dopo
 const OUT = {duration: 200, easing: "cubic-bezier(.23,1,.32,1)"}
@@ -68,7 +80,7 @@ function handle(bar) {
     }
   })
 }
-// La barretta sottile che avanza col brano. Un brano senza durata la prende dall'onda, quando arriva
+// La barretta sottile che avanza col brano, dove non c'è l'onda (miniWave). Un brano senza durata la prende dall'onda, quando arriva
 const bar = (root, t) => { const i = $(".line i", root), length = t.dur || Player.shapeOf(t.id)?.dur; if (i && length) Player.ride(i, "translateX(-100%)", "none", length) }
 function showMini(root) {
   if (!(mini ||= $("#mini"))) return
@@ -77,6 +89,7 @@ function showMini(root) {
   mini.hidden = !t || !!deciding
   if (was !== mini.hidden) Player.align()
   document.body.classList.toggle("has-mini", !mini.hidden)
+  miniWave()
 }
 
 // ---- Pannello del Mac ----
@@ -129,7 +142,7 @@ function lightKeys(t) {
   let el = $("#a2n-keys")
   if (!el) { el = document.createElement("style"); el.id = "a2n-keys"; document.head.append(el) }
   const keys = [t?.key, ...nearKeys(t?.key)]
-  el.textContent = keys.length > 1 ? `#list[data-filterable] .row:is(${keys.map(k => `[data-key="${k}"]`).join()}) .key{color:var(--ink)}` : ""
+  el.textContent = keys.length > 1 ? `#list[data-filterable] .row:is(${keys.map(k => `[data-key="${k}"]`).join()}) .key{color:var(--lit-ink,var(--ink));background:var(--lit,none)}` : ""
 }
 export function syncIcons(root = document) {
   const on = Player.isPlaying(), wait = Player.isWaiting(), id = Player.current()?.id
@@ -155,7 +168,7 @@ function syncDeck(root) {
 }
 
 let settle = 0
-addEventListener("resize", () => { clearTimeout(settle); settle = setTimeout(() => { for (const b of $$(".dcard .track")) b.dataset.for = ""; syncDeck(document); Player.align() }, 150) })
+addEventListener("resize", () => { clearTimeout(settle); settle = setTimeout(() => { for (const b of $$(".dcard .track")) b.dataset.for = ""; syncDeck(document); miniWave(); Player.align() }, 150) })
 
 // Dopo ogni aggiornamento della pagina
 export function syncPage(root, list) {
@@ -178,7 +191,7 @@ export function syncPage(root, list) {
 Player.listen(what => {
   const t = Player.current(), root = document
   if (what === "track") { drawMini(t); drawPanel(); follow(true); syncRows(root); syncDeck(root); lightKeys(t); showMini(root) }
-  if (what === "shape") panelWave()
+  if (what === "shape") { panelWave(); miniWave() }
   if (what === "data" || (what === "shape" && !t.dur)) { drawMini(t); drawPanel(); syncRows(root); showMini(root) }
   if (what !== "tick") syncIcons()
 })

@@ -176,7 +176,7 @@ export function follow(smooth, again) {
 // Le strisce partono con la miniatura, già scaricata per le righe. Quella grande e le vicine diventano nitide e i loro indirizzi si
 // preparano: dove ti fermi la canzone parte subito. Sugli schermi più fitti a quella grande serve la foto da 1200, che chi suona
 // chiede comunque per la card: arriva dopo, senza rubare la rete al brano
-const slow = () => navigator.connection?.saveData || /2g|3g/.test(navigator.connection?.effectiveType || "")
+export const slow = () => navigator.connection?.saveData || /2g|3g/.test(navigator.connection?.effectiveType || "")
 function ready(at) {
   const me = it, near = [at, at + 1, at - 1].filter(j => me.tracks[j - me.lead])
   Player.warmUrls(near.map(j => me.tracks[j - me.lead].id))

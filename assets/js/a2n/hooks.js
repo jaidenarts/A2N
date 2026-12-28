@@ -7,6 +7,7 @@ import {mixSheet} from "./mixes"
 import {remakeOld} from "./remake"
 import {crateFeedback} from "./crate_motion"
 import {expiryLabel} from "./expiry"
+import {sharpCovers} from "./sharp"
 
 const jsonAttr = (el, name, fallback) => { try { return JSON.parse(el.getAttribute(name) || "") } catch (_) { return fallback } }
 
@@ -852,6 +853,8 @@ function setList(patch, event) {
   listState = {...listState, ...patch}
   if (patch.sort) { try { localStorage.setItem("a2n-sort", patch.sort) } catch (_) {} }
   applyListState()
+  // La ricerca si raggiunge anche a metà lista: quello che trova comincia dall'alto
+  if (changed && isPhone()) $("#main")?.scrollTo({top: 0, behavior: "instant"})
   if (event?.detail && changed) revealList($("#list[data-filterable]"))
 }
 
@@ -959,6 +962,7 @@ function viewButtons() {
 export function applyViewMode() {
   document.body.classList.toggle("cards", viewMode === "cards" && !!$("#list[data-filterable]"))
   viewButtons()
+  sharpCovers(isPhone() && viewMode === "cards" && !!$(".shared"))
 }
 document.addEventListener("click", e => {
   const b = e.target.closest("[data-viewmode]")
@@ -968,7 +972,13 @@ document.addEventListener("click", e => {
   viewButtons()
   const list = $("#list[data-filterable]")
   if (!list) return
-  const swap = () => { if (list.isConnected) applyViewMode() }
+  const swap = () => {
+    if (!list.isConnected) return
+    applyViewMode()
+    if (isPhone()) $("#main")?.scrollTo({top: 0, behavior: "instant"})
+    // Dove il pulsante è uno solo, al suo posto è comparso l'altro: il fuoco passa lì
+    if (!b.offsetParent) $("[data-viewmode]:not(.on)", b.parentElement)?.focus({preventScroll: true, focusVisible: false})
+  }
   if (!list.animate || RM() || !$("#cempty")?.hidden) return swap()
 
   // Fade only the catalog, and reverse from its actual opacity on rapid switches.
