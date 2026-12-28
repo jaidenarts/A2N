@@ -5,7 +5,7 @@
 // muove il cursore. I riquadri li mette il server (stage e dock in a2n_components.ex); nelle altre pagine c'è il pannello (now.js).
 import {$, $$, coverHtml, closeMenu, esc, fmt, openPop, RM, still, titleHtml, trackOf, typeLine, use} from "./ui"
 import * as Player from "./player"
-import {rowShape, secondsAt, wideWave} from "./wave"
+import {rowShape, wideWave} from "./wave"
 import {findTint, stage as colors, tintOf} from "./tint"
 import {mixList, thenHtml} from "./mixes"
 import {echo} from "./echo"
@@ -16,7 +16,7 @@ const here = () => wide.matches ? $("#stage") : null
 const palette = t => colors(tintOf(t), t.who)
 
 const CTL = `<div class="ctl"><button class="ib" data-step="-1" aria-label="Precedente">${use("prev")}</button><button class="play" data-toggle aria-label="Ascolta">${use("play")}</button><button class="ib" data-step="1" aria-label="Successivo">${use("next")}</button></div>`
-const LINE = `<div class="lane" data-scrub data-whole role="slider" tabindex="0" aria-label="Posizione nel brano" aria-valuemin="0" aria-valuenow="0"><div class="strips"></div><p class="clock num" aria-hidden="true"><span data-now>0:00</span><i data-left></i></p><i class="aim num" aria-hidden="true" hidden><b></b></i></div>`
+const LINE = `<div class="lane" data-scrub role="slider" tabindex="0" aria-label="Posizione nel brano" aria-valuemin="0" aria-valuenow="0"><div class="strips"></div><p class="clock num" aria-hidden="true"><span data-now>0:00</span><i data-left></i></p><i class="aim num" aria-hidden="true" hidden><b></b></i></div>`
 const STAGE = `<div class="lights"></div>
   <div class="shot"><div class="photos"></div><button class="go" data-enter></button></div>
   <div class="now"><div class="top"><div class="who"></div><button class="nums num" data-mixpop aria-haspopup="dialog" aria-expanded="false"></button></div>
@@ -26,9 +26,9 @@ const DOCK = `<div class="photos"></div><button class="names" data-totop aria-la
 // ---- L'onda larga, in testata e nella barra ----
 function lane(box, t) {
   const s = Player.shapeOf(t.id), on = Player.current()?.id === t.id, c = palette(t), dur = s?.dur || t.dur || 0
-  const key = [t.id, on, !!s, s?.drops.length, dur, box.clientWidth, box.clientHeight, c.accent].join()
+  const key = [t.id, on, !!s, dur, box.clientWidth, box.clientHeight, c.accent].join()
   if (!box.clientWidth || box.key === key) return
-  box.key = key; box.shape = s; box.dur = dur
+  box.key = key; box.dur = dur
   wideWave($(".strips", box), s, c, {ride: on && Player.ride})
   // Il tempo sta sul cursore, che è il trattino fra i due numeri; ai bordi si ferma, per non uscire dall'onda
   const clock = $(".clock", box), w = box.clientWidth
@@ -38,13 +38,11 @@ function lane(box, t) {
   if (on && dur) Player.ride(clock, "none", end, dur, [[edge, "none"], [1 - edge, end]])
   box.setAttribute("aria-valuemax", Math.round(dur))
 }
-// Passandoci sopra si legge dove si andrebbe. Vicino a un drop ci si aggancia, una battuta prima
+// Passandoci sopra si legge dove si andrebbe
 function aim(e) {
   const box = e.target.closest?.("#stage .lane,#dock .lane"); if (!box?.dur) return
-  const r = box.getBoundingClientRect(), f = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)), at = f * box.dur
-  const to = box.shape ? secondsAt(box.shape, f, r.width) : at, caught = !!box.shape?.drops.length && Math.abs(to - at) > .001 && at < box.dur - .5
-  const mark = $(".aim", box); mark.hidden = false
-  mark.classList.toggle("caught", caught); mark.style.transform = `translateX(${to / box.dur * r.width}px)`; mark.firstChild.textContent = caught ? "Drop" : fmt(to)
+  const r = box.getBoundingClientRect(), f = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)), mark = $(".aim", box)
+  mark.hidden = false; mark.style.transform = `translateX(${f * r.width}px)`; mark.firstChild.textContent = fmt(f * box.dur)
 }
 document.addEventListener("pointermove", aim, {passive: true})
 // Prima di suonare si vede il brano che partirebbe: spostarcisi lo sceglie, senza farlo partire (player.js poi segue il gesto)

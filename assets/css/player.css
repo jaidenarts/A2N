@@ -31,7 +31,7 @@
 .here{position:absolute;width:2px;margin-left:-1px;background:var(--ink)}
 .over{position:absolute;z-index:3;display:flex;justify-content:space-between}
 .ends{display:flex;justify-content:space-between;align-items:baseline;gap:16px}
-.figs,.in .ends>.dt{display:flex;gap:16px;color:var(--ink)}
+.figs{display:flex;gap:16px;color:var(--ink)}
 p.ends{color:var(--ink-2);margin-top:4px}
 .body{position:relative;container:body/inline-size;display:grid;background:var(--deep)}
 .body .ar{margin-top:4px}
@@ -164,8 +164,8 @@ p.ends{color:var(--ink-2);margin-top:4px}
   .tiles{position:absolute;left:0;top:0;height:100%;will-change:transform}
   .tiles canvas{position:absolute;top:0;display:block}
   /* Quello già passato si spegne; la linea bianca è dove sei */
-  .gone{position:absolute;inset:66cqh 70% 24px 0;background:var(--deep);opacity:.65}
-  .art .here{left:30%;top:66cqh;bottom:24px}
+  .gone{position:absolute;inset:66cqh 70% 0 0;background:var(--deep);opacity:.65}
+  .art .here{left:30%;top:66cqh;bottom:0}
   .plain :is(.gone,.here){display:none}
   .over{left:24px;right:24px;top:24px}
   .body{z-index:2;align-content:start;gap:24px;padding:64px 0 24px;height:100%;overflow:hidden auto;scrollbar-width:none}

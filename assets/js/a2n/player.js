@@ -2,7 +2,7 @@
 // brano. Vive fuori dalle pagine (layout principale), quindi la musica continua cambiando sezione.
 // Cosa si vede sta altrove: now.js (barra in basso, pannello del Mac, riga, fila) e inside.js (dentro il brano).
 import {T, fmt, toast} from "./ui.js"
-import {barAt, countdown, openShape, secondsAt} from "./wave.js"
+import {openShape, secondsAt} from "./wave.js"
 import {findTint} from "./tint.js"
 
 const audio = new Audio()
@@ -26,6 +26,8 @@ export const isPlaying = () => !!cur && (switching || !stopped())
 export const isWaiting = () => !!cur && (switching || (waiting && !stopped()))
 const ready = () => !switching && loaded === cur?.id && audio.readyState >= 1
 export const position = () => ready() ? audio.currentTime : startAt
+// Il punto che si vede: quello sotto il dito mentre si trascina, sennò quello che suona
+export const shownAt = () => held ?? position()
 // Scelto ma mai partito (rete caduta, fermato prima che arrivasse), o rotto a metà: play lo fa ricominciare da dov'era
 export const broken = () => !!cur && !switching && (loaded !== cur.id || !!audio.error)
 const moving = () => !!cur && !switching && !waiting && !stopped()
@@ -86,7 +88,6 @@ export function warmUrls(ids) {
 // Pesano 5 KB a brano: si chiedono per quello in ascolto e per i vicini in coda, e restano in memoria.
 const shapes = new Map()   // id → {p, s}: s è pronta (null se il brano non ha un'onda), o non c'è finché si aspetta
 export const shapeOf = id => shapes.get(id)?.s
-const awaited = id => shapes.has(id) && shapes.get(id).s === undefined
 export function loadShape(t) {
   let hit = shapes.get(t.id)
   if (!hit) {
@@ -262,7 +263,7 @@ function follow(a, force) {
   // Una barra nascosta sta ferma: la scheda grafica non la prende, e per farla camminare il browser ricalcolerebbe la pagina
   // a ogni fotogramma. Si rimette in pari quando ricompare (now.js)
   if (!a.effect.target.getClientRects().length) { if (a.playState === "running") a.pause(); return }
-  const want = (held ?? position()) * 1000
+  const want = shownAt() * 1000
   if (force || Math.abs((a.currentTime || 0) - want) > 45) a.currentTime = want
   if (moving() && held === null) { if (a.playState !== "running") a.play() } else if (a.playState === "running") a.pause()
 }
@@ -273,25 +274,20 @@ export function align(force) {
   }
 }
 
-// I testi cambiano quando scatta il secondo o comincia una battuta: ci si sveglia lì, non sessanta volte al secondo
+// I testi cambiano quando scatta il secondo: ci si sveglia lì, non sessanta volte al secondo
 let timer = 0
 const put = (sel, write) => { for (const el of document.querySelectorAll(sel)) write(el) }
 export function tick() {
   clearTimeout(timer)
   if (!cur) return
-  const t = held ?? position(), s = shapeOf(cur.id), length = s?.dur || cur.dur || audio.duration || 0
-  // Finché l'onda non arriva non si sa se c'è un drop: meglio niente che una frase che cambia dopo un attimo
-  const [say, much] = awaited(cur.id) ? ["", ""] : countdown(s, t, length)
+  const t = shownAt(), length = shapeOf(cur.id)?.dur || cur.dur || audio.duration || 0
   const now = fmt(t), left = "−" + fmt(length - t)
-  put("[data-count]", el => { if (el._said !== say + much) { el._said = say + much; el.innerHTML = say && `${say}<b>${much}</b>` } })
   put("[data-now]", el => { if (el.textContent !== now) el.textContent = now })
   put("[data-left]", el => { if (el.textContent !== left) el.textContent = left })
   put("[data-scrub]", el => { el.setAttribute("aria-valuemax", Math.round(length)); el.setAttribute("aria-valuenow", Math.round(t)); el.setAttribute("aria-valuetext", `${now} di ${fmt(length)}`) })
   emit("tick")
   if (!moving() || held !== null || document.hidden) return
-  let wait = 1 - t % 1
-  if (s?.sure) { const n = barAt(s, t) + .02; wait = Math.min(wait, (Math.ceil(n + 1e-3) - n) * s.bar) }
-  timer = setTimeout(tick, Math.max(40, wait * 1000 + 8))
+  timer = setTimeout(tick, Math.max(40, (1 - t % 1) * 1000 + 8))
 }
 export function hold(seconds) { held = seconds; align(true); tick() }
 // Il dito si stacca: il brano salta lì, o resta dov'era se il gesto non vale
@@ -352,7 +348,7 @@ document.addEventListener("click", e => {
 // dito lo segue card.js.
 let scrub = null
 const fractionOf = e => { const r = scrub.el.getBoundingClientRect(); return Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) }
-const timeAt = f => { const s = shapeOf(cur.id); return s && "whole" in scrub.el.dataset ? secondsAt(s, f, scrub.el.clientWidth) : f * (s?.dur || cur.dur || audio.duration || 0) }
+const timeAt = f => { const s = shapeOf(cur.id); return s ? secondsAt(s, f) : f * (s?.dur || cur.dur || audio.duration || 0) }
 document.addEventListener("pointerdown", e => {
   const el = e.target.closest?.("[data-scrub]:not(.long)"); if (!el || !cur || e.button > 0) return
   e.preventDefault()

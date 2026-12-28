@@ -26,8 +26,8 @@
   .stage .top{display:flex;align-items:flex-start;gap:16px}
   .stage .who{flex:1}
   /* La versione per un DJ conta: se non ci sta va a capo, non si taglia */
-  .stage .who h2{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;text-wrap:balance;font-size:30px;line-height:1.15;font-weight:600;letter-spacing:-.03em}
-  .stage .who h2 i{font-size:17px;font-weight:400;letter-spacing:0;color:color-mix(in srgb,var(--ink) 74%,#0000)}
+  .stage .who h2{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-size:30px;line-height:1.15;font-weight:600;letter-spacing:-.03em}
+  .stage .who h2 i{white-space:nowrap;font-size:17px;font-weight:400;letter-spacing:0;color:color-mix(in srgb,var(--ink) 74%,#0000)}
   .stage .who .ar{margin-top:2px;font-size:16px;color:color-mix(in srgb,var(--ink) 84%,#0000)}
   .nums{flex:none;display:flex;align-items:center;gap:12px;height:36px;padding:0 12px 0 16px;border-radius:99px;font-size:14px;background:color-mix(in srgb,var(--ink) 12%,#0000);transition:background var(--tap) var(--out)}
   .nums b{font-weight:600}
@@ -48,7 +48,6 @@
   .lane .clock i{padding:0 4px;color:var(--ink-3);box-shadow:inset 1px 0 var(--s2)}
   .aim{position:absolute;left:0;top:-4px;bottom:-4px;width:1px;background:var(--ink);opacity:0;transition:opacity 80ms linear}
   .aim b{position:absolute;left:0;bottom:100%;translate:-50% 0;padding:2px 8px;border-radius:4px;font-size:12px;line-height:16px;font-weight:600;background:var(--bg)}
-  .aim.caught b{background:var(--accent);color:var(--bg)}
   .lane.held .aim{opacity:1}
 
   .stage .foot{display:flex;align-items:center;gap:24px;height:56px}

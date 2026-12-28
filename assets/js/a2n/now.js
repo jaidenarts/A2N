@@ -5,7 +5,7 @@ import * as Player from "./player"
 import {enter, pull} from "./inside"
 import {loadMixes, mixesOf, noMixes, rows} from "./mixes"
 import {deep, stage, tintOf, vivid} from "./tint"
-import {countdown, trackWave} from "./wave"
+import {trackWave} from "./wave"
 import {drag} from "./touch"
 import {follow, syncCovers} from "./covers"
 import {syncStage} from "./stage"
@@ -37,7 +37,7 @@ function drawMini(t) {
   handle(mini)
   mini.style.setProperty("--c", vivid(tintOf(t))); mini.style.setProperty("--deep", deep(tintOf(t)))
   redraw(mini, `<div class="line"><i></i></div><button class="go" data-enter aria-label="Apri ${esc(t.title)}"></button>${coverHtml(t)}
-    <div class="tx"><p class="tt">${titleHtml(t)}</p>${on ? `<p class="ar num" data-count></p>` : `<p class="ar">${typeLine(t)}</p>`}</div>
+    <div class="tx"><p class="tt">${titleHtml(t)}</p><p class="ar">${typeLine(t)}</p></div>
     <button class="play small" data-toggle aria-label="${on ? "Pausa" : "Ascolta"}">${use(on ? "pause" : "play")}</button>`)
   bar(mini, t)
 }
@@ -86,7 +86,7 @@ function drawPanel() {
   if (!p || !wide.matches) return
   if (!t) {
     p.dataset.id = ""; p.style.cssText = ""
-    p.innerHTML = `<div class="shot fb"></div><div class="in"><h2 class="h-now">Niente in ascolto</h2><p class="lede">Scegli un brano: qui vedi la copertina, quanto manca al drop e cosa ci si mixa.</p></div>`
+    p.innerHTML = `<div class="shot fb"></div><div class="in"><h2 class="h-now">Niente in ascolto</h2><p class="lede">Scegli un brano: qui vedi la copertina, l’onda e cosa ci si mixa.</p></div>`
     return
   }
   const same = p.dataset.id === t.id
@@ -94,17 +94,16 @@ function drawPanel() {
   p.style.setProperty("--c", vivid(tintOf(t))); p.style.setProperty("--deep", deep(tintOf(t)))
   redraw(p, `<div class="shot">${coverHtml(t, "mid")}<button class="go" data-enter aria-label="Entra in ${esc(t.title)}"></button></div>
     <div class="in"><div><h2 class="h-now">${titleHtml(t, true)}</h2><p class="ar">${typeLine(t)}</p></div>
-      <div class="ends"><p class="fin num" data-count></p><p class="dt num">${figures(t)}</p></div>
-      <div><div class="track" data-scrub data-whole role="slider" tabindex="0" aria-label="Posizione nel brano" aria-valuemin="0" aria-valuemax="${Math.round(t.dur || 0)}" aria-valuenow="0"></div><p class="ends dt num"><span data-now>0:00</span><span data-left></span></p></div>
+      <p class="dt num figs">${figures(t)}</p>
+      <div><div class="track" data-scrub role="slider" tabindex="0" aria-label="Posizione nel brano" aria-valuemin="0" aria-valuemax="${Math.round(t.dur || 0)}" aria-valuenow="0"></div><p class="ends dt num"><span data-now>0:00</span><span data-left></span></p></div>
       <div class="ctl"><button class="ib" data-step="-1" aria-label="Precedente">${use("prev")}</button><button class="play" data-toggle aria-label="Ascolta">${use("play")}</button><button class="ib" data-step="1" aria-label="Successivo">${use("next")}</button></div>
       <div data-panelmix></div></div>`)
   panelWave()
   if (!same && !RM()) for (const el of [$(".shot .cover", p), $(".in", p)]) el.animate([{opacity: .4}, {opacity: 1}], {duration: 200, easing: "ease-out"})
-  // Fermo prima di cominciare: il conto parte dall'inizio del brano
+  // Fermo prima di cominciare: manca tutto il brano
   if (!Player.current()) Player.loadShape(t).then(s => {
     if (Player.current() || p.dataset.id !== t.id) return
-    const [say, much] = countdown(s, 0, t.dur)
-    $("[data-count]", p).innerHTML = `${say}<b>${much}</b>`; $("[data-left]", p).textContent = "−" + fmt(s?.dur || t.dur)
+    $("[data-left]", p).textContent = "−" + fmt(s?.dur || t.dur)
     panelWave()
   })
   const show = list => { const box = $("[data-panelmix]", p); if (box && p.dataset.id === t.id) box.innerHTML = `<h3>Si mixa con</h3>${list.length ? rows(t, list.slice(0, 3)) : `<p class="note">${noMixes(t)}</p>`}` }
@@ -150,7 +149,7 @@ function syncDeck(root) {
   if (box.dataset.for === key) return
   box.dataset.for = key
   if (on) card.style.setProperty("--deep", deep(tintOf(t))); else card.style.removeProperty("--deep")
-  box.toggleAttribute("data-scrub", on); box.toggleAttribute("data-whole", on)
+  box.toggleAttribute("data-scrub", on)
   for (const [name, value] of Object.entries({role: "slider", tabindex: "0", "aria-label": "Posizione nel brano", "aria-valuemin": "0", "aria-valuenow": "0"})) set(box, name, on ? value : null)
   Player.loadShape(t).then(s => { if (box.isConnected && box.dataset.for === key) trackWave(box, s, vivid(tintOf(t)), on ? Player.ride : null) })
 }

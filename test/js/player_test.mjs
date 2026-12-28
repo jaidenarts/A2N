@@ -41,3 +41,11 @@ test("prima di suonare si vede già chi viene dopo; riordinando la serata cambia
   Player.requeue(list("crate-b", 1, 2, 3)); assert.equal(Player.following().id, 3, "un'altra serata non tocca la coda")
   Player.requeue(list("crate-a", 2, 3)); assert.equal(Player.following().id, 3, "tolto il brano che suona, la coda resta")
 })
+
+test("mentre si trascina il punto mostrato è quello sotto il dito, non quello che suona", () => {
+  Player.seek(5); assert.equal(Player.shownAt(), 5)
+  Player.hold(90); assert.equal(Player.shownAt(), 90); assert.equal(Player.position(), 5)
+  // Il gesto non vale: si torna dov'era. Se vale, il brano va lì
+  Player.release(null); assert.equal(Player.shownAt(), 5)
+  Player.hold(60); Player.release(60); assert.equal(Player.shownAt(), 60)
+})

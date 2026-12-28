@@ -20,8 +20,8 @@ const SKELETON = `<div class="sheet-bg"></div>
     <div class="art"><div class="photo"></div><i class="melt"></i><div class="close"></div><i class="gone"></i><i class="here"></i></div>
     <div class="body">
       <div class="who"></div>
-      <div class="ends"><p class="fin num" data-count></p><p class="dt num figs"></p></div>
-      <div><div class="track" data-scrub data-whole role="slider" tabindex="0" aria-label="Posizione nel brano" aria-valuemin="0" aria-valuenow="0"></div><p class="ends dt num"><span data-now>0:00</span><span data-left></span></p></div>
+      <p class="dt num figs"></p>
+      <div><div class="track" data-scrub role="slider" tabindex="0" aria-label="Posizione nel brano" aria-valuemin="0" aria-valuenow="0"></div><p class="ends dt num"><span data-now>0:00</span><span data-left></span></p></div>
       <div class="ctl"><button class="act" data-npset aria-pressed="false">${use("pin", "o")}${use("pin-on", "f")}<span>In set</span></button><button class="ib" data-step="-1" aria-label="Precedente">${use("prev")}</button><button class="play" data-toggle aria-label="Pausa">${use("pause")}</button><button class="ib" data-step="1" aria-label="Successivo">${use("next")}</button><button class="act" data-npcrate aria-haspopup="menu" aria-expanded="false">${use("crate")}<span>Serata</span></button></div>
       <div class="then"></div>
       <dl class="trio"></dl>
@@ -144,7 +144,7 @@ function room({el, dim, shut, calm}, from) {
     trio(t)
     const near = s?.near
     q(".art").classList.toggle("plain", !near)
-    if (near) layer.tiles = nearWave(box, s, {bars: box.clientWidth > 560 ? 8 : 6, accent, ride: Player.ride, now: Player.position})
+    if (near) layer.tiles = nearWave(box, s, {bars: box.clientWidth > 560 ? 8 : 6, accent, ride: Player.ride, now: Player.shownAt})
     else box.replaceChildren()
     Player.tick()
   }

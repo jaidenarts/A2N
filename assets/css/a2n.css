@@ -61,8 +61,6 @@ i{font-style:normal}
 .h-now{font-size:30px;line-height:1.05;font-weight:600;letter-spacing:-.03em;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
 .h-now i{display:block;font-weight:400;font-size:15px;line-height:1.3;letter-spacing:0;color:var(--ink-2);margin-top:4px}
 .h-sec{font-size:24px;line-height:1.1;font-weight:600;letter-spacing:-.03em;overflow-wrap:anywhere}
-.fin{min-height:1.1em;font-size:22px;line-height:1.1;font-weight:600;letter-spacing:-.03em;white-space:nowrap}
-.fin b{font-weight:600;color:var(--c)}
 h3,.dest h2{font-size:16px;line-height:1.25;font-weight:600}
 .lede{color:var(--ink-2);line-height:1.35}
 .lede b{font-weight:600;color:var(--c)}
