@@ -2,19 +2,22 @@
 //
 //   begin(e)             il dito si appoggia: un oggetto da ricordare, o niente se quel punto non si trascina
 //   decide(it, dx, dy)   al primo movimento vero: {move(t), end(cut)}, o niente se il gesto è di qualcun altro (la pagina che scorre)
+//   it.rest()            se c'è, vale come decisione quando il dito resta fermo un attimo invece di muoversi
 //
 // Un secondo dito non conta. `cut` è vero se il gesto lo ha interrotto il telefono: una chiamata, un gesto di sistema.
 // Quello che il dito ha sotto può sparire a metà: il conto alla rovescia si riscrive a ogni battuta, il brano può finire. I suoi
 // eventi arrivano ancora lì e non più al riquadro, quindi si ascolta anche lì.
+const REST = 120
 export function drag(box, begin, decide) {
   let g = null
   const mine = touches => g && [...touches].find(t => t.identifier === g.id)
-  const stop = cut => { const {on, off} = g; g = null; off.abort(); on?.end(cut) }
+  const stop = cut => { const {on, off, still} = g; g = null; clearTimeout(still); off.abort(); on?.end(cut) }
   const move = e => {
     const t = mine(e.touches); if (!t) return
     const dx = t.clientX - g.x, dy = t.clientY - g.y
     if (!g.on) {
       if (Math.abs(dx) < 6 && Math.abs(dy) < 6) return
+      clearTimeout(g.still)
       if (!(g.on = decide(g.it, dx, dy))) return stop()
     }
     e.preventDefault()
@@ -33,6 +36,7 @@ export function drag(box, begin, decide) {
     const t = e.touches[0], off = new AbortController(), node = e.target
     g = {it, id: t.identifier, x: t.clientX, y: t.clientY, on: null, off}
     listen(node, () => !box.contains(node), off.signal)
+    if (it.rest) { const mine = g; mine.still = setTimeout(() => { if (g === mine && !mine.on) mine.on = it.rest() }, REST) }
   }, {passive: true})
   listen(box, () => true)
 }

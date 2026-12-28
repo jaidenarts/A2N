@@ -64,3 +64,16 @@ test("la velocità è quella degli ultimi istanti; un dito fermo prima di stacca
   assert.equal(s.speed(), 1)
   ora += 100; assert.equal(s.speed(), 0)
 })
+
+test("un dito fermo può valere come una scelta: dopo un attimo parte il suo gesto, senza aspettare che si muova", async () => {
+  const box = new EventTarget(), log = [], on = {move: t => log.push(`move ${t.clientX}`), end: cut => log.push(cut ? "interrotto" : "fine")}
+  box.contains = () => true
+  drag(box, () => ({rest: () => { log.push("fermo"); return on }}), () => { log.push("decide"); return on })
+  const manda = (type, x, su = []) => box.dispatchEvent(Object.assign(new Event(type, {cancelable: true}), {touches: su.length ? [] : [{identifier: 1, clientX: x, clientY: 0}], changedTouches: [{identifier: 1, clientX: x, clientY: 0}]}))
+  const attesa = ms => new Promise(ok => setTimeout(ok, ms))
+  manda("touchstart", 0); await attesa(150); manda("touchmove", 2); manda("touchend", 2, [1])
+  assert.deepEqual(log, ["fermo", "move 2", "fine"], "da lì in poi conta ogni punto, anche sotto i sei")
+  // Chi si muove subito decide lui; chi stacca subito ha solo toccato
+  log.length = 0; manda("touchstart", 0); manda("touchmove", 10); await attesa(150); manda("touchend", 10, [1]); assert.deepEqual(log, ["decide", "move 10", "fine"])
+  log.length = 0; manda("touchstart", 0); manda("touchend", 0, [1]); await attesa(150); assert.deepEqual(log, [])
+})

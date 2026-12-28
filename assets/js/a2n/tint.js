@@ -58,3 +58,16 @@ export const tintOf = t => t.tint || measured.get(t.id) || (t.cover ? null : DUO
 export const deep = tint => colored(tint) ? hex(.225, Math.min(.065, tint[0] * .6), tint[1]) : "#1b1b1e"
 // I bassi, il conto alla rovescia, il titolo in ascolto: sempre chiaro uguale
 export const vivid = tint => colored(tint) ? hex(.8, Math.min(.15, Math.max(.085, tint[0] * 1.15)), tint[1]) : "#f7f4ef"
+
+// ---- La card del telefono ----
+// Una copertina in bianco e nero non ha un colore da dare all'onda: lo dà chi ha caricato il brano (arancio e azzurro del brand book)
+const PEOPLE = {"var(--nico)": measure([255, 122, 61, 255]), "var(--andrea)": measure([94, 162, 255, 255])}
+const between = (low, v, high) => Math.min(high, Math.max(low, v))
+// Il passato sull'onda va da `accent` in cima a `low` sull'asse, i suoi bassi sono `pale`; il fondo scende da `top` a `base`
+export function stage(tint, person) {
+  const [c, h] = colored(tint) ? tint : [0, 0], [pc, ph] = colored(tint) ? tint : PEOPLE[person] || PEOPLE["var(--nico)"]
+  return {
+    accent: hex(.74, between(.13, pc, .19), ph), low: hex(.66, between(.15, pc, .21), ph), pale: hex(.86, Math.min(pc * .5, .08), ph),
+    top: hex(.33, Math.min(c * .45, .05), h), base: hex(.21, Math.min(c * .35, .03), h)
+  }
+}

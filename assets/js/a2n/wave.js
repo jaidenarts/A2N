@@ -109,6 +109,51 @@ export function trackWave(box, s, accent, ride) {
   ride(here, "none", `translateX(${w}px)`, s.dur)
 }
 
+// ---- La card del telefono ----
+// Il brano intero, più largo dello schermo: scorre sotto un cursore fermo, sempre alla stessa velocità, così il dito è fine uguale su
+// un brano corto e su uno lungo. Un mix di un'ora si stringe: la tela peserebbe troppo.
+export const longWidth = dur => Math.min(4000, dur * 2.87)
+// Sopra l'asse voci e strumenti, sotto i bassi; senza i sedicesimi c'è solo l'ampiezza e il suo riflesso
+export function levels(s, n) {
+  if (!s.near) return [tall(columns(s.amp, n), 1.7, .06)]
+  const {low, mid, high} = s.near, at = i => (i * s.dur / n - s.first) / s.step
+  const bars = pick => {
+    const v = Float32Array.from({length: n}, (_, i) => {
+      const a = Math.max(0, Math.floor(at(i))), z = Math.min(s.n, Math.ceil(Math.max(Math.floor(at(i)) + 1, at(i + 1))))
+      let sum = 0; for (let k = a; k < z; k++) sum += pick(k)
+      return z > a ? sum / (z - a) : 0
+    }), top = Float32Array.from(v).sort()[Math.floor(n * .96)] || 1
+    return v.map(x => Math.max(.04, Math.min(1, (x / top) ** 1.25)))
+  }
+  return [bars(k => Math.min(15, mid[k] * .72 + high[k] * .42)), bars(k => low[k])]
+}
+// Due strisce uguali, il passato nel colore della copertina e il futuro bianco: chi le mostra le taglia al cursore. Sono fatte di
+// tele affiancate, perché una sola sarebbe più larga di quanto un telefono accetti. I drop sono segnati sull'asse
+export function longWave(s, dur, h, {accent, low, pale}) {
+  if (!s?.amp) return null
+  const dpr = ratio(), wide = Math.round(2 * dpr), pitch = wide + Math.max(1, Math.round(dpr)), n = Math.max(1, Math.floor(longWidth(dur) * dpr / pitch))
+  const [up, bass] = levels(s, n), H = Math.round(h * dpr), axis = Math.round(H * .62), deep = H - axis - Math.round(dpr), TILE = 170
+  const strip = (above, below) => {
+    const box = document.createElement("div"); box.className = "tape"
+    for (let from = 0; from < n; from += TILE) {
+      const many = Math.min(TILE, n - from), c = canvas(many * pitch / dpr, h, dpr), x = c.getContext("2d"), over = new Path2D(), under = new Path2D()
+      for (let i = 0; i < many; i++) {
+        const a = Math.round(up[from + i] * axis), b = Math.round((bass || up)[from + i] * deep)
+        over.rect(i * pitch, axis - a, wide, a); under.rect(i * pitch, H - deep, wide, b)
+      }
+      x.fillStyle = above(x, axis); x.fill(over)
+      // Il riflesso è più spento dei bassi veri: non deve sembrare un dato
+      x.fillStyle = below; x.globalAlpha = bass ? 1 : .4; x.fill(under); x.globalAlpha = 1
+      x.fillStyle = WHITE
+      for (const d of s.drops) x.fillRect(Math.round(d.at / s.dur * n * pitch - 1.5 * dpr) - from * pitch, axis - Math.round(4 * dpr), Math.round(3 * dpr), Math.round(9 * dpr))
+      box.append(c)
+    }
+    return box
+  }
+  const past = (x, axis) => { const g = x.createLinearGradient(0, 0, 0, axis); g.addColorStop(0, accent); g.addColorStop(1, low); return g }
+  return {w: n * pitch / dpr, played: strip(past, pale), coming: strip(() => WHITE, `rgba(${INK},.58)`)}
+}
+
 // ---- Da vicino ----
 // Un sedicesimo a colonna, coi numeri di battuta; dove entra il drop c'è scritto "Drop". Stesse regole: sopra il suono, sotto i
 // bassi. Scorrono tessere già disegnate, e il punto in ascolto sta fermo a un terzo.

@@ -101,7 +101,8 @@ export function loadShape(t) {
 }
 
 // ---- Ascoltare ----
-const around = d => { const i = queue.findIndex(t => t.id === cur?.id); return i < 0 || queue.length < 2 ? null : queue[(i + d + queue.length) % queue.length] }
+export const beside = (id, d) => { const i = queue.findIndex(t => t.id === id); return i < 0 || queue.length < 2 ? null : queue[(i + d + queue.length) % queue.length] }
+const around = d => beside(cur?.id, d)
 export const next = () => around(1)
 export const previous = () => around(-1)
 export const upcoming = n => { const i = queue.findIndex(t => t.id === cur?.id); return i < 0 ? [] : Array.from({length: Math.min(n, queue.length - 1)}, (_, k) => queue[(i + k + 1) % queue.length]) }
@@ -228,12 +229,14 @@ export function refresh(track) {
 // ---- L'orologio ----
 // Barre, onda e tessere sono animazioni lunghe quanto il brano: le esegue la scheda grafica, anche a pagina occupata.
 // Qui si rimettono d'accordo con l'audio: a ogni partenza, pausa o salto, e quando si staccano di più di 45 ms.
+// Ritorna come staccarsi: chi esce di scena si ferma dov'è, non salta all'inizio del brano nuovo.
 const riders = new Set()
 export function ride(el, from, to, seconds) {
   const a = el.animate([{transform: from}, {transform: to}], {duration: Math.max(1, seconds * 1000), fill: "both"})
   a.pause()
   riders.add(a)
   follow(a, true)
+  return () => { if (!riders.delete(a)) return; if (el.isConnected) el.style.transform = getComputedStyle(el).transform; a.cancel() }
 }
 let held = null // mentre si trascina la linea del brano: il punto sotto il dito
 function follow(a, force) {
@@ -272,6 +275,8 @@ export function tick() {
   timer = setTimeout(tick, Math.max(40, wait * 1000 + 8))
 }
 export function hold(seconds) { held = seconds; align(true); tick() }
+// Il dito si stacca: il brano salta lì, o resta dov'era se il gesto non vale
+export function release(to) { held = null; if (to !== null) seek(to); else { align(true); tick() } }
 
 function sync() { align(); tick(); emit("state") }
 audio.addEventListener("waiting", () => { waiting = true; sync() })
@@ -324,12 +329,13 @@ document.addEventListener("click", e => {
   if (b.dataset.step) step(+b.dataset.step); else toggle()
 })
 // La linea del brano: si trascina senza staccare il dito, il brano salta lì al rilascio. Un tocco secco salta subito.
-// Dal computer anche con le frecce: una battuta alla volta.
+// Dal computer anche con le frecce: una battuta alla volta. Nella card del telefono è l'onda che scorre sotto un cursore fermo, e il
+// dito lo segue card.js.
 let scrub = null
 const fractionOf = e => { const r = scrub.el.getBoundingClientRect(); return Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) }
 const timeAt = f => { const s = shapeOf(cur.id); return s && "whole" in scrub.el.dataset ? secondsAt(s, f, scrub.el.clientWidth) : f * (s?.dur || cur.dur || audio.duration || 0) }
 document.addEventListener("pointerdown", e => {
-  const el = e.target.closest?.("[data-scrub]"); if (!el || !cur || e.button > 0) return
+  const el = e.target.closest?.("[data-scrub]:not(.long)"); if (!el || !cur || e.button > 0) return
   e.preventDefault()
   try { el.setPointerCapture(e.pointerId) } catch (_) {}
   scrub = {el, id: e.pointerId}
@@ -340,8 +346,8 @@ document.addEventListener("pointermove", e => { if (scrub?.id === e.pointerId) h
 for (const ev of ["pointerup", "pointercancel"]) document.addEventListener(ev, e => {
   if (scrub?.id !== e.pointerId) return
   const to = held
-  scrub.el.classList.remove("held"); scrub = null; held = null
-  if (ev === "pointerup" && to !== null) seek(to); else { align(true); tick() }
+  scrub.el.classList.remove("held"); scrub = null
+  release(ev === "pointerup" ? to : null)
 })
 // Dopo un clic il pulsante resta a fuoco: per chi usa il mouse lo spazio è comunque play e pausa, non un altro clic
 let mouse = false

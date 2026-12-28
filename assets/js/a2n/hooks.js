@@ -1,8 +1,9 @@
 // Hook di pagina: collega l'interfaccia (portata dal prototipo) alla LiveView.
 // Le azioni partono dal browser con pushEvent; il server salva e ridisegna.
-import {$, $$, esc, use, isPhone, RM, toast, modal, openMenu, closeMenu, afterMenu as later, TYPES, T, coverHtml, sheetHead, titleHtml, trackOf} from "./ui"
+import {$, $$, esc, use, isPhone, RM, toast, modal, openMenu, closeMenu, afterMenu as later, TYPES, T, coverHtml, roomy, sheetHead, titleHtml, trackOf} from "./ui"
 import * as Player from "./player"
 import {syncPage, tap} from "./now"
+import {mixSheet} from "./mixes"
 import {remakeOld} from "./remake"
 import {crateFeedback} from "./crate_motion"
 import {expiryLabel} from "./expiry"
@@ -208,6 +209,7 @@ export const Page = {
     const mine = t.scope === "personal" && t.mine, propose = `Proponi a ${this.el.dataset.other}`, send = (event, params) => () => this.pushEvent(event, {id: t.id, ...params})
     openMenu(anchor, [
       {label: Player.entry(t).label, icon: "play", run: () => Player.playDrop(t, this.queue())},
+      ...(inside && !roomy.matches ? [{label: "Si mixa con", icon: "mix", run: later(() => mixSheet(t))}] : []),
       {label: "Scarica", icon: "dl", run: () => { window.location.href = `/download/${t.id}` }},
       ...(mine ? [{label: "Metti in libreria", icon: "lib", run: send("share")}, {label: propose, icon: "inbox", run: later(() => this.proposeModal(t, propose))}] : []),
       ...(t.scope === "shared" && !inside ? [{label: t.inSet ? "Togli dal set" : "Metti in set", icon: "pin", run: send("toggle_set")}] : []),

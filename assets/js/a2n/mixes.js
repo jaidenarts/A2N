@@ -1,5 +1,5 @@
 // Cosa mettere dopo: i brani che si mixano con quello in ascolto, la coda, e la prova del passaggio.
-import {bpmDelta, coverHtml, esc, nearKeys, titleHtml, toast, use} from "./ui"
+import {$, bpmDelta, coverHtml, esc, nearKeys, passage, sheet, titleHtml, toast, use} from "./ui"
 import {audioContext} from "./audio_context"
 import * as Player from "./player"
 
@@ -29,6 +29,13 @@ const row = (from, t, extra) => `<li class="row" data-id="${t.id}">
   ${extra ? `<button class="ib" data-addnext="${t.id}" aria-label="Aggiungi ${esc(t.title)} a una serata">${use("plus")}</button><button class="ib" data-trymix="${t.id}" aria-label="Prova il passaggio verso ${esc(t.title)}">${use("mix")}</button>` : ""}</li>`
 export const rows = (from, list, extra) => `<ol class="mixes">${list.map(t => row(from, t, extra)).join("")}</ol>`
 
+// Chi viene dopo `t`, come suona il passaggio, e la prova. Si accende solo ciò che crea il problema
+export function thenHtml(t, n) {
+  const {level, key, bpm} = passage(t, n), text = [key, bpm].filter(Boolean).join(" · ") || ["Si mixa", n.bpm && `${n.bpm} BPM`, n.key].filter(Boolean).join(" · ")
+  return `<button class="go" data-next="${n.id}" aria-label="Passa a ${esc(n.title)}"></button>${coverHtml(n)}
+      <div class="tx"><p class="tt"><span>Poi</span> ${titleHtml(n)}</p><p class="dt num ${level}">${esc(text)}</p></div><button class="ghost" data-trymix="${n.id}" aria-label="Prova il passaggio verso ${esc(n.title)}">${use("mix")}Prova</button>`
+}
+
 // Senza mixabili non si lascia un vuoto: si dice cosa cercare
 export function noMixes(t, but) {
   const near = nearKeys(t.key)
@@ -36,6 +43,20 @@ export function noMixes(t, but) {
   const keys = near.length && `in ${near[0]}, ${near[1]} o ${near[2]}`, tempo = t.bpm && `fra ${Math.ceil(t.bpm * .94)} e ${Math.floor(t.bpm * 1.06)} BPM`
   return `Nessun ${but ? "altro " : ""}brano in libreria. Cercane uno ${[keys, tempo].filter(Boolean).join(", ")}.`
 }
+
+// Nella card del telefono non c'è posto per l'elenco: è un foglio, coi numeri entro cui il passaggio regge
+let shut = null
+export function mixSheet(t) {
+  const near = nearKeys(t.key), range = [t.bpm && `Da ${Math.ceil(t.bpm * .94)} a ${Math.floor(t.bpm * 1.06)} BPM`, near.length && [near[0], near[1], t.key].join(", ") + ` o ${near[2]}`].filter(Boolean).join(" · ")
+  sheet(`<h2>Si mixa con</h2>${range ? `<p class="num">${esc(range)}</p>` : ""}<div data-mixed><p class="note">Cerco in libreria…</p></div>`, (m, close) => {
+    const box = $("[data-mixed]", m), show = list => { box.innerHTML = list.length ? rows(t, list, true) : `<p class="note">${noMixes(t)}</p>` }
+    shut = close
+    if (mixesOf(t)) show(mixesOf(t)); else loadMixes(t).then(show).catch(() => { $(".note", box).textContent = "Non riesco a cercarli: riprova quando torni in linea." })
+    // Il menu delle serate esce dal basso anche lui: uno alla volta
+    m.addEventListener("click", e => { if (e.target.closest("[data-addnext]")) close() })
+  })
+}
+Player.listen(what => { if (what === "track") { shut?.(); shut = null } })
 
 document.addEventListener("click", e => {
   const b = e.target.closest?.("[data-next],[data-trymix],[data-addnext]"); if (!b) return

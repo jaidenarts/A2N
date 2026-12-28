@@ -120,6 +120,7 @@ defmodule A2NWeb.Present do
           do: Map.get(track, :note)
         ),
       by: user_name(owner),
+      who: user_color(owner),
       dl: Map.get(track, :downloads_count) || 0,
       size: Map.get(track, :size_bytes),
       added: ago(Map.get(track, :shared_at) || Map.get(track, :inserted_at)),

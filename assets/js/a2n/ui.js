@@ -9,6 +9,9 @@ export const fmt = s => { s = Math.max(0, s || 0); return Math.floor(s / 60) + "
 // Come nel CSS: basso vuol dire telefono in orizzontale, che può essere più largo di 860
 const mqPhone = matchMedia("(max-width:860px),(max-height:500px)"), mqRM = matchMedia("(prefers-reduced-motion: reduce)")
 export const isPhone = () => mqPhone.matches
+// Dove c'è più larghezza che altezza (Mac, iPad, telefono in orizzontale) il brano si apre in due colonne, altrove è una card.
+// Le stesse soglie di player.css
+export const roomy = matchMedia("(min-width:861px),(min-width:600px) and (max-height:500px)")
 export const RM = () => mqRM.matches
 
 export function toast(m) {
@@ -155,6 +158,13 @@ export function coverHtml(t, size) {
   const src = size === "mid" ? coverUrl(t) : t?.thumb || t?.cover
   return src ? `<span class="cover"><img src="${src}" alt="" loading="lazy" decoding="async"></span>`
     : `<span class="cover fb" style="--fp:${t?.fp || "50% 50%"}"></span>`
+}
+// Una copertina pronta da mostrare: niente attese, si disegna insieme al resto
+export function still(t, size) {
+  const box = document.createElement("template"); box.innerHTML = coverHtml(t, size)
+  const c = box.content.firstElementChild, img = $("img", c)
+  if (img) { img.loading = "eager"; img.decoding = "sync" }
+  return c
 }
 // Il titolo in due parti, come A2NWeb.Present.split_title: il nome, e la versione che si legge ma pesa meno.
 // Il BPM scritto nel titolo si toglie se c'è già fra i dati.

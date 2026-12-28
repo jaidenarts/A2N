@@ -9,10 +9,13 @@ This is a web application written using the Phoenix web framework.
   pages), `player.css`, `rehearsal.css`, bundled by esbuild from `app.css`. One scale, no exceptions: text 12 14 15 16 22
   24 30 46 (17 48 76 on wide screens), weights 400 and 600, spaces 2 4 8 12 16 24 40 64, radii 4 8 16 28 and round,
   120/200/320 ms. Flat colors: no blur, glow, grain or decorative gradients, nothing lifts on hover. The only gradient is
-  the one that melts a full-width cover into its own color (`--melt`): a cover never ends with a cut.
+  the one that melts a full-width cover into its own color (`--melt`): a cover never ends with a cut. The phone card is the one
+  exception, approved as it is: below the whole cover the same photo goes on blurred and sinks into its tint, and on touch
+  everything but the wave goes off in 167 ms and comes back in 200, linear.
 - **One idea**: covers outside, the wave inside. Lists show cover, name and data; the waveform and the cover's color belong
   to the one track on stage: the card you enter, the bar, the Mac panel, the proposal to decide. On the phone the track is a
-  card that follows the finger. An evening opens on its covers, large, to swipe: the one you stop on plays
+  card that follows the finger (`card.js`): one screen, nothing to scroll, the wave slides under a still cursor. Where there is
+  more width than height it opens in two columns (`inside.js`). An evening opens on its covers, large, to swipe: the one you stop on plays
   (`assets/js/a2n/covers.js`), and the bar with the controls is always at the bottom. The white vertical line always means
   "you are here", yellow and red only mark the figure that causes a problem.
 - **Rules written twice** (server and browser: title and version, passages, near keys, expiry) share their cases in

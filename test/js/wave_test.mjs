@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import {test} from "node:test"
 import "./browser.mjs"
-const {barAt, countdown, openShape, secondsAt} = await import("../../assets/js/a2n/wave.js")
+const {barAt, countdown, levels, longWidth, openShape, secondsAt} = await import("../../assets/js/a2n/wave.js")
 
 // Un brano a 120 BPM (una battuta = 2 s) che comincia dopo mezza battuta: l'uno cade a 1,5 s
 const pack = (...bands) => Buffer.from(bands.flatMap(b => Array.from({length: Math.ceil(b.length / 2)}, (_, i) => b[i * 2] | (b[i * 2 + 1] || 0) << 4))).toString("base64")
@@ -57,4 +57,21 @@ test("un brano senza struttura mostra l'onda semplice, uno senza niente nessuna"
   assert.equal(s.sure, false); assert.equal(s.near, null); assert.equal(s.bass, null); assert.deepEqual(s.drops, [])
   assert.deepEqual(s.amp, {v: peaks, from: 0, to: 160}); assert.equal(say(s, 0), "Finisce fra 5:00")
   assert.equal(openShape({peaks: []}, 300), null); assert.equal(openShape({}, null), null)
+})
+
+test("l'onda della card: sempre la stessa velocità, finché il brano non dura mezz'ora", () => {
+  assert.ok(Math.abs(longWidth(200) / 200 - longWidth(600) / 600) < 1e-9)
+  assert.equal(longWidth(3600), 4000)
+})
+
+test("l'onda della card: sopra le voci, sotto i bassi; senza i sedicesimi non si inventano", () => {
+  // 120 BPM, otto battute: prima metà solo voci, seconda metà solo cassa
+  const n = 128, half = i => i < n / 2, s = openShape({grid: {...grid, first: 0, dur: 16, n, drops: []}, wave: pack(...[i => half(i) ? 0 : 15, i => half(i) ? 15 : 2, () => 0].map(f => Array.from({length: n}, (_, i) => f(i))))}, 16)
+  const [up, bass] = levels(s, 32)
+  assert.equal(up.length, 32); assert.ok(up[4] > .9 && up[28] < .2, "le voci stanno all'inizio"); assert.ok(bass[4] < .1 && bass[28] > .9, "la cassa alla fine")
+  assert.ok([...up, ...bass].every(x => x > 0 && x <= 1), "una barra c'è sempre, e nessuna esce")
+  const vecchio = openShape({peaks: Array.from({length: 160}, (_, i) => 40 + i % 50)}, 300)
+  assert.equal(levels(vecchio, 200).length, 1, "un brano vecchio ha solo l'ampiezza"); assert.ok([...levels(vecchio, 200)[0]].every(x => x > 0 && x <= 1))
+  // Più barre che sedicesimi, o un brano che comincia dopo mezzo secondo: nessun buco e niente che non sia un numero
+  assert.ok(levels(openShape({grid: {...grid, first: .5, dur: 16, n, drops: []}, wave: pack(...[0, 1, 2].map(() => Array(n).fill(9)))}, 16), 500).every(v => v.every(Number.isFinite)))
 })
