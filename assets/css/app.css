@@ -6,5 +6,6 @@
 @import "./player.css";
 @import "./stage.css";
 @import "./rehearsal.css";
+@import "./profile.css";
 
 [data-phx-session], [data-phx-teleported-src] { display: contents }

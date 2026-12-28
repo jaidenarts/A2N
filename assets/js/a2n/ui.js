@@ -51,8 +51,10 @@ function trapTab(e, root) {
   else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus() }
 }
 
-export function modal(html, onReady, cls = "") {
-  const prev = document.activeElement
+// `from`: chi l'ha aperta, dove torna il fuoco (in Safari un pulsante toccato non lo prende da sé). `back`: con Esc, prima di
+// chiudere, prova a tornare indietro dentro la finestra; dice se l'ha fatto
+export function modal(html, onReady, cls = "", {from, back} = {}) {
+  const prev = from || document.activeElement
   const m = document.createElement("div"); m.className = `modal ${cls}`; m.setAttribute("role", "dialog"); m.setAttribute("aria-modal", "true"); m.tabIndex = -1; m.innerHTML = html
   const title = $("h2", m); if (title) { title.id ||= "modal-t"; m.setAttribute("aria-labelledby", title.id) }
   const close = () => exitLayer(m, scrim, () => {
@@ -60,7 +62,7 @@ export function modal(html, onReady, cls = "") {
   })
   const scrim = backdrop(close)
   document.body.append(m)
-  m.addEventListener("keydown", e => { if (e.key === "Escape") { e.stopPropagation(); close() } else trapTab(e, m) })
+  m.addEventListener("keydown", e => { if (e.key === "Escape") { e.stopPropagation(); if (!back?.(m)) close() } else trapTab(e, m) })
   onReady(m, close)
   // Sul telefono il fuoco va sulla finestra e non sul primo campo: la tastiera non si apre da sola
   if (!m.contains(document.activeElement)) m.focus({preventScroll: true})
