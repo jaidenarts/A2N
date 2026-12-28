@@ -157,7 +157,8 @@ p.ends{color:var(--ink-2);margin-top:4px}
   .art>*{--l:max(100cqw,72cqh)}
   .photo{position:absolute;top:0;left:calc((100cqw - var(--l))/2);width:var(--l);height:var(--l);transform-origin:0 0}
   .melt{position:absolute;inset:36cqh 0 calc(34cqh - 1px);background:var(--melt)}
-  .close{position:absolute;inset:66cqh 0 0;background:var(--deep)}
+  /* Si taglia da sola: mentre la foto vola .art lascia uscire tutto, e le tessere finirebbero sotto la colonna di destra */
+  .close{position:absolute;inset:66cqh 0 0;overflow:clip;background:var(--deep)}
   /* Senza i sedicesimi la foto resta intera e si scioglie in fondo */
   .plain .melt{inset:auto 0;top:calc(min(100cqh,var(--l))*.55);height:calc(min(100cqh,var(--l))*.45 + 1px)}
   .plain .close{display:none}
