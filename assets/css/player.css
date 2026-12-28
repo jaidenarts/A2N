@@ -139,7 +139,6 @@ p.ends{color:var(--ink-2);margin-top:4px}
   .long>.big i:not(:empty){margin-left:12px;padding-left:12px}
   .big b{font-weight:600}
   .travel .big{opacity:1;transition-delay:60ms}
-  .caught .big b{color:var(--accent)}
 
   .song>.then{position:absolute;z-index:1;left:8px;right:8px;bottom:8px;height:52px;grid-template-columns:36px minmax(0,1fr) auto;gap:8px;padding:0 4px 0 8px;background:color-mix(in srgb,var(--ink) 8%,#0000)}
   .song>.then .cover{width:36px;border-radius:4px}

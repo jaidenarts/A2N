@@ -22,15 +22,6 @@ test("il punto toccato sull'onda diventa il secondo giusto, senza uscire dal bra
   assert.equal(secondsAt(s, .5), 60.75); assert.equal(secondsAt(s, 0), 0); assert.equal(secondsAt(s, 1), 121)
 })
 
-test("sulla card del telefono, vicino a un drop la linea si aggancia una battuta prima, più in là no", () => {
-  const s = openShape({grid}, 121.5), at = 33.5 / 121.5
-  assert.equal(secondsAt(s, at, 370), 31.5)
-  assert.equal(secondsAt(s, at + 9 / 370, 370), 31.5); assert.equal(secondsAt(s, at - 9 / 370, 370), 31.5)
-  assert.ok(Math.abs(secondsAt(s, at + 12 / 370, 370) - (33.5 + 12 / 370 * 121.5)) < 1e-9)
-  // Un drop nella prima battuta: non si va sotto zero
-  assert.equal(secondsAt(openShape({grid: {...grid, drops: [[0, 1]]}}, 121.5), 1 / 121.5, 370), 0)
-})
-
 test("un brano senza struttura mostra l'onda semplice, uno senza niente nessuna", () => {
   const peaks = Array.from({length: 160}, (_, i) => i / 160), s = openShape({peaks}, 300)
   assert.equal(s.near, null); assert.equal(s.bass, null); assert.deepEqual(s.drops, [])
