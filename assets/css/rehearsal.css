@@ -71,7 +71,7 @@
 .pass-cmds .ib{color:var(--ink)}.pass-cmds .ib svg{width:24px;height:24px}
 .pass-cmds .ib[aria-pressed=true]{background:var(--ink);color:var(--bg)}
 .pass-pill{display:inline-flex;align-items:center;gap:8px;height:44px;padding:0 16px;border-radius:99px;background:var(--s2);font-size:14px;font-weight:600;white-space:nowrap}
-/* Acceso dice a quanti BPM: il posto c'è già, i tasti accanto non si muovono */
+/* Acceso dice a quanti BPM: il posto per «128 BPM» c'è già. Coi decimali cresce di qualche punto, tranne su iPad e Mac */
 .pass-pill[data-sync]{min-width:88px;justify-content:center}
 .pass-pill svg{width:18px;height:18px}
 .pass-pill[aria-pressed=true]{background:var(--ink);color:var(--bg)}
@@ -122,6 +122,8 @@
   .rehearsal{--bar:84px;--q:min(44vw,(100dvh - var(--bar) - 4px)/2)}
   .pass-text h3{font-size:22px;line-height:28px;letter-spacing:-.02em}
   .a>.pass-text{top:16px}.b>.pass-text{bottom:16px}
+  /* Qui c'è spazio per il posto di «188,8 BPM» anche da spento: premendo Sync i tasti accanto non si muovono. Sul telefono non ci sta */
+  .pass-pill[data-sync]{width:104px;font-variant-numeric:tabular-nums}
   .pass-scene{top:112px;height:calc(var(--q)*2 + 4px - 224px)}
 }
 /* Mac: cresce dalla testata, e il menu a sinistra resta al suo posto */
