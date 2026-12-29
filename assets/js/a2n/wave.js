@@ -91,19 +91,22 @@ export function trackWave(box, s, accent, ride) {
 // Il brano intero, più largo dello schermo: scorre sotto un cursore fermo, sempre alla stessa velocità, così il dito è fine uguale su
 // un brano corto e su uno lungo. Un mix di un'ora si stringe: la tela peserebbe troppo.
 export const longWidth = dur => Math.min(4000, dur * 2.87)
-// Sopra l'asse voci e strumenti, sotto i bassi; senza i sedicesimi c'è solo l'ampiezza e il suo riflesso
+// Sopra l'asse voci e strumenti, sotto i bassi. Una regola sola per ogni onda coi sedicesimi, anche quella della prova del passaggio
+export const voiceOf = ({mid, high}, k) => Math.min(15, mid[k] * .72 + high[k] * .42)
+export function nearHeights(v) {
+  const top = Float32Array.from(v).sort()[Math.floor(v.length * .96)] || 1
+  return v.map(x => Math.max(.04, Math.min(1, (x / top) ** 1.25)))
+}
+// Senza i sedicesimi c'è solo l'ampiezza e il suo riflesso
 export function levels(s, n) {
   if (!s.near) return [tall(columns(s.amp, n), 1.7, .06)]
-  const {low, mid, high} = s.near, at = i => (i * s.dur / n - s.first) / s.step
-  const bars = pick => {
-    const v = Float32Array.from({length: n}, (_, i) => {
-      const a = Math.max(0, Math.floor(at(i))), z = Math.min(s.n, Math.ceil(Math.max(Math.floor(at(i)) + 1, at(i + 1))))
-      let sum = 0; for (let k = a; k < z; k++) sum += pick(k)
-      return z > a ? sum / (z - a) : 0
-    }), top = Float32Array.from(v).sort()[Math.floor(n * .96)] || 1
-    return v.map(x => Math.max(.04, Math.min(1, (x / top) ** 1.25)))
-  }
-  return [bars(k => Math.min(15, mid[k] * .72 + high[k] * .42)), bars(k => low[k])]
+  const {low} = s.near, at = i => (i * s.dur / n - s.first) / s.step
+  const bars = pick => nearHeights(Float32Array.from({length: n}, (_, i) => {
+    const a = Math.max(0, Math.floor(at(i))), z = Math.min(s.n, Math.ceil(Math.max(Math.floor(at(i)) + 1, at(i + 1))))
+    let sum = 0; for (let k = a; k < z; k++) sum += pick(k)
+    return z > a ? sum / (z - a) : 0
+  }))
+  return [bars(k => voiceOf(s.near, k)), bars(k => low[k])]
 }
 // Due strisce uguali, il passato nel colore della copertina e il futuro bianco: chi le mostra le taglia al cursore. Sono fatte di
 // tele affiancate, perché una sola sarebbe più larga di quanto un telefono accetti.

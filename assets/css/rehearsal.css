@@ -42,11 +42,17 @@
 /* I bordi della fascia: a sinistra entra il secondo, a destra esce il primo. Il tempo si legge solo mentre si muovono */
 .pass-edge{position:absolute;top:-8px;bottom:-8px;width:44px;translate:-50% 0;touch-action:none;cursor:ew-resize;outline-offset:-2px;will-change:transform}
 .pass-edge.in{left:var(--enter,0%);--tone:var(--b-accent)}.pass-edge.out{left:var(--exit,0%);--tone:var(--a-accent)}
-.pass-edge::before{content:'';position:absolute;inset:0 21px;background:var(--tone)}
+.pass-edge{--k:12%}
+.pass-edge::before{content:'';position:absolute;inset:0 21px;background:var(--tone);pointer-events:none}
 .pass-edge::after{content:'';position:absolute;left:16px;width:12px;height:28px;border-radius:99px;background:var(--tone)}
-.pass-edge.in::after{bottom:12%}.pass-edge.out::after{top:12%}
+.pass-edge.in::after{bottom:var(--k)}.pass-edge.out::after{top:var(--k)}
 .pass-edge b{position:absolute;z-index:1;left:50%;translate:-50% 0;padding:0 8px;border-radius:4px;font-size:12px;line-height:20px;font-weight:600;white-space:nowrap;background:var(--tone);color:var(--bg);opacity:0}
-.pass-edge.in b{bottom:calc(12% + 36px)}.pass-edge.out b{top:calc(12% + 36px)}
+.pass-edge.in b{bottom:calc(var(--k) + 36px)}.pass-edge.out b{top:calc(var(--k) + 36px)}
+/* Fascia più stretta di un dito (rehearsal.js): l'uno coprirebbe l'altro, e ognuno si prende solo la metà della sua maniglia. La linea resta
+   alta quanto la scena, e le misure dentro raddoppiano perché si contano su metà altezza */
+.tight .pass-edge{--k:24%}
+.tight .pass-edge.in{top:50%}.tight .pass-edge.out{bottom:50%}
+.tight .pass-edge.in::before{top:-100%}.tight .pass-edge.out::before{bottom:-100%}
 .pass-edge:is(.held,:focus-visible) b{opacity:1}
 
 /* ---- I comandi ---- */

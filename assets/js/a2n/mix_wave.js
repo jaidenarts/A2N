@@ -1,14 +1,15 @@
 // Le due onde della prova del passaggio, con la regola di tutta l'app (wave.js): sopra l'asse voci e strumenti, sotto i bassi; bianco ciò
 // che deve venire, nel colore della copertina ciò che è passato. Una colonna è un sedicesimo del brano: se i due tempi sono uguali le
 // colonne di sopra e di sotto vanno insieme, e si vede.
+import {nearHeights, voiceOf} from "./wave.js"
+
 const WHITE = "#f7f4ef", COLUMNS = 176
 
 // Quanto è alta ogni colonna di un brano, da 0 a 1. Si calcola una volta: trascinando le colonne si spostano e basta
 export function sixteenths(shape) {
   if (!shape?.near) return null
-  const {low, mid, high} = shape.near
-  const tall = v => { const top = Float32Array.from(v).sort()[Math.floor(v.length * .96)] || 1; return v.map(x => Math.max(.05, Math.min(1, (x / top) ** 1.35))) }
-  return {first: shape.first, step: shape.step, up: tall(Float32Array.from({length: shape.n}, (_, i) => Math.min(15, mid[i] * .72 + high[i] * .42))), down: tall(Float32Array.from(low))}
+  const {near, n} = shape
+  return {first: shape.first, step: shape.step, up: nearHeights(Float32Array.from({length: n}, (_, i) => voiceOf(near, i))), down: nearHeights(Float32Array.from(near.low))}
 }
 
 // Le colonne sul tempo della prova: [inizio, fine, sopra, sotto]. `lane` 0 è chi esce, 1 chi entra
@@ -59,14 +60,17 @@ export function mixLane(box, lane, colors) {
   box.innerHTML = `<div class="clip"><canvas></canvas></div><div class="clip"><canvas></canvas></div>`
   const [coming, played] = box.children, still = [coming.firstChild, played.firstChild]
   let levels = null
+  const move = ratio => {
+    const x = ratio * 100
+    coming.style.transform = `translateX(${x}%)`; still[0].style.transform = `translateX(${-x}%)`
+    played.style.transform = `translateX(${x - 100}%)`; still[1].style.transform = `translateX(${100 - x}%)`
+  }
+  // Senza il primo spostamento la striscia del passato coprirebbe tutto: su iPhone, mentre l'audio si sblocca, l'onda sembrerebbe già suonata
+  move(0)
   return {
     shape(s) { levels = sixteenths(s) },
     colors(next) { colors = next },
     paint(plan) { const columns = mixColumns(levels, plan, lane); still.forEach((canvas, i) => draw(canvas, plan, lane, columns, colors, i === 1)) },
-    move(ratio) {
-      const x = ratio * 100
-      coming.style.transform = `translateX(${x}%)`; still[0].style.transform = `translateX(${-x}%)`
-      played.style.transform = `translateX(${x - 100}%)`; still[1].style.transform = `translateX(${100 - x}%)`
-    }
+    move
   }
 }

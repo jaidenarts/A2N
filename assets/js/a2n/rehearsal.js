@@ -141,7 +141,14 @@ function timeline(el, plan, source, first, second, lanes) {
   const setCopy = bindCopy(el)
   let frame = 0
   // Trascinando arrivano più eventi che fotogrammi: si ridisegna una volta sola
-  const paint = () => { frame ||= requestAnimationFrame(() => { frame = 0; lanes.forEach(lane => lane.paint(plan)) }) }
+  // e si guarda se fra i due bordi della fascia ci sta ancora un dito (44 punti, rehearsal.css)
+  const paint = () => {
+    frame ||= requestAnimationFrame(() => {
+      frame = 0
+      scene.classList.toggle("tight", scene.clientWidth * (plan.exit - plan.enter) / plan.total < 44)
+      lanes.forEach(lane => lane.paint(plan))
+    })
+  }
   const observer = new ResizeObserver(paint)
   observer.observe(scene)
   function update(next, filtered = false) {

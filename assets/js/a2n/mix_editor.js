@@ -11,10 +11,10 @@ export function cueTime(time) {
 }
 
 // Si regola toccando ciò che si vede, senza un modo a parte: i due bordi, l'onda di chi entra, il passo da 10 ms.
-// `tap`: un tocco sull'onda di sotto senza trascinare va in quel punto. `say`: perché il Sync non si può usare
+// `tap`: un tocco senza trascinare, sull'onda di sotto o su un bordo, va in quel punto. `say`: perché il Sync non si può usare
 export function mixEditor(el, initial, {pause, apply, tap, say, names, signal}) {
   const get = selector => $(selector, el)
-  const scene = get(".pass-scene"), reset = get("[data-reset]")
+  const scene = get(".pass-scene"), reset = get("[data-reset]"), play = get("[data-listen]")
   const handles = $$("[data-edit]", el)
   const nudges = $$("[data-nudge]", el)
   const sync = get("[data-sync]"), filter = get("[data-filter]")
@@ -84,15 +84,21 @@ export function mixEditor(el, initial, {pause, apply, tap, say, names, signal}) 
     filters = !filters
     update(current, false)
   }
+  // Un pulsante che si spegne sotto il fuoco lo lascia cadere fuori dalla finestra: spazio e frecce smetterebbero di rispondere
+  function keepFocus(button, run) {
+    const focused = document.activeElement === button, keys = focused && button.matches(":focus-visible")
+    run()
+    if (focused && button.disabled) play.focus({preventScroll: true, focusVisible: keys})
+  }
   reset.onclick = () => {
     if (drag) return
     pending = deferred = null
     filters = false
-    update(initial, pause())
+    keepFocus(reset, () => update(initial, pause()))
   }
   for (const button of nudges) {
     button.onclick = () => {
-      if (!drag) update(current.adjust({shift: round(current.shift + Number(button.dataset.nudge) * .01)}), pause())
+      if (!drag) keepFocus(button, () => update(current.adjust({shift: round(current.shift + Number(button.dataset.nudge) * .01)}), pause()))
     }
   }
 
@@ -135,7 +141,7 @@ export function mixEditor(el, initial, {pause, apply, tap, say, names, signal}) 
       drag = null
       handle.classList.remove("held")
       if (prior.moved) update(e.type === "pointercancel" ? prior.plan : current, prior.resume && !document.hidden)
-      else if (field === "shift" && e.type === "pointerup") tap(e.clientX)
+      else if (e.type === "pointerup") tap(e.clientX)
       if (deferred) changeTempo(deferred)
     }
   }
